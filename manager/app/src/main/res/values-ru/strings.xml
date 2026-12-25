@@ -215,8 +215,6 @@
     <string name="theme_follow_system">Как в системе</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
-    <string name="dynamic_color_title">Динамические цвета</string>
-    <string name="dynamic_color_summary">Использовать акцентные цвета системы</string>
     <string name="choose_theme_color">Выберите цвет темы</string>
     <string name="color_default">Синий</string>
     <string name="color_green">Зеленый</string>
@@ -308,7 +306,6 @@
     <string name="expand_menu">Развернуть</string>
     <string name="collapse_menu">Свернуть</string>
     <string name="scroll_to_top">Наверх</string>
-    <string name="scroll_to_bottom">Вниз</string>
     <string name="selected">Выбранные</string>
     <string name="select">опция</string>
     <!-- BottomSheet相关 -->

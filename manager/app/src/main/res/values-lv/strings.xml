@@ -215,8 +215,6 @@
     <string name="theme_follow_system">Sekot sistēmai</string>
     <string name="theme_light">Gaišs</string>
     <string name="theme_dark">Tumšs</string>
-    <string name="dynamic_color_title">Dinamiskās krāsas</string>
-    <string name="dynamic_color_summary">Dinamiskās krāsas, izmantojot sistēmas motīvus</string>
     <string name="choose_theme_color">Izvēlieties motīva krāsu</string>
     <string name="color_default">Zila</string>
     <string name="color_green">Zaļa</string>
@@ -308,7 +306,6 @@
     <string name="expand_menu">Izvērst izvēlni</string>
     <string name="collapse_menu">Sakļaut izvēlni</string>
     <string name="scroll_to_top">Augšā</string>
-    <string name="scroll_to_bottom">Apakšā</string>
     <string name="selected">Atlasīts</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

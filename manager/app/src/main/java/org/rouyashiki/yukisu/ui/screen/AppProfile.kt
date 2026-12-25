@@ -2,8 +2,6 @@ package org.rouyashiki.yukisu.ui.screen
 
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
 import android.annotation.SuppressLint
 import androidx.annotation.StringRes
 import androidx.compose.animation.*
@@ -51,17 +49,29 @@ import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.ui.component.DynamicManagerCompatDialog
 import org.rouyashiki.yukisu.ui.component.ConfirmResult
-import org.rouyashiki.yukisu.ui.component.SwitchItem
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
 import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.clickHapticFeedback
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
 import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
 import org.rouyashiki.yukisu.ui.component.profile.AppProfileConfig
 import org.rouyashiki.yukisu.ui.component.profile.RootProfileConfig
 import org.rouyashiki.yukisu.ui.component.profile.TemplateConfig
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiDropdownMenu
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSegmentedControl
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import org.rouyashiki.yukisu.ui.theme.CardConfig.cardAlpha
+import com.itos.coui.dialog.CouiDialogDefaults
 import org.rouyashiki.yukisu.ui.util.*
 import org.rouyashiki.yukisu.ui.viewmodel.SuperUserViewModel
 import org.rouyashiki.yukisu.ui.viewmodel.getTemplateInfoById
@@ -82,7 +92,8 @@ fun AppProfileScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackBarHost = LocalSnackbarHost.current
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val scrollState = rememberScrollState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
     val scope = rememberCoroutineScope()
     val viewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val superUserViewModel = viewModel<SuperUserViewModel>(viewModelStoreOwner = viewModelStoreOwner)
@@ -96,21 +107,25 @@ fun AppProfileScreen(
     var dynamicManagerError by rememberSaveable { mutableStateOf<String?>(null) }
     var dynamicManagerErrorTitle by rememberSaveable { mutableStateOf("") }
 
-    dynamicManagerError?.let { error ->
-        YukiAlertDialog(
-            onDismissRequest = { dynamicManagerError = null },
-            title = { Text(dynamicManagerErrorTitle) },
-            text = {
-                SelectionContainer {
-                    Text(error, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()))
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { dynamicManagerError = null }) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            }
-        )
+    var lastDynamicManagerError by rememberSaveable { mutableStateOf("") }
+    dynamicManagerError?.let { lastDynamicManagerError = it }
+    YukiDialog(
+        visible = dynamicManagerError != null,
+        title = dynamicManagerErrorTitle.ifBlank { null },
+        onDismissRequest = { dynamicManagerError = null },
+        confirmText = stringResource(android.R.string.ok),
+        onConfirm = { dynamicManagerError = null },
+    ) {
+        SelectionContainer {
+            Text(
+                lastDynamicManagerError,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            )
+        }
     }
 
     val packageName = appInfo.packageName
@@ -209,27 +224,26 @@ fun AppProfileScreen(
             dynamicManagerFlags and Natives.DYNAMIC_MANAGER_FLAG_PRESET != 0)
     }
 
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = colorScheme.surfaceContainerLow
-    Scaffold(
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopBar(
+            YukiCollapsibleTopAppBar(
                 title = if (isSharedUid) "UID ${appInfo.uid}" else appInfo.label,
-                colors = getTopAppBarColors(
-                    containerColor = cardColor,
-                    scrolledContainerColor = cardColor
-                ),
-                onBack = dropUnlessResumed { navigator.popBackStack() },
-                scrollBehavior = scrollBehavior
+                navigationIcon = {
+                    YukiTopBarBackButton(onBack = dropUnlessResumed { navigator.popBackStack() })
+                },
+                scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { paddingValues ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
         AppProfileInner(
             modifier = Modifier
-                .padding(paddingValues)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize()
+                .yukiVerticalScroll(scrollState)
+                .padding(contentPadding)
+                .consumeWindowInsets(paddingValues),
             packageName = appInfo.displayIdentifier,
             isSpecialApp = appInfo.special,
             appLabel = appInfo.label,
@@ -428,10 +442,11 @@ private fun AppProfileInner(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                SwitchItem(
+                YukiSwitchItem(
                     icon = Icons.Filled.Security,
                     title = stringResource(id = R.string.superuser),
                     checked = isRootGranted,
+                    position = YukiItemPosition.Only,
                     onCheckedChange = { onProfileChange(profile.copy(allowSu = it)) },
                 )
             }
@@ -442,22 +457,23 @@ private fun AppProfileInner(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    SwitchItem(
+                    YukiSwitchItem(
                         icon = Icons.Filled.AdminPanelSettings,
                         title = stringResource(id = R.string.set_as_dynamic_manager),
                         summary = stringResource(id = R.string.set_as_dynamic_manager_summary),
                         checked = isDynamicManager,
                         enabled = dynamicManagerEnabled,
+                        position = YukiItemPosition.Only,
                         onCheckedChange = onDynamicManagerChange,
                     )
                     YukiExpandableContent(visible = isDynamicManager) {
-                        FilledTonalButton(
+                        YukiButton(
                             enabled = dynamicManagerEnabled,
                             onClick = onDynamicManagerCompat,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                            shapes = ButtonDefaults.shapes(),
+                            style = YukiButtonStyle.Tonal,
                         ) {
                             Text(stringResource(R.string.dynamic_manager_compat))
                         }
@@ -592,12 +608,9 @@ private fun ProfileSurface(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = cardAlpha)
-            ),
+    YukiCard(
+        modifier = modifier,
+        variant = YukiCardVariant.Filled,
         content = content,
     )
 }
@@ -664,53 +677,23 @@ private enum class Mode(@param:StringRes private val res: Int) {
         @Composable get() = stringResource(res)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TopBar(
-    title: String,
-    onBack: () -> Unit,
-    colors: TopAppBarColors,
-    scrollBehavior: TopAppBarScrollBehavior? = null
-) {
-    val titleContent: @Composable () -> Unit = {
-        Text(
-            text = title,
-            fontWeight = FontWeight.Normal,
-        )
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.back)
-            )
-        }
-    }
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = titleContent,
-        colors = colors,
-        navigationIcon = navigationIcon,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior,
-    )
-}
-
 @Composable
 private fun ProfileBox(
     mode: Mode,
     hasTemplate: Boolean,
     onModeChange: (Mode) -> Unit,
 ) {
+    val availableModes = remember(hasTemplate) {
+        if (hasTemplate) listOf(Mode.Default, Mode.Template, Mode.Custom)
+        else listOf(Mode.Default, Mode.Custom)
+    }
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
         ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             content = {
                 Text(
                     text = stringResource(R.string.profile),
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
                 )
             },
             supportingContent = {
@@ -727,60 +710,24 @@ private fun ProfileBox(
             },
         )
 
-        HorizontalDivider(
-            thickness = Dp.Hairline,
-        )
+        HorizontalDivider(thickness = Dp.Hairline)
 
-        ListItem(
-            content = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                ) {
-                    FilterChip(
-                        selected = mode == Mode.Default,
-                        onClick = { onModeChange(Mode.Default) },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.profile_default),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        },
-                        shape = MaterialTheme.shapes.small
-                    )
-
-                    if (hasTemplate) {
-                        FilterChip(
-                            selected = mode == Mode.Template,
-                            onClick = { onModeChange(Mode.Template) },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.profile_template),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            shape = MaterialTheme.shapes.small
-                        )
-                    }
-
-                    FilterChip(
-                        selected = mode == Mode.Custom,
-                        onClick = { onModeChange(Mode.Custom) },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.profile_custom),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        },
-                        shape = MaterialTheme.shapes.small
-                    )
-                }
-            }
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            YukiSegmentedControl(
+                labels = availableModes.map { it.text },
+                selectedIndex = availableModes.indexOf(mode).coerceAtLeast(0),
+                onSelected = { idx -> onModeChange(availableModes[idx]) },
+                small = true,
+            )
+        }
     }
 }
+
+private enum class AppLaunchAction { Launch, ForceStop, Restart }
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
@@ -788,105 +735,60 @@ private fun AppMenuBox(
     packageName: String,
     userId: Int,
     enabled: Boolean = true,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var touchPoint: Offset by remember { mutableStateOf(Offset.Zero) }
-    val density = LocalDensity.current
 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onLongPress = {
-                        touchPoint = it
-                        expanded = true
-                    }
-                )
-            }
+                detectTapGestures(onLongPress = { expanded = true })
+            },
     ) {
         content()
 
-        val (offsetX, offsetY) = with(density) {
-            (touchPoint.x.toDp()) to (-touchPoint.y.toDp())
-        }
-
-        DropdownMenu(
+        YukiDropdownMenu(
             expanded = expanded,
-            modifier = Modifier.clickHapticFeedback(),
-            offset = DpOffset(offsetX, offsetY),
-            onDismissRequest = {
+            onDismissRequest = { expanded = false },
+            items = listOf(
+                YukiMenuEntry(AppLaunchAction.Launch, stringResource(id = R.string.launch_app)),
+                YukiMenuEntry(AppLaunchAction.ForceStop, stringResource(id = R.string.force_stop_app)),
+                YukiMenuEntry(AppLaunchAction.Restart, stringResource(id = R.string.restart_app)),
+            ),
+            onItemClick = { clicked ->
                 expanded = false
-            }
-        ) {
-            AppMenuOption(
-                text = stringResource(id = R.string.launch_app),
-                onClick = {
-                    expanded = false
-                    launchApp(packageName, userId)
+                when (clicked.value) {
+                    AppLaunchAction.Launch -> launchApp(packageName, userId)
+                    AppLaunchAction.ForceStop -> forceStopApp(packageName, userId)
+                    AppLaunchAction.Restart -> restartApp(packageName, userId)
                 }
-            )
-
-            AppMenuOption(
-                text = stringResource(id = R.string.force_stop_app),
-                onClick = {
-                    expanded = false
-                    forceStopApp(packageName, userId)
-                }
-            )
-
-            AppMenuOption(
-                text = stringResource(id = R.string.restart_app),
-                onClick = {
-                    expanded = false
-                    restartApp(packageName, userId)
-                }
-            )
-        }
+            },
+        )
     }
-}
-
-@Composable
-private fun AppMenuOption(text: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        onClick = onClick
-    )
 }
 
 @Preview
 @Composable
 private fun AppProfilePreview() {
     var profile by remember { mutableStateOf(Natives.Profile("")) }
-    MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme.copy(
-            surface = if (CardConfig.isCustomBackgroundEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh
+    Surface {
+        AppProfileInner(
+            packageName = "icu.nullptr.test",
+            appLabel = "Test",
+            uid = 10000,
+            uidApps = emptyList(),
+            appIcon = {
+                YukiIcon(
+                    imageVector = Icons.Filled.Android,
+                    contentDescription = null,
+                )
+            },
+            profile = profile,
+            onProfileChange = {
+                profile = it
+            },
         )
-    ) {
-        Surface {
-            AppProfileInner(
-                packageName = "icu.nullptr.test",
-                appLabel = "Test",
-                uid = 10000,
-                uidApps = emptyList(),
-                appIcon = {
-                    YukiIcon(
-                        imageVector = Icons.Filled.Android,
-                        contentDescription = null,
-                    )
-                },
-                profile = profile,
-                onProfileChange = {
-                    profile = it
-                },
-            )
-        }
     }
 }

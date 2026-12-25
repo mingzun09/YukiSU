@@ -14,7 +14,6 @@ kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 coil-compose = "2.7.0"
 compose-destination = "2.3.0"
-sheets-compose-dialogs = "1.3.0"
 markdown = "4.6.2"
 webkit = "1.18.0"
 appiconloader-coil = "1.5.0"
@@ -35,6 +34,7 @@ foundation = "1.13.1"
 bouncycastle = "1.87"
 ucrop = "2.2.11"
 yukifb = "0.2.0"
+coui = "17.0.2"
 appcompat = "1.8.0"
 exifinterface = "1.4.2"
 transition = "1.7.2"
@@ -97,10 +97,6 @@ me-zhanghai-android-appiconloader-coil = { group = "me.zhanghai.android.appiconl
 compose-destinations-core = { group = "io.github.raamcosta.compose-destinations", name = "core", version.ref = "compose-destination" }
 compose-destinations-ksp = { group = "io.github.raamcosta.compose-destinations", name = "ksp", version.ref = "compose-destination" }
 
-sheet-compose-dialogs-core = { group = "com.maxkeppeler.sheets-compose-dialogs", name = "core", version.ref = "sheets-compose-dialogs" }
-sheet-compose-dialogs-list = { group = "com.maxkeppeler.sheets-compose-dialogs", name = "list", version.ref = "sheets-compose-dialogs" }
-sheet-compose-dialogs-input = { group = "com.maxkeppeler.sheets-compose-dialogs", name = "input", version.ref = "sheets-compose-dialogs" }
-
 markdown = { group = "io.noties.markwon", name = "core", version.ref = "markdown" }
 
 lsposed-cxx = { module = "org.lsposed.libcxx:libcxx", version.ref = "ndk" }
@@ -126,3 +122,6 @@ bouncycastle-bcpg = { group = "org.bouncycastle", name = "bcpg-jdk18on", version
 ucrop = { module = "com.github.yalantis:ucrop", version.ref = "ucrop" }
 yukifb = { module = "com.rouyashiki:yukifb", version.ref = "yukifb" }
 yukifb-hex = { module = "com.rouyashiki:yukifb-hex", version.ref = "yukifb" }
+coui = { group = "io.github.itoseo", name = "coui", version.ref = "coui" }
+coui-material3 = { group = "io.github.itoseo", name = "coui-material3", version.ref = "coui" }
+coui-icons = { group = "io.github.itoseo", name = "coui-icons", version.ref = "coui" }

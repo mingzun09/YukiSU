@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
 import org.junit.Rule
 import org.junit.Test
@@ -104,7 +103,7 @@ class CiUpdateNoticeUiTest {
     @Test
     fun disabledMotionShowsAndRemovesBothNoticeTypesImmediately() {
         val state = mutableStateOf<CiUpdateCheckState>(CiUpdateCheckState.Checking)
-        setNoticeContent(state, preset = MotionPreset.Off)
+        setNoticeContent(state, enabled = false)
 
         listOf(CiUpdateCheckState.Failed, CiUpdateCheckState.Available(run)).forEach { notice ->
             compose.runOnIdle { state.value = notice }
@@ -128,13 +127,13 @@ class CiUpdateNoticeUiTest {
 
     private fun setNoticeContent(
         state: State<CiUpdateCheckState>,
-        preset: MotionPreset = MotionPreset.QBouncy,
+        enabled: Boolean = true,
         onRetry: () -> Unit = {},
         onUpdate: () -> Unit = {},
     ) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val motion = YukiMotion(preset)
+            val motion = YukiMotion(enabled = enabled)
             CompositionLocalProvider(LocalYukiMotion provides motion) {
                 MaterialTheme(motionScheme = motion) {
                     Box(Modifier.width(360.dp)) {

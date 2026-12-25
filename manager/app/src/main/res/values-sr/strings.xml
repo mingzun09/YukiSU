@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Прати систем</string>
     <string name="theme_light">Светло</string>
     <string name="theme_dark">Тамно</string>
-    <string name="dynamic_color_title">Динамичне боје</string>
-    <string name="dynamic_color_summary">Динамичке боје користећи системске теме</string>
     <string name="choose_theme_color">Одаберите боју теме</string>
     <string name="color_default">Плава</string>
     <string name="color_green">Зелена</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Прошири мени</string>
     <string name="collapse_menu">Одложите мени</string>
     <string name="scroll_to_top">Врх</string>
-    <string name="scroll_to_bottom">Дно</string>
     <string name="selected">Изабрано</string>
     <string name="select">Изаберите</string>
     <!-- BottomSheet相关 -->

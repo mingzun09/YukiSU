@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,16 +33,18 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import org.rouyashiki.yukisu.BuildConfig
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiDownloadProgressIndicator
-import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
-import org.rouyashiki.yukisu.ui.screen.WarningCard
+import com.itos.coui.dialog.CouiDialogDefaults
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.rouyashiki.yukisu.BuildConfig
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.YukiDownloadProgressIndicator
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
+import org.rouyashiki.yukisu.ui.screen.WarningCard
 import java.io.File
 
 private enum class CiUpdateStage {
@@ -149,6 +151,10 @@ fun CiUpdateCard() {
 
     val currentCheckState = checkState
     val availableRun = (currentCheckState as? CiUpdateCheckState.Available)?.run
+    var cachedRun by remember { mutableStateOf<CiRun?>(null) }
+    if (availableRun != null) cachedRun = availableRun
+    val displayRun = availableRun ?: cachedRun
+
     CiUpdateNotice(
         state = currentCheckState,
         onRetry = { checkRequest++ },
@@ -160,13 +166,12 @@ fun CiUpdateCard() {
         },
     )
 
-    if (!showDialog || availableRun == null) return
-
     val busy = stage == CiUpdateStage.DOWNLOADING ||
         stage == CiUpdateStage.VERIFYING ||
         stage == CiUpdateStage.INSTALLING
 
     fun beginUpdate() {
+        val targetRun = availableRun ?: return
         scope.launch {
             try {
                 error = ""
@@ -177,10 +182,10 @@ fun CiUpdateCard() {
                 }
                 stage = CiUpdateStage.VERIFYING
                 withContext(Dispatchers.IO) {
-                    CiUpdateManager.verify(context, availableRun, prepared)
+                    CiUpdateManager.verify(context, targetRun, prepared)
                 }
                 stage = CiUpdateStage.INSTALLING
-                when (val result = CiUpdateManager.install(context, availableRun, prepared)) {
+                when (val result = CiUpdateManager.install(context, targetRun, prepared)) {
                     CiInstallResult.RootInstalled -> Toast.makeText(
                         context,
                         R.string.ci_update_root_installed,
@@ -190,7 +195,7 @@ fun CiUpdateCard() {
                     is CiInstallResult.SystemInstallerPermissionRequired -> {
                         pendingSystemInstallerApk = result.apk
                         installPermissionLauncher.launch(
-                            CiUpdateManager.unknownSourcesPermissionIntent(context)
+                            CiUpdateManager.unknownSourcesPermissionIntent(context),
                         )
                         return@launch
                     }
@@ -206,34 +211,49 @@ fun CiUpdateCard() {
         }
     }
 
-    YukiAlertDialog(
+    YukiDialog(
+        visible = showDialog && availableRun != null,
+        title = stringResource(R.string.ci_update_title),
         onDismissRequest = { if (!busy) showDialog = false },
-        title = { Text(stringResource(R.string.ci_update_title)) },
-        text = {
+        confirmText = stringResource(
+            if (stage == CiUpdateStage.FAILED) R.string.ci_update_retry else R.string.ci_update_download,
+        ),
+        confirmEnabled = !busy && availableRun != null,
+        onConfirm = ::beginUpdate,
+        dismissText = stringResource(android.R.string.cancel),
+        onDismissAction = { if (!busy) showDialog = false },
+        properties = DialogProperties(
+            dismissOnBackPress = !busy,
+            dismissOnClickOutside = !busy,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        displayRun?.let { run ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                    .yukiDialogVerticalScroll(),
             ) {
                 Text(
                     stringResource(
                         R.string.ci_update_message,
-                        availableRun.versionCode,
+                        run.versionCode,
                         BuildConfig.VERSION_CODE,
-                    )
+                    ),
                 )
-                if (availableRun.commitSha.isNotBlank()) {
+                if (run.commitSha.isNotBlank()) {
                     Spacer(Modifier.height(16.dp))
                     Text(
                         text = stringResource(
                             R.string.ci_update_commit,
-                            availableRun.commitSha.take(8),
+                            run.commitSha.take(8),
                         ),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    if (availableRun.commitMessage.isNotBlank()) {
+                    if (run.commitMessage.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(availableRun.commitMessage)
+                        Text(run.commitMessage)
                     }
                 }
                 when (stage) {
@@ -260,34 +280,15 @@ fun CiUpdateCard() {
                     }
                     CiUpdateStage.FAILED -> {
                         Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.ci_update_failed, error))
+                        Text(
+                            stringResource(R.string.ci_update_failed, error),
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = ::beginUpdate, enabled = !busy) {
-                Text(
-                    stringResource(
-                        if (stage == CiUpdateStage.FAILED) {
-                            R.string.ci_update_retry
-                        } else {
-                            R.string.ci_update_download
-                        }
-                    )
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { showDialog = false }, enabled = !busy) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-        properties = DialogProperties(
-            dismissOnBackPress = !busy,
-            dismissOnClickOutside = !busy,
-        ),
-    )
+        }
+    }
 }
 
 @Composable

@@ -229,10 +229,6 @@
     <string name="profile_selinux_domain_format" tools:ignore="MissingTranslation">Use the form user:role:type or user:role:type:level.</string>
     <string name="profile_selinux_rules_invalid" tools:ignore="MissingTranslation">Could not validate these SELinux rules.</string>
     <string name="module_update">Update</string>
-    <plurals name="module_updates_available" tools:ignore="MissingTranslation">
-        <item quantity="one">%1$d module update available</item>
-        <item quantity="other">%1$d module updates available</item>
-    </plurals>
     <string name="module_downloading">Downloading module: %s</string>
     <string name="module_start_downloading">Start downloading: %s</string>
     <string name="new_version_available">New version %s is available, click to upgrade</string>
@@ -440,10 +436,6 @@
     <string name="theme_follow_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="dynamic_color_title">Dynamic colours</string>
-    <string name="dynamic_color_summary">Dynamic colours using system themes</string>
-    <string name="wallpaper_colors_title" tools:ignore="MissingTranslation">Use custom wallpaper colours</string>
-    <string name="wallpaper_colors_summary" tools:ignore="MissingTranslation">Available when dynamic colours are on.</string>
     <string name="choose_theme_color">Choose a theme colour</string>
     <string name="color_default">Blue</string>
     <string name="color_green">Green</string>
@@ -541,7 +533,6 @@
     <string name="expand_menu">Expand menu</string>
     <string name="collapse_menu">Put away the menu</string>
     <string name="scroll_to_top">Top</string>
-    <string name="scroll_to_bottom">Bottom</string>
     <string name="selected">Selected</string>
     <string name="select">Select</string>
     <!-- BottomSheet相关 -->
@@ -1120,7 +1111,6 @@
     <string name="module_shortcut_scheme_copied" tools:ignore="MissingTranslation">URL scheme copied</string>
     <string name="ui_search" tools:ignore="MissingTranslation">Search</string>
     <string name="ui_close_search" tools:ignore="MissingTranslation">Close search</string>
-    <string name="ui_back" tools:ignore="MissingTranslation">Back</string>
     <string name="kasumi_conflict_title" tools:ignore="MissingTranslation">Kasumi conflict blocked</string>
     <string name="kasumi_conflict_risk" tools:ignore="MissingTranslation">Running Kasumi together with these components can cause kernel crashes. The following operations were blocked:</string>
     <string name="kasumi_conflict_loaded_module" tools:ignore="MissingTranslation">Kasumi activation was refused because the conflicting kernel module %1$s was already present.</string>
@@ -1141,13 +1131,6 @@
     <string name="kasumi_hide_expand_options" tools:ignore="MissingTranslation">Expand rule options</string>
     <string name="kasumi_hide_collapse_options" tools:ignore="MissingTranslation">Collapse rule options</string>
     <string name="kasumi_module_saved_applied" tools:ignore="MissingTranslation">Settings saved and Kasumi rules applied. Mount backend changes take effect after reboot.</string>
-    <string name="motion_preset_title" tools:ignore="MissingTranslation">Motion intensity</string>
-    <string name="page_transition_title" tools:ignore="MissingTranslation">Page transitions</string>
-    <string name="page_transition_reveal" tools:ignore="MissingTranslation">Expand from tap</string>
-    <string name="page_transition_slide" tools:ignore="MissingTranslation">Classic spring slide</string>
-    <string name="motion_preset_off" tools:ignore="MissingTranslation">Off</string>
-    <string name="motion_preset_soft" tools:ignore="MissingTranslation">Soft</string>
-    <string name="motion_preset_qbouncy" tools:ignore="MissingTranslation">Q-bouncy</string>
     <string name="motion_expanded" tools:ignore="MissingTranslation">Expanded</string>
     <string name="motion_collapsed" tools:ignore="MissingTranslation">Collapsed</string>
     <string name="webui_download_saved" tools:ignore="MissingTranslation">Saved %1$s to Downloads</string>
@@ -1167,4 +1150,35 @@
     <string name="yukizygisk_policy_error" tools:ignore="MissingTranslation">%1$s · Error %2$d</string>
     <string name="yukizygisk_policy_denied" tools:ignore="MissingTranslation">%1$s · Denied %2$s → %3$s (%4$s %5$s)</string>
     <string name="yukizygisk_policy_reboot_required" tools:ignore="MissingTranslation">%1$s · Fully reboot to remove previously loaded grants.</string>
+    <string name="visual_effects_title" tools:ignore="MissingTranslation">Visual effects</string>
+    <string name="visual_effects_summary" tools:ignore="MissingTranslation">Visual blur, contour glow, and animation blur</string>
+    <string name="visual_blur_title" tools:ignore="MissingTranslation">Visual blur</string>
+    <string name="visual_blur_summary" tools:ignore="MissingTranslation">Enable real-time glass blur on bars, menus, sheets, and dialogs.</string>
+    <string name="contour_glow_title" tools:ignore="MissingTranslation">Contour glow</string>
+    <string name="contour_glow_summary" tools:ignore="MissingTranslation">Add edge contour lighting and inner glow to floating surfaces and controls.</string>
+    <string name="animation_blur_title" tools:ignore="MissingTranslation">Animation blur</string>
+    <string name="animation_blur_summary" tools:ignore="MissingTranslation">Apply subtle motion blur during page transitions and predictive back gestures.</string>
+    <string name="fluid_cloud_section_title" tools:ignore="MissingTranslation">ColorOS Fluid Cloud</string>
+    <string name="fluid_cloud_channel_name" tools:ignore="MissingTranslation">Fluid Cloud Live Updates</string>
+    <string name="fluid_cloud_channel_desc" tools:ignore="MissingTranslation">Real-time status capsules for downloading, flashing, and module actions</string>
+    <string name="fluid_cloud_enable_title" tools:ignore="MissingTranslation">Fluid Cloud Live Activities</string>
+    <string name="fluid_cloud_enable_summary" tools:ignore="MissingTranslation">Display real-time progress in ColorOS Fluid Cloud capsules during downloads, flashing, and module scripts</string>
+    <string name="fluid_cloud_permission_title" tools:ignore="MissingTranslation">Fluid Cloud / Live Updates permission</string>
+    <string name="fluid_cloud_status_granted" tools:ignore="MissingTranslation">Live Updates capsule permission enabled</string>
+    <string name="fluid_cloud_status_open_settings" tools:ignore="MissingTranslation">Tap to enable Live Updates / Fluid Cloud in system settings</string>
+    <string name="fluid_cloud_status_need_notif" tools:ignore="MissingTranslation">Notification permission required</string>
+    <string name="fluid_cloud_status_compat" tools:ignore="MissingTranslation">Using system ongoing progress notification (native Fluid Cloud requires Android 16+)</string>
+    <string name="fluid_cloud_preview_action" tools:ignore="MissingTranslation">Preview Fluid Cloud capsule</string>
+    <string name="fluid_cloud_preview_action_summary" tools:ignore="MissingTranslation">Send a 3-second live progress demo to verify Fluid Cloud display</string>
+    <string name="fluid_cloud_preview_sent" tools:ignore="MissingTranslation">Fluid Cloud preview sent</string>
+    <string name="fluid_cloud_preview_title" tools:ignore="MissingTranslation">YukiSU Fluid Cloud</string>
+    <string name="fluid_cloud_preview_progress" tools:ignore="MissingTranslation">Live activity demo %1$d%%</string>
+    <string name="fluid_cloud_preview_done" tools:ignore="MissingTranslation">Fluid Cloud preview completed</string>
+    <string name="fluid_cloud_capsule_downloading" tools:ignore="MissingTranslation">Loading</string>
+    <string name="fluid_cloud_capsule_flashing" tools:ignore="MissingTranslation">Flashing</string>
+    <string name="fluid_cloud_capsule_running" tools:ignore="MissingTranslation">Running</string>
+    <string name="fluid_cloud_capsule_done" tools:ignore="MissingTranslation">Done</string>
+    <string name="fluid_cloud_capsule_failed" tools:ignore="MissingTranslation">Failed</string>
+    <string name="fluid_cloud_action_title" tools:ignore="MissingTranslation">Module Action: %1$s</string>
+    <string name="fluid_cloud_action_running" tools:ignore="MissingTranslation">Executing module script…</string>
 </resources>

@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 internal class HeightAnimation(private val initialHeight: Float? = null) {
     private var animation: Animatable<Float, AnimationVector1D>? = null
     private var target = Float.NaN
-    private var preset: MotionPreset? = null
+    private var motionEnabled: Boolean? = null
     private var generation = 0
     private var renderedHeight: Float? = null
     private var pendingStart by mutableStateOf<Float?>(null)
@@ -62,13 +62,13 @@ internal class HeightAnimation(private val initialHeight: Float? = null) {
     ): Float {
         val state = animation ?: Animatable(initialHeight ?: height.toFloat()).also { animation = it }
         val newTarget = height.toFloat()
-        if (newTarget != target || preset != motion.preset) {
+        if (newTarget != target || motionEnabled != motion.enabled) {
             val start = renderedHeight ?: state.value
             val velocity = state.velocity
             shrinking = newTarget < start
             boundary = ExpansionBoundary()
             target = newTarget
-            preset = motion.preset
+            motionEnabled = motion.enabled
             val revision = ++generation
             active = animate && motion.enabled && start != newTarget
             val shouldAnimate = active

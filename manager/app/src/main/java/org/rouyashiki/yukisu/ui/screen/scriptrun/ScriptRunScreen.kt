@@ -12,7 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.data.script.*
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
 import org.rouyashiki.yukisu.ui.screen.ActionOutputScreen
 import org.rouyashiki.yukisu.ui.screen.FlashIt
 import org.rouyashiki.yukisu.ui.util.LocalNavigationLeaveGuard
@@ -69,19 +69,18 @@ fun ScriptRunScreen(navigator: DestinationsNavigator, arg: ScriptRunArg) {
         return
     }
     var confirm by remember { mutableStateOf(false) }
-    if (confirm) {
-        YukiAlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.script_run_title)) },
-            text = { Text(stringResource(R.string.script_run_confirm, state.prepared?.manifest?.name.orEmpty())) },
-            confirmButton = {
-                TextButton(onClick = { confirm = false; viewModel.run() }) { Text(stringResource(R.string.script_run)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) }
-            },
-        )
-    }
+    YukiDialog(
+        visible = confirm,
+        title = stringResource(R.string.script_run_title),
+        message = stringResource(R.string.script_run_confirm, state.prepared?.manifest?.name.orEmpty()),
+        confirmText = stringResource(R.string.script_run),
+        onConfirm = {
+            confirm = false
+            viewModel.run()
+        },
+        dismissText = stringResource(android.R.string.cancel),
+        onDismissRequest = { confirm = false },
+    )
     ScriptRunContent(state, ScriptRunActions(
         onBack = { navigator.popBackStack() },
         onValueChange = viewModel::setValue,

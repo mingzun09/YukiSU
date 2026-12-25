@@ -225,9 +225,6 @@
     <string name="profile_selinux_domain_format">请使用 user:role:type 或 user:role:type:level 格式。</string>
     <string name="profile_selinux_rules_invalid">无法验证这些 SELinux 规则。</string>
     <string name="module_update">更新</string>
-    <plurals name="module_updates_available">
-        <item quantity="other">%1$d 个模块待更新</item>
-    </plurals>
     <string name="module_downloading">正在下载模块：%s</string>
     <string name="module_start_downloading">开始下载：%s</string>
     <string name="new_version_available">发现新版本：%s，点击升级。</string>
@@ -432,10 +429,6 @@
     <string name="theme_follow_system">跟随系统</string>
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
-    <string name="dynamic_color_title">动态颜色</string>
-    <string name="dynamic_color_summary">使用系统主题的动态颜色</string>
-    <string name="wallpaper_colors_title">从自定义壁纸取色</string>
-    <string name="wallpaper_colors_summary">开启「动态颜色」后可用。</string>
     <string name="choose_theme_color">选择主题色</string>
     <string name="color_default">蓝色</string>
     <string name="color_green">绿色</string>
@@ -533,7 +526,6 @@
     <string name="expand_menu">展开菜单</string>
     <string name="collapse_menu">收起菜单</string>
     <string name="scroll_to_top">顶部</string>
-    <string name="scroll_to_bottom">底部</string>
     <string name="selected">已选择</string>
     <string name="select">选择</string>
     <!-- BottomSheet相关 -->
@@ -1114,7 +1106,6 @@
     <string name="module_shortcut_scheme_copied">已复制 URL Scheme</string>
     <string name="ui_search">搜索</string>
     <string name="ui_close_search">关闭搜索</string>
-    <string name="ui_back">返回</string>
     <string name="kasumi_conflict_title">Kasumi 已拦截冲突操作</string>
     <string name="kasumi_conflict_risk">Kasumi 与以下组件同时运行可能导致内核崩溃。为避免冲突，已拒绝以下操作：</string>
     <string name="kasumi_conflict_loaded_module">尝试启用 Kasumi 时，冲突内核模块 %1$s 已存在，Kasumi 已拒绝激活自身。</string>
@@ -1135,13 +1126,6 @@
     <string name="kasumi_hide_expand_options">展开规则选项</string>
     <string name="kasumi_hide_collapse_options">收起规则选项</string>
     <string name="kasumi_module_saved_applied">设置已保存，Kasumi 规则已即时应用。挂载后端变更在重启后生效。</string>
-    <string name="motion_preset_title">动效强度</string>
-    <string name="page_transition_title">切页动效</string>
-    <string name="page_transition_reveal">点击展开</string>
-    <string name="page_transition_slide">经典弹簧滑入</string>
-    <string name="motion_preset_off">关闭动效</string>
-    <string name="motion_preset_soft">柔和</string>
-    <string name="motion_preset_qbouncy">Q弹</string>
     <string name="motion_expanded">已展开</string>
     <string name="motion_collapsed">已收起</string>
     <string name="webui_download_saved">已将 %1$s 保存到下载目录</string>
@@ -1161,4 +1145,35 @@
     <string name="yukizygisk_policy_error">%1$s · 错误 %2$d</string>
     <string name="yukizygisk_policy_denied">%1$s · 已拒绝 %2$s → %3$s（%4$s %5$s）</string>
     <string name="yukizygisk_policy_reboot_required">%1$s · 请完整重启以撤销已加载的旧授权。</string>
+    <string name="visual_effects_title">质感视效</string>
+    <string name="visual_effects_summary">视觉模糊、流光轮廓与动画模糊</string>
+    <string name="visual_blur_title">视觉模糊</string>
+    <string name="visual_blur_summary">开启后，顶栏、底栏、菜单与弹窗等界面场景将升级为更有质感的实时模糊效果</string>
+    <string name="contour_glow_title">流光轮廓</string>
+    <string name="contour_glow_summary">开启后，浮层栏位、弹窗与控件边缘将呈现更有质感的轮廓边缘光效果</string>
+    <string name="animation_blur_title">动画模糊</string>
+    <string name="animation_blur_summary">页面切换、返回手势与浮层展开收起时启用动态模糊</string>
+    <string name="fluid_cloud_section_title">ColorOS 流体云</string>
+    <string name="fluid_cloud_channel_name">流体云实时活动</string>
+    <string name="fluid_cloud_channel_desc">在下载、刷入与执行模块脚本时于状态栏胶囊展示实时进度</string>
+    <string name="fluid_cloud_enable_title">流体云实时活动</string>
+    <string name="fluid_cloud_enable_summary">下载模块/插件、刷写镜像与执行模块脚本时在 ColorOS 流体云胶囊展示进度</string>
+    <string name="fluid_cloud_permission_title">流体云 / 实时更新权限</string>
+    <string name="fluid_cloud_status_granted">已开启实时更新流体云权限</string>
+    <string name="fluid_cloud_status_open_settings">点击前往系统设置开启「实时更新 / 流体云」权限</string>
+    <string name="fluid_cloud_status_need_notif">需先授予通知权限</string>
+    <string name="fluid_cloud_status_compat">当前使用系统常驻进度通知（原生流体云需 Android 16+）</string>
+    <string name="fluid_cloud_preview_action">预览流体云胶囊</string>
+    <string name="fluid_cloud_preview_action_summary">发送 3 秒模拟实时进度，检查状态栏流体云胶囊与展开卡片效果</string>
+    <string name="fluid_cloud_preview_sent">已发送流体云预览</string>
+    <string name="fluid_cloud_preview_title">YukiSU 流体云</string>
+    <string name="fluid_cloud_preview_progress">实时活动预览进度 %1$d%%</string>
+    <string name="fluid_cloud_preview_done">流体云预览已完成</string>
+    <string name="fluid_cloud_capsule_downloading">下载中</string>
+    <string name="fluid_cloud_capsule_flashing">刷入中</string>
+    <string name="fluid_cloud_capsule_running">执行中</string>
+    <string name="fluid_cloud_capsule_done">已完成</string>
+    <string name="fluid_cloud_capsule_failed">失败</string>
+    <string name="fluid_cloud_action_title">模块操作：%1$s</string>
+    <string name="fluid_cloud_action_running">正在执行模块脚本…</string>
 </resources>

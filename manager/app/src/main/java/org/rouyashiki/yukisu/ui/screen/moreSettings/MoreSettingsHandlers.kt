@@ -6,37 +6,27 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.activity.util.PREDICTIVE_BACK_PREFERENCE
-import org.rouyashiki.yukisu.ui.component.ConfirmResult
-import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
-import org.rouyashiki.yukisu.ui.screen.SettingItem
-import org.rouyashiki.yukisu.ui.screen.SwitchItem
-import org.rouyashiki.yukisu.ui.theme.*
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
-import org.rouyashiki.yukisu.ui.motion.PageTransitionStyle
-import org.rouyashiki.yukisu.ui.util.DynamicManagerSettings
-import org.rouyashiki.yukisu.ui.util.*
-import org.rouyashiki.yukisu.ui.util.getRootShell
-import org.rouyashiki.yukisu.ui.util.isSELinuxEnforcing
 import com.topjohnwu.superuser.ShellUtils
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.activity.util.PREDICTIVE_BACK_PREFERENCE
 import org.rouyashiki.yukisu.ui.screen.moreSettings.state.MoreSettingsState
+import org.rouyashiki.yukisu.ui.theme.BackgroundManager
+import org.rouyashiki.yukisu.ui.theme.CardConfig
+import org.rouyashiki.yukisu.ui.theme.ThemeColors
+import org.rouyashiki.yukisu.ui.theme.ThemeConfig
+import org.rouyashiki.yukisu.ui.theme.saveAnimationBlurEnabled
+import org.rouyashiki.yukisu.ui.theme.saveContourGlowEnabled
+import org.rouyashiki.yukisu.ui.theme.saveThemeColors
+import org.rouyashiki.yukisu.ui.theme.saveThemeMode
+import org.rouyashiki.yukisu.ui.theme.saveVisualBlurEnabled
+import org.rouyashiki.yukisu.ui.util.DynamicManagerSettings
+import org.rouyashiki.yukisu.ui.util.getRootShell
+import org.rouyashiki.yukisu.ui.util.isSELinuxEnforcing
 
 class MoreSettingsHandlers(
     val context: Context,
@@ -56,23 +46,21 @@ class MoreSettingsHandlers(
             null -> 0
         }
 
-        // 确保卡片样式跟随主题模式
         when (state.themeMode) {
-            2 -> { // 深色
+            2 -> {
                 CardConfig.isUserDarkModeEnabled = true
                 CardConfig.isUserLightModeEnabled = false
             }
-            1 -> { // 浅色
+            1 -> {
                 CardConfig.isUserDarkModeEnabled = false
                 CardConfig.isUserLightModeEnabled = true
             }
-            0 -> { // 跟随系统
+            0 -> {
                 CardConfig.isUserDarkModeEnabled = false
                 CardConfig.isUserLightModeEnabled = false
             }
         }
 
-        // 如果启用了系统跟随且系统是深色模式，应用深色模式默认值
         if (state.themeMode == 0 && state.systemIsDark) {
             CardConfig.setThemeDefaults(true)
         }
@@ -88,69 +76,64 @@ class MoreSettingsHandlers(
     fun handleThemeModeChange(index: Int) {
         state.themeMode = index
         val newThemeMode = when (index) {
-            0 -> null // 跟随系统
-            1 -> false // 浅色
-            2 -> true // 深色
+            0 -> null
+            1 -> false
+            2 -> true
             else -> null
         }
         context.saveThemeMode(newThemeMode)
         ThemeConfig.updateTheme(darkMode = newThemeMode)
 
         when (index) {
-            2 -> { // 深色
+            2 -> {
                 ThemeConfig.updateTheme(darkMode = true)
                 CardConfig.updateThemePreference(darkMode = true, lightMode = false)
                 CardConfig.setThemeDefaults(true)
                 CardConfig.save(context)
             }
-            1 -> { // 浅色
+            1 -> {
                 ThemeConfig.updateTheme(darkMode = false)
                 CardConfig.updateThemePreference(darkMode = false, lightMode = true)
                 CardConfig.setThemeDefaults(false)
                 CardConfig.save(context)
             }
-            0 -> { // 跟随系统
+            0 -> {
                 ThemeConfig.updateTheme(darkMode = null)
                 CardConfig.updateThemePreference(darkMode = null, lightMode = null)
-                val isNightModeActive = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                val isNightModeActive =
+                    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
                 CardConfig.setThemeDefaults(isNightModeActive)
                 CardConfig.save(context)
             }
         }
     }
 
-    fun handleMotionPresetChange(index: Int) {
-        val preset = MotionPreset.entries.getOrNull(index) ?: MotionPreset.QBouncy
-        context.saveMotionPreset(preset)
+    fun handleVisualBlurChange(enabled: Boolean) {
+        context.saveVisualBlurEnabled(enabled)
     }
 
-    fun handlePageTransitionStyleChange(index: Int) {
-        val style = PageTransitionStyle.entries.getOrNull(index) ?: PageTransitionStyle.Reveal
-        context.savePageTransitionStyle(style)
+    fun handleContourGlowChange(enabled: Boolean) {
+        context.saveContourGlowEnabled(enabled)
+    }
+
+    fun handleAnimationBlurChange(enabled: Boolean) {
+        context.saveAnimationBlurEnabled(enabled)
     }
 
     fun handleThemeColorChange(theme: ThemeColors) {
-        context.saveThemeColors(when (theme) {
-            ThemeColors.Green -> "green"
-            ThemeColors.Purple -> "purple"
-            ThemeColors.Orange -> "orange"
-            ThemeColors.Pink -> "pink"
-            ThemeColors.Gray -> "gray"
-            ThemeColors.Yellow -> "yellow"
-            ThemeColors.TransPride -> "trans"
-            else -> "default"
-        })
+        context.saveThemeColors(
+            when (theme) {
+                ThemeColors.Green -> "green"
+                ThemeColors.Purple -> "purple"
+                ThemeColors.Orange -> "orange"
+                ThemeColors.Pink -> "pink"
+                ThemeColors.Gray -> "gray"
+                ThemeColors.Yellow -> "yellow"
+                ThemeColors.TransPride -> "trans"
+                else -> "default"
+            },
+        )
         ThemeConfig.updateTheme(theme = theme)
-    }
-
-    fun handleDynamicColorChange(enabled: Boolean) {
-        context.saveDynamicColorState(enabled)
-    }
-
-    fun handleWallpaperColorsChange(enabled: Boolean) {
-        activityScope.launch {
-            BackgroundManager.setWallpaperColorsEnabled(context, enabled)
-        }
     }
 
     @Composable
@@ -174,7 +157,7 @@ class MoreSettingsHandlers(
             Toast.makeText(
                 context,
                 context.getString(R.string.dpi_applied_success, state.tempDpi),
-                Toast.LENGTH_SHORT
+                Toast.LENGTH_SHORT,
             ).show()
 
             val restartIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)

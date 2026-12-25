@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Sistemi izlə</string>
     <string name="theme_light">Açıq</string>
     <string name="theme_dark">Tünd</string>
-    <string name="dynamic_color_title">Dinamik rənglər</string>
-    <string name="dynamic_color_summary">Sistem temalarından istifadə edən dinamik rənglər</string>
     <string name="choose_theme_color">Bir tema rəngi seçin</string>
     <string name="color_default">Mavi</string>
     <string name="color_green">Yaşıl</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Menyunu genişləndir</string>
     <string name="collapse_menu">Menyunu yığ</string>
     <string name="scroll_to_top">Yuxarı</string>
-    <string name="scroll_to_bottom">Aşağı</string>
     <string name="selected">Seçildi</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

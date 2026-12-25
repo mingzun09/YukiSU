@@ -1,29 +1,24 @@
 package org.rouyashiki.yukisu.ui.screen.yukizygisk
 
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
 import android.util.Log
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Adb
@@ -38,18 +33,11 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,33 +48,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.itos.coui.dialog.CouiDialogDefaults
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import org.rouyashiki.yukisu.Natives
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig
-import org.rouyashiki.yukisu.ui.theme.ExpressiveListGroupMinHeight
-import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
-import org.rouyashiki.yukisu.ui.util.execKsud
-import org.rouyashiki.yukisu.ui.util.getYukiZygiskStatusJson
-import org.rouyashiki.yukisu.ui.util.ksudReadString
 import com.topjohnwu.superuser.io.SuFile
 import com.topjohnwu.superuser.io.SuFileInputStream
 import kotlinx.coroutines.Dispatchers
@@ -96,9 +68,28 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.MoreSettingsItemPosition
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.SettingsCard
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.SwitchSettingItem
+import org.rouyashiki.yukisu.Natives
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiControlGroup
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiListItem
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiSegmentedControl
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
+import org.rouyashiki.yukisu.ui.util.execKsud
+import org.rouyashiki.yukisu.ui.util.getYukiZygiskStatusJson
+import org.rouyashiki.yukisu.ui.util.ksudReadString
+import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
 
 private const val TAG = "YukiZygiskScreen"
 private val yzConfigWriteMutex = Mutex()
@@ -342,8 +333,10 @@ private fun buildNativeModuleRows(
                     )
                 }
                 .distinctBy { NativeProcessIdentity(it.pid, it.generation, it.process, it.abi) }
-                .sortedWith(compareBy<NativeModuleTarget> { it.process }
-                    .thenBy { it.pid }.thenBy { it.generation })
+                .sortedWith(
+                    compareBy<NativeModuleTarget> { it.process }
+                        .thenBy { it.pid }.thenBy { it.generation },
+                )
             NativeModuleScope(
                 targetType = entry.targetType,
                 target = entry.target,
@@ -376,8 +369,10 @@ private fun buildNativeProcessRows(injections: List<NativeInjection>): List<Nati
                     ?: ProcessState.Unknown,
             )
         }
-        .sortedWith(compareBy<NativeProcessEntry> { it.process }
-            .thenBy { it.pid }.thenBy { it.generation })
+        .sortedWith(
+            compareBy<NativeProcessEntry> { it.process }
+                .thenBy { it.pid }.thenBy { it.generation },
+        )
 
 private data class YzStatus(
     val zygotes: List<ZygoteMonitorEntry>,
@@ -633,7 +628,8 @@ private fun zygiskOutcomeLabel(outcome: ZygiskLoadOutcome): Int = when {
 @Destination<RootGraph>
 @Composable
 fun YukiZygiskScreen(navigator: DestinationsNavigator) {
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val scrollState = rememberScrollState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
     val scope = rememberCoroutineScope()
     val snackBarHost = rememberSnackbarController()
 
@@ -650,6 +646,8 @@ fun YukiZygiskScreen(navigator: DestinationsNavigator) {
     var crashEvidence by remember { mutableStateOf<List<CrashEvidence>>(emptyList()) }
     var nativeMonitorMode by remember { mutableStateOf(NativeMonitorMode.Module) }
     var monitorDialog by remember { mutableStateOf<MonitorDialogState?>(null) }
+    var cachedDialog by remember { mutableStateOf<MonitorDialogState?>(null) }
+    if (monitorDialog != null) cachedDialog = monitorDialog
 
     LaunchedEffect(Unit) {
         val initial = readYzConfig()
@@ -752,68 +750,88 @@ fun YukiZygiskScreen(navigator: DestinationsNavigator) {
         }
     }
 
-    monitorDialog?.let { dialog ->
-        YukiAlertDialog(
-            onDismissRequest = { monitorDialog = null },
-            title = { Text(dialog.title) },
-            text = { Text(dialog.message, modifier = Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = {
-                TextButton(onClick = { monitorDialog = null }) {
-                    Text(stringResource(R.string.close))
-                }
-            },
-        )
+    val displayDialog = monitorDialog ?: cachedDialog
+    YukiDialog(
+        visible = monitorDialog != null,
+        title = displayDialog?.title,
+        onDismissRequest = { monitorDialog = null },
+        confirmText = stringResource(R.string.close),
+        onConfirm = { monitorDialog = null },
+    ) {
+        displayDialog?.let { dialog ->
+            Text(
+                text = dialog.message,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                    .yukiDialogVerticalScroll(),
+            )
+        }
     }
 
-    Scaffold(
+    YukiPageScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            YukiZygiskTopBar(
-                onBack = { navigator.popBackStack() },
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.settings_yukizygisk),
+                navigationIcon = { YukiTopBarBackButton(onBack = { navigator.popBackStack() }) },
                 scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(snackBarHost.hostState) },
         contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { padding ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, padding)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp),
+                .padding(contentPadding)
+                .consumeWindowInsets(padding)
+                .yukiVerticalScroll(scrollState)
+                .padding(horizontal = 0.dp)
+                .padding(top = 8.dp, bottom = 24.dp),
         ) {
-            SettingsCard(title = stringResource(R.string.yukizygisk_injected_zygotes)) {
+            YukiSection(title = stringResource(R.string.yukizygisk_injected_zygotes)) {
                 if (monitoredZygotes.isEmpty()) {
                     EmptyMonitorGroup(stringResource(R.string.yukizygisk_no_zygotes))
                 } else {
-                    monitoredZygotes.forEach { zygote ->
+                    monitoredZygotes.forEachIndexed { index, zygote ->
+                        if (index > 0) YukiSectionDivider(hasLeadingIcon = true)
                         val dialog = zygoteDialog(zygote, safeMode)
-                        ZygoteMonitorRow(zygote) {
-                            monitorDialog = dialog
-                        }
+                        ZygoteMonitorRow(
+                            zygote = zygote,
+                            position = YukiItemPosition.of(index, monitoredZygotes.size),
+                            onStatusClick = { monitorDialog = dialog },
+                        )
                     }
                 }
             }
 
-            MonitorCard(title = stringResource(R.string.yukizygisk_modules)) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            YukiSection(title = stringResource(R.string.yukizygisk_modules)) {
                 if (zygiskModules.isEmpty()) {
                     EmptyMonitorGroup(stringResource(R.string.yukizygisk_no_modules))
                 } else {
-                    zygiskModules.forEach { module ->
+                    zygiskModules.forEachIndexed { index, module ->
+                        if (index > 0) YukiSectionDivider(hasLeadingIcon = true)
                         val dialog = zygiskModuleDialog(module)
-                        ZygiskModuleRow(module) { monitorDialog = dialog }
+                        ZygiskModuleRow(
+                            module = module,
+                            position = YukiItemPosition.of(index, zygiskModules.size),
+                            onStatusClick = { monitorDialog = dialog },
+                        )
                     }
                 }
             }
 
             if (!nativeModulesDisabled) {
-                MonitorCard(
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection(
                     title = stringResource(R.string.yukizygisk_native_injections),
-                    trailing = {
+                    headerActions = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.clickable {
@@ -843,7 +861,7 @@ fun YukiZygiskScreen(navigator: DestinationsNavigator) {
                                 },
                                 modifier = Modifier.size(36.dp),
                             ) {
-                                Icon(
+                                YukiIcon(
                                     imageVector = Icons.Filled.SwapHoriz,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
@@ -864,212 +882,179 @@ fun YukiZygiskScreen(navigator: DestinationsNavigator) {
                     } else if (nativeMonitorMode == NativeMonitorMode.Process && processRows.isEmpty()) {
                         EmptyMonitorGroup(stringResource(R.string.yukizygisk_no_native_injections))
                     } else if (nativeMonitorMode == NativeMonitorMode.Module) {
-                        moduleRows.forEach { module ->
+                        moduleRows.forEachIndexed { index, module ->
+                            if (index > 0) YukiSectionDivider(hasLeadingIcon = true)
                             val dialog = nativeModuleDialog(module)
-                            NativeModuleMonitorRow(module) {
-                                monitorDialog = dialog
-                            }
+                            NativeModuleMonitorRow(
+                                module = module,
+                                position = YukiItemPosition.of(index, moduleRows.size),
+                                onStatusClick = { monitorDialog = dialog },
+                            )
                         }
                     } else {
-                        processRows.forEach { process ->
+                        processRows.forEachIndexed { index, process ->
+                            if (index > 0) YukiSectionDivider(hasLeadingIcon = true)
                             val dialog = nativeProcessDialog(process)
-                            NativeProcessMonitorRow(process) {
-                                monitorDialog = dialog
-                            }
+                            NativeProcessMonitorRow(
+                                process = process,
+                                position = YukiItemPosition.of(index, processRows.size),
+                                onStatusClick = { monitorDialog = dialog },
+                            )
                         }
                     }
                 }
             }
 
-            SettingsCard(title = stringResource(R.string.yukizygisk_module_loading)) {
-                SwitchSettingItem(
+            Spacer(modifier = Modifier.height(12.dp))
+
+            YukiSection(title = stringResource(R.string.yukizygisk_module_loading)) {
+                YukiSwitchItem(
                     icon = Icons.Outlined.VisibilityOff,
                     title = stringResource(R.string.yukizygisk_anonymous_memory_title),
                     summary = stringResource(R.string.yukizygisk_anonymous_memory_summary),
                     checked = config.anonymousMemory,
-                    groupPosition = MoreSettingsItemPosition.First,
-                    onChange = { save(config.copy(anonymousMemory = it)) },
+                    position = YukiItemPosition.First,
+                    onCheckedChange = { save(config.copy(anonymousMemory = it)) },
                 )
-                SwitchSettingItem(
+                YukiSectionDivider(hasLeadingIcon = true)
+                YukiSwitchItem(
                     icon = Icons.Outlined.Link,
                     title = stringResource(R.string.yukizygisk_yukilinker_title),
                     summary = stringResource(R.string.yukizygisk_yukilinker_summary),
                     checked = config.yukilinker,
-                    groupPosition = MoreSettingsItemPosition.Middle,
-                    onChange = { save(config.copy(yukilinker = it)) },
+                    position = YukiItemPosition.Middle,
+                    onCheckedChange = { save(config.copy(yukilinker = it)) },
                 )
-                SwitchSettingItem(
+                YukiSectionDivider(hasLeadingIcon = true)
+                YukiSwitchItem(
                     icon = Icons.Outlined.Warning,
                     title = stringResource(R.string.yukizygisk_crash_protection_title),
                     summary = stringResource(R.string.yukizygisk_crash_protection_summary),
                     checked = config.crashProtection,
-                    groupPosition = MoreSettingsItemPosition.Middle,
-                    onChange = { save(config.copy(crashProtection = it)) },
+                    position = YukiItemPosition.Middle,
+                    onCheckedChange = { save(config.copy(crashProtection = it)) },
                 )
-                SwitchSettingItem(
+                YukiSectionDivider(hasLeadingIcon = true)
+                YukiSwitchItem(
                     icon = Icons.Outlined.Block,
                     title = stringResource(R.string.yukizygisk_disable_native_title),
                     summary = stringResource(R.string.yukizygisk_disable_native_summary),
                     checked = config.disableNativeModules,
-                    groupPosition = MoreSettingsItemPosition.Middle,
-                    onChange = { save(config.copy(disableNativeModules = it)) },
+                    position = YukiItemPosition.Middle,
+                    onCheckedChange = { save(config.copy(disableNativeModules = it)) },
                 )
+                YukiSectionDivider(hasLeadingIcon = true)
                 val earlyLoadEnabled = !nativeModulesDisabled && !config.disableNativeModules
-                SwitchSettingItem(
+                YukiSwitchItem(
                     icon = Icons.Filled.Bolt,
                     title = stringResource(R.string.yukizygisk_early_load_title),
                     summary = stringResource(R.string.yukizygisk_early_load_summary),
                     checked = earlyLoadEnabled && config.earlyLoad,
                     enabled = earlyLoadEnabled,
-                    groupPosition = MoreSettingsItemPosition.Last,
-                    onChange = { save(config.copy(earlyLoad = it)) },
+                    position = YukiItemPosition.Middle,
+                    onCheckedChange = { save(config.copy(earlyLoad = it)) },
                 )
-                DenylistModeSelector(
-                    mode = config.denylistMode,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) { save(config.copy(denylistMode = it)) }
+                YukiSectionDivider()
+                YukiControlGroup(position = YukiItemPosition.Last) {
+                    DenylistModeSelector(
+                        mode = config.denylistMode,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { save(config.copy(denylistMode = it)) }
+                }
             }
 
-            SettingsCard(title = stringResource(R.string.yukizygisk_fixed_policy_title)) {
-                SwitchSettingItem(
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val activeLabel = when {
+                policyStatus?.optBoolean("supported") != true -> stringResource(R.string.yukizygisk_policy_unavailable)
+                policyStatus?.optBoolean("initialized") != true -> stringResource(R.string.yukizygisk_policy_pending)
+                policyStatus?.optBoolean("active") == true -> stringResource(R.string.yukizygisk_policy_fixed)
+                else -> stringResource(R.string.yukizygisk_policy_temporary)
+            }
+            val modeState = stringResource(
+                R.string.yukizygisk_policy_state,
+                activeLabel,
+                stringResource(
+                    when (confirmedFixedPolicy) {
+                        true -> R.string.yukizygisk_policy_fixed
+                        false -> R.string.yukizygisk_policy_temporary
+                        null -> R.string.selinux_status_unknown
+                    },
+                ),
+            )
+            val supportedPolicy = policyStatus?.takeIf { it.optBoolean("supported") }
+            val policyError = supportedPolicy?.optInt("error") ?: 0
+            val missingAv = supportedPolicy?.optLong("missing_av") ?: 0L
+            val policyBase = if (policyError == 0) {
+                modeState
+            } else {
+                stringResource(R.string.yukizygisk_policy_error, modeState, policyError)
+            }
+            val policySummary = if (missingAv != 0L) {
+                stringResource(
+                    R.string.yukizygisk_policy_denied,
+                    policyBase,
+                    supportedPolicy?.optString("missing_source").orEmpty().ifBlank { "?" },
+                    supportedPolicy?.optString("missing_target").orEmpty().ifBlank { "?" },
+                    supportedPolicy?.optString("missing_class").orEmpty().ifBlank { "?" },
+                    "0x${missingAv.toString(16)}",
+                )
+            } else {
+                policyBase
+            }
+            val policyFooter = if (policyStatus?.optBoolean("reboot_required") == true) {
+                stringResource(R.string.yukizygisk_policy_reboot_required, policySummary)
+            } else {
+                policySummary
+            }
+
+            YukiSection(
+                title = stringResource(R.string.yukizygisk_fixed_policy_title),
+                footer = policyFooter,
+            ) {
+                YukiSwitchItem(
                     icon = Icons.Default.Security,
                     title = stringResource(R.string.yukizygisk_fixed_policy_title),
                     summary = stringResource(R.string.yukizygisk_fixed_policy_summary),
                     checked = config.fixedSepolicy,
-                    groupPosition = MoreSettingsItemPosition.Only,
-                    onChange = { save(config.copy(fixedSepolicy = it)) },
-                )
-                val activeLabel = when {
-                    policyStatus?.optBoolean("supported") != true -> stringResource(R.string.yukizygisk_policy_unavailable)
-                    policyStatus?.optBoolean("initialized") != true -> stringResource(R.string.yukizygisk_policy_pending)
-                    policyStatus?.optBoolean("active") == true -> stringResource(R.string.yukizygisk_policy_fixed)
-                    else -> stringResource(R.string.yukizygisk_policy_temporary)
-                }
-                val modeState = stringResource(
-                    R.string.yukizygisk_policy_state, activeLabel,
-                    stringResource(when (confirmedFixedPolicy) {
-                        true -> R.string.yukizygisk_policy_fixed
-                        false -> R.string.yukizygisk_policy_temporary
-                        null -> R.string.selinux_status_unknown
-                    }),
-                )
-                val supportedPolicy = policyStatus?.takeIf { it.optBoolean("supported") }
-                val policyError = supportedPolicy?.optInt("error") ?: 0
-                val missingAv = supportedPolicy?.optLong("missing_av") ?: 0L
-                val policyBase = if (policyError == 0) {
-                    modeState
-                } else {
-                    stringResource(R.string.yukizygisk_policy_error, modeState, policyError)
-                }
-                val policySummary = if (missingAv != 0L) {
-                    stringResource(
-                        R.string.yukizygisk_policy_denied,
-                        policyBase,
-                        supportedPolicy?.optString("missing_source").orEmpty().ifBlank { "?" },
-                        supportedPolicy?.optString("missing_target").orEmpty().ifBlank { "?" },
-                        supportedPolicy?.optString("missing_class").orEmpty().ifBlank { "?" },
-                        "0x${missingAv.toString(16)}",
-                    )
-                } else {
-                    policyBase
-                }
-                Text(
-                    text = if (policyStatus?.optBoolean("reboot_required") == true) {
-                        stringResource(R.string.yukizygisk_policy_reboot_required, policySummary)
-                    } else policySummary,
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall,
+                    position = YukiItemPosition.Only,
+                    onCheckedChange = { save(config.copy(fixedSepolicy = it)) },
                 )
             }
 
-            SettingsCard(title = stringResource(R.string.yukizygisk_logging_title)) {
-                SwitchSettingItem(
+            Spacer(modifier = Modifier.height(12.dp))
+
+            YukiSection(title = stringResource(R.string.yukizygisk_logging_title)) {
+                YukiSwitchItem(
                     icon = Icons.AutoMirrored.Filled.Article,
                     title = stringResource(R.string.yukizygisk_log_dmesg_title),
                     summary = stringResource(R.string.yukizygisk_log_dmesg_summary),
                     checked = config.dmesgLog,
-                    groupPosition = MoreSettingsItemPosition.Only,
-                    onChange = { save(config.copy(dmesgLog = it)) },
+                    position = YukiItemPosition.Only,
+                    onCheckedChange = { save(config.copy(dmesgLog = it)) },
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun YukiZygiskTopBar(
-    onBack: () -> Unit,
-    scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior,
+private fun ZygoteMonitorRow(
+    zygote: ZygoteMonitorEntry,
+    position: YukiItemPosition,
+    onStatusClick: () -> Unit,
 ) {
-    val title: @Composable () -> Unit = {
-        Text(
-            text = stringResource(R.string.settings_yukizygisk),
-            fontWeight = FontWeight.Normal,
-        )
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.back),
-            )
-        }
-    }
-    val colors = getTopAppBarColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        navigationIcon = navigationIcon,
-        colors = colors,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior,
-    )
-}
-
-@Composable
-private fun ZygoteMonitorRow(zygote: ZygoteMonitorEntry, onStatusClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier.monitorGroup(),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            YukiIcon(
-                imageVector = Icons.Filled.Adb,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(4.dp)
-                    .size(28.dp),
-            )
-        },
-        content = {
-            Text(
-                zygote.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        supportingContent = {
-            Text(
-                stringResource(
-                    R.string.yukizygisk_zygote_detail,
-                    zygote.abi,
-                    zygote.pid,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
+    YukiListItem(
+        title = zygote.name,
+        subtitle = stringResource(
+            R.string.yukizygisk_zygote_detail,
+            zygote.abi,
+            zygote.pid,
+        ),
+        icon = Icons.Filled.Adb,
+        position = position,
+        showChevron = false,
+        onClick = onStatusClick,
         trailingContent = {
             MonitorStateButton(zygote.state, onStatusClick)
         },
@@ -1077,55 +1062,26 @@ private fun ZygoteMonitorRow(zygote: ZygoteMonitorEntry, onStatusClick: () -> Un
 }
 
 @Composable
-private fun ZygiskModuleRow(module: ModuleDisplayEntry, onStatusClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier
-            .monitorGroup()
-            .clickable(onClick = onStatusClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            YukiIcon(
-                imageVector = Icons.Filled.Extension,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(4.dp)
-                    .size(28.dp),
-            )
-        },
-        content = {
-            Column {
-                Text(
-                    module.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    module.id,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        supportingContent = {
-            if (module.suspended || module.crashEvidence.isNotEmpty()) {
-                Text(
-                    stringResource(if (module.suspended) R.string.yukizygisk_module_suspended
-                        else R.string.yukizygisk_module_crash_badge),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            } else {
-                Text(
-                    stringResource(zygiskOutcomeLabel(module.outcome)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
+private fun ZygiskModuleRow(
+    module: ModuleDisplayEntry,
+    position: YukiItemPosition,
+    onStatusClick: () -> Unit,
+) {
+    val statusText = if (module.suspended || module.crashEvidence.isNotEmpty()) {
+        stringResource(
+            if (module.suspended) R.string.yukizygisk_module_suspended
+            else R.string.yukizygisk_module_crash_badge,
+        )
+    } else {
+        stringResource(zygiskOutcomeLabel(module.outcome))
+    }
+    YukiListItem(
+        title = module.name,
+        subtitle = "${module.id} · $statusText",
+        icon = Icons.Filled.Extension,
+        position = position,
+        showChevron = false,
+        onClick = onStatusClick,
         trailingContent = {
             if (module.suspended) {
                 MonitorStatusButton(
@@ -1152,48 +1108,23 @@ private fun ZygiskModuleRow(module: ModuleDisplayEntry, onStatusClick: () -> Uni
 }
 
 @Composable
-private fun NativeModuleMonitorRow(module: NativeModuleMonitorEntry, onStatusClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier
-            .monitorGroup()
-            .clickable(onClick = onStatusClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            YukiIcon(
-                imageVector = Icons.Filled.Extension,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(4.dp)
-                    .size(28.dp),
-            )
-        },
-        content = {
-            Column {
-                Text(
-                    module.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    module.id,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        supportingContent = {
-            if (module.crashEvidence.isNotEmpty()) {
-                Text(
-                    stringResource(R.string.yukizygisk_module_crash_badge),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        },
+private fun NativeModuleMonitorRow(
+    module: NativeModuleMonitorEntry,
+    position: YukiItemPosition,
+    onStatusClick: () -> Unit,
+) {
+    val subtitle = if (module.crashEvidence.isNotEmpty()) {
+        "${module.id} · ${stringResource(R.string.yukizygisk_module_crash_badge)}"
+    } else {
+        module.id
+    }
+    YukiListItem(
+        title = module.name,
+        subtitle = subtitle,
+        icon = Icons.Filled.Extension,
+        position = position,
+        showChevron = false,
+        onClick = onStatusClick,
         trailingContent = {
             MonitorStateButton(
                 if (module.state == MonitorState.Crashed) MonitorState.Failed else module.state,
@@ -1204,40 +1135,22 @@ private fun NativeModuleMonitorRow(module: NativeModuleMonitorEntry, onStatusCli
 }
 
 @Composable
-private fun NativeProcessMonitorRow(process: NativeProcessEntry, onStatusClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier.monitorGroup(),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            YukiIcon(
-                imageVector = Icons.Filled.Terminal,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(4.dp)
-                    .size(28.dp),
-            )
-        },
-        content = {
-            Text(
-                process.process,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        supportingContent = {
-            Text(
-                stringResource(
-                    R.string.yukizygisk_native_process_detail,
-                    process.abi,
-                    process.pid,
-                ) + "\n" + stringResource(processStateLabel(process.processState)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
+private fun NativeProcessMonitorRow(
+    process: NativeProcessEntry,
+    position: YukiItemPosition,
+    onStatusClick: () -> Unit,
+) {
+    YukiListItem(
+        title = process.process,
+        subtitle = stringResource(
+            R.string.yukizygisk_native_process_detail,
+            process.abi,
+            process.pid,
+        ) + " · " + stringResource(processStateLabel(process.processState)),
+        icon = Icons.Filled.Terminal,
+        position = position,
+        showChevron = false,
+        onClick = onStatusClick,
         trailingContent = {
             MonitorStateButton(process.state, onStatusClick)
         },
@@ -1282,9 +1195,7 @@ private fun MonitorStatusButton(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier
-            .padding(start = 8.dp)
-            .size(40.dp),
+        modifier = Modifier.size(40.dp),
     ) {
         YukiIcon(
             imageVector = icon,
@@ -1292,37 +1203,6 @@ private fun MonitorStatusButton(
             tint = tint,
             modifier = Modifier.size(22.dp),
         )
-    }
-}
-
-@Composable
-private fun MonitorCard(
-    title: String,
-    trailing: @Composable (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 20.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .padding(horizontal = 8.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            trailing?.invoke()
-        }
-        content()
     }
 }
 
@@ -1345,15 +1225,17 @@ private fun zygoteDialog(zygote: ZygoteMonitorEntry, safeMode: Boolean): Monitor
     val message = zygoteStateMessageRes(zygote.state, safeMode)?.let { stringResource(it) }.orEmpty()
     val modules = if (!zygote.moduleMonitorAvailable) {
         resources.getString(R.string.yukizygisk_zygote_modules_unavailable)
-    } else resources.getString(
-        R.string.yukizygisk_zygote_modules_detail,
-        zygote.modules.size,
-        zygote.modules.joinToString("\n") {
-            "${it.name}: ${resources.getString(zygiskOutcomeLabel(it.outcome))}"
-        }.ifBlank {
-            resources.getString(R.string.yukizygisk_zygote_no_modules_detail)
-        },
-    )
+    } else {
+        resources.getString(
+            R.string.yukizygisk_zygote_modules_detail,
+            zygote.modules.size,
+            zygote.modules.joinToString("\n") {
+                "${it.name}: ${resources.getString(zygiskOutcomeLabel(it.outcome))}"
+            }.ifBlank {
+                resources.getString(R.string.yukizygisk_zygote_no_modules_detail)
+            },
+        )
+    }
     return MonitorDialogState(
         zygote.name,
         listOf(message, modules).filter(String::isNotBlank).joinToString("\n"),
@@ -1390,7 +1272,7 @@ private fun zygiskModuleDialog(module: ModuleDisplayEntry): MonitorDialogState {
             resources.getString(R.string.yukizygisk_module_supported_abis, abis),
             resources.getString(zygiskOutcomeLabel(module.outcome)),
             if (module.suspended) resources.getString(R.string.yukizygisk_module_suspended_detail)
-                else "",
+            else "",
             crash,
         ).filter { it.isNotBlank() }.joinToString("\n"),
     )
@@ -1410,11 +1292,11 @@ private fun nativeProcessDialog(process: NativeProcessEntry): MonitorDialogState
         MonitorState.Failed -> stringResource(R.string.yukizygisk_native_process_failed_message)
         MonitorState.Unknown -> stringResource(
             if (process.pid > 0) R.string.yukizygisk_native_injection_unknown
-            else R.string.yukizygisk_native_process_unknown_message
+            else R.string.yukizygisk_native_process_unknown_message,
         )
     }
     val identity = resources.getString(
-        R.string.yukizygisk_native_process_detail, process.abi, process.pid
+        R.string.yukizygisk_native_process_detail, process.abi, process.pid,
     )
     return MonitorDialogState(
         process.process,
@@ -1428,13 +1310,15 @@ private fun nativeModuleDialog(module: NativeModuleMonitorEntry): MonitorDialogS
     val resources = LocalResources.current
     val scopes = module.scopes.joinToString("\n") { scope ->
         val status = resources.getString(
-            if (scope.state == MonitorState.Unknown && scope.targets.isEmpty())
+            if (scope.state == MonitorState.Unknown && scope.targets.isEmpty()) {
                 R.string.yukizygisk_native_scope_unobserved
-            else injectionStateLabel(scope.state)
+            } else {
+                injectionStateLabel(scope.state)
+            },
         )
         val targets = scope.targets.joinToString("\n") {
             val identity = resources.getString(
-                R.string.yukizygisk_native_scope_process, it.process, it.pid
+                R.string.yukizygisk_native_scope_process, it.process, it.pid,
             ) + " · " + it.abi
             resources.getString(
                 R.string.yukizygisk_native_target_detail,
@@ -1465,40 +1349,16 @@ private fun nativeModuleDialog(module: NativeModuleMonitorEntry): MonitorDialogS
 }
 
 @Composable
-private fun Modifier.monitorGroup(): Modifier = this
-    .fillMaxWidth()
-    .padding(
-        horizontal = 6.dp,
-        vertical = ListItemDefaults.SegmentedGap / 2,
-    )
-    .defaultMinSize(minHeight = ExpressiveListGroupMinHeight)
-    .clip(ListItemDefaults.shapes().shape)
-    .background(
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = CardConfig.cardAlpha)
-    )
-
-@Composable
 private fun EmptyMonitorGroup(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 6.dp,
-                vertical = ListItemDefaults.SegmentedGap / 2,
-            )
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(MaterialTheme.shapes.large)
-            .background(
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = CardConfig.cardAlpha)
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    )
+    YukiControlGroup(position = YukiItemPosition.Only) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DenylistModeSelector(
     mode: Int,
@@ -1510,25 +1370,10 @@ private fun DenylistModeSelector(
         stringResource(R.string.yukizygisk_denylist_force),
         stringResource(R.string.yukizygisk_denylist_restore),
     )
-    Row(
-        modifier = modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        options.forEachIndexed { index, label ->
-            ToggleButton(
-                checked = mode == index,
-                onCheckedChange = { onSelect(index) },
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { role = Role.RadioButton },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-            ) {
-                Text(label)
-            }
-        }
-    }
+    YukiSegmentedControl(
+        labels = options,
+        selectedIndex = mode.coerceIn(options.indices),
+        onSelected = onSelect,
+        modifier = modifier,
+    )
 }

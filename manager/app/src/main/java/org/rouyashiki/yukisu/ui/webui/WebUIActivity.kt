@@ -1,4 +1,5 @@
 package org.rouyashiki.yukisu.ui.webui
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
 import android.os.Bundle
 import android.util.Log
@@ -9,7 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,8 +35,6 @@ class WebUIActivity : ComponentActivity() {
         }
 
         ThemeManager.loadColorSettings(this)
-        ThemeManager.loadMotionPreset(this)
-        ThemeManager.loadPageTransitionStyle(this)
 
         setContent {
             KernelSUTheme {
@@ -65,7 +63,7 @@ class WebUIActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        YukiLoadingIndicator()
                     }
                     is WebUIEvent.Error -> LaunchedEffect(event) {
                         Toast.makeText(this@WebUIActivity, event.message, Toast.LENGTH_SHORT).show()

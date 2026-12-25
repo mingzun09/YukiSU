@@ -71,9 +71,11 @@ fun download(
             chain.proceed(chain.request())
         }.build()
     val call = client.newCall(request)
+    FluidCloudManager.updateDownload(appContext, description, fileName, null)
 
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
+            FluidCloudManager.cancelDownload(appContext)
             if (!call.isCanceled()) deliverDownloadError(url, e, onError)
         }
 
@@ -100,15 +102,17 @@ fun download(
                             RegistryDownloadStore.download(
                                 input, store, expected, "${java.util.UUID.randomUUID()}-$fileName",
                                 onProgress = { bytes ->
-                                    val percent = (bytes.toDouble() / expected.size * 100).toInt()
+                                    val percent = (bytes.toDouble() / expected.size * 100).toInt().coerceIn(0, 100)
                                     if (percent != lastPercent) {
                                         lastPercent = percent
+                                        FluidCloudManager.updateDownload(appContext, description, fileName, percent)
                                         mainHandler.post { onProgress(DownloadProgress(bytes, expected.size)) }
                                     }
                                 },
                                 checkActive = { if (call.isCanceled()) throw IOException("Download cancelled") },
                             )
                         }
+                        FluidCloudManager.cancelDownload(appContext)
                         mainHandler.post {
                             if (call.isCanceled()) RegistryDownloadStore.delete(store, target)
                             else onDownloaded(Uri.fromFile(target))
@@ -136,7 +140,11 @@ fun download(
                                 output = output,
                                 contentLength = contentLength,
                                 maxBytes = maxBytes,
-                                onProgress = onProgress,
+                                onProgress = { progress ->
+                                    val pct = progress.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
+                                    FluidCloudManager.updateDownload(appContext, description, fileName, pct)
+                                    onProgress(progress)
+                                },
                             )
                         }
                     }
@@ -152,16 +160,21 @@ fun download(
                         targetFile,
                     )
                     Log.d(TAG, "Downloaded $description to ${targetFile.absolutePath}")
+                    FluidCloudManager.cancelDownload(appContext)
                     mainHandler.post { onDownloaded(uri) }
                 }
             } catch (error: Exception) {
+                FluidCloudManager.cancelDownload(appContext)
                 if (!call.isCanceled()) deliverDownloadError(url, error, onError)
             } finally {
                 partialFile?.delete()
             }
         }
     })
-    return DownloadHandle(call::cancel)
+    return DownloadHandle {
+        FluidCloudManager.cancelDownload(appContext)
+        call.cancel()
+    }
 }
 
 internal fun safeDownloadFileName(fileName: String): String {

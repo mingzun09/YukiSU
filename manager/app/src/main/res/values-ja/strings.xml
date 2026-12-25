@@ -215,8 +215,6 @@
     <string name="theme_follow_system">システムに従う</string>
     <string name="theme_light">ライト</string>
     <string name="theme_dark">ダーク</string>
-    <string name="dynamic_color_title">ダイナミックカラー</string>
-    <string name="dynamic_color_summary">システムテーマのダイナミックカラーを使用します。</string>
     <string name="choose_theme_color">テーマカラーを選択</string>
     <string name="color_default">ブルー</string>
     <string name="color_green">グリーン</string>
@@ -308,7 +306,6 @@
     <string name="expand_menu">メニューを展開</string>
     <string name="collapse_menu">メニューを収納</string>
     <string name="scroll_to_top">上詰め</string>
-    <string name="scroll_to_bottom">画面下</string>
     <string name="selected">選択中</string>
     <string name="select">オプション</string>
     <!-- BottomSheet相关 -->

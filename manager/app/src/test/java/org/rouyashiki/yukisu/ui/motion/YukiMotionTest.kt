@@ -11,29 +11,17 @@ import kotlin.test.assertTrue
 
 class YukiMotionTest {
     @Test
-    fun defaultAndPersistedSelectionsKeepQBouncyAsTheFallback() {
-        assertEquals(MotionPreset.QBouncy, YukiMotion().preset)
-        assertEquals(MotionPreset.QBouncy, MotionPreset.fromPersistedValue(null))
-        assertEquals(MotionPreset.QBouncy, MotionPreset.fromPersistedValue(""))
-        assertEquals(MotionPreset.QBouncy, MotionPreset.fromPersistedValue("unknown-future-preset"))
-        assertEquals(MotionPreset.QBouncy, MotionPreset.fromPersistedValue("duang"))
-
-        val selections = mapOf(
-            "off" to MotionPreset.Off,
-            "soft" to MotionPreset.Soft,
-            "q_bouncy" to MotionPreset.QBouncy,
-        )
-        assertEquals(selections.size, MotionPreset.entries.size)
-        selections.forEach { (stored, preset) ->
-            assertEquals(preset, MotionPreset.fromPersistedValue(stored))
-            assertEquals(stored, preset.persistedValue)
-        }
+    fun defaultMotionIsEnabledWithCouiOvershootLimit() {
+        val motion = YukiMotion()
+        assertTrue(motion.enabled)
+        assertTrue(motion.overshootDp > 0f)
     }
 
     @Test
-    fun offSnapsEveryRoleAndMaterialMotionChannelImmediately() {
-        val motion = YukiMotion(MotionPreset.Off)
+    fun disabledMotionSnapsEveryRoleAndMaterialMotionChannelImmediately() {
+        val motion = YukiMotion(enabled = false)
         assertFalse(motion.enabled)
+        assertEquals(0f, motion.overshootDp)
         val specifications = MotionRole.entries.flatMap { role ->
             listOf(motion.spatial<Float>(role), motion.spatial<Float>(role, expanding = false))
         } + listOf<FiniteAnimationSpec<Float>>(
@@ -54,101 +42,46 @@ class YukiMotionTest {
     }
 
     @Test
-    fun everySpatialRoleHasDistinctIncreasingSpringOvershoot() {
+    fun everyCouiSpatialRoleSettlesSmoothlyWithoutExcessiveBounce() {
+        val motion = YukiMotion(enabled = true)
         MotionRole.entries.forEach { role ->
-            val curves = listOf(MotionPreset.Soft, MotionPreset.QBouncy)
-                .map { preset -> sample(YukiMotion(preset).spatial(role)) }
-            val peaks = curves.map { samples -> samples.maxOf { it.value } }
-
-            assertTrue(peaks[0] <= 1.12f, "$role soft overshoot: ${peaks[0]}")
-            assertTrue(peaks[1] >= 1.20f, "$role Q bounce must be visible: ${peaks[1]}")
-            assertTrue(peaks[0] < peaks[1], "$role peaks: $peaks")
-            curves.forEach { samples ->
-                assertEquals(0f, samples.first().value)
-                assertEquals(1f, samples.last().value)
-                assertTrue(samples.all { it.value.isFinite() && it.velocity.isFinite() })
-            }
-        }
-    }
-
-    @Test
-    fun bouncyContainersReboundAcrossTheTargetBeforeSettling() {
-        listOf(MotionPreset.QBouncy).forEach { preset ->
-            val samples = sample(YukiMotion(preset).spatial(MotionRole.Container))
-            val firstOvershoot = samples.indexOfFirst { it.value > 1.05f }
-            val rebound = samples.indexOfFirstAfter(firstOvershoot) { it.value < 0.97f }
-            val secondOvershoot = samples.indexOfFirstAfter(rebound) { it.value > 1.005f }
-            assertTrue(firstOvershoot >= 0, "$preset has an opening overshoot")
-            assertTrue(rebound > firstOvershoot, "$preset rebounds below its destination")
-            assertTrue(secondOvershoot > rebound, "$preset continues oscillating before settling")
+            val samples = sample(motion.spatial(role))
+            val peak = samples.maxOf { it.value }
+            assertEquals(0f, samples.first().value)
             assertEquals(1f, samples.last().value)
+            assertTrue(peak in 1f..1.08f, "$role COUI peak out of range: $peak")
+            assertTrue(samples.all { it.value.isFinite() && it.velocity.isFinite() })
         }
     }
 
     @Test
-    fun effectsStayInsideTheirVisualRangeForEveryEnabledPreset() {
-        MotionPreset.entries.filter { it != MotionPreset.Off }.forEach { preset ->
-            val motion = YukiMotion(preset)
-            listOf(
-                motion.effects<Float>(),
-                motion.defaultEffectsSpec(),
-                motion.fastEffectsSpec(),
-                motion.slowEffectsSpec(),
-            ).forEach { specification ->
-                val values = sample(specification).map { it.value }
-                assertTrue(values.all { it in 0f..1f }, "$preset effects must not overshoot opacity")
-                assertTrue(values.zipWithNext().all { (previous, next) -> next >= previous })
-                assertEquals(1f, values.last())
-            }
+    fun effectsStayMonotonicAndInsideVisualRange() {
+        val motion = YukiMotion(enabled = true)
+        listOf(
+            motion.effects<Float>(),
+            motion.defaultEffectsSpec(),
+            motion.fastEffectsSpec(),
+            motion.slowEffectsSpec(),
+        ).forEach { specification ->
+            val values = sample(specification).map { it.value }
+            assertTrue(values.all { it in 0f..1f }, "Effects must not overshoot opacity")
+            assertTrue(values.zipWithNext().all { (previous, next) -> next >= previous })
+            assertEquals(1f, values.last())
         }
     }
 
     @Test
-    fun closingPanelStaysGoneAfterTheSpringFirstCrossesZero() {
-        listOf(MotionPreset.QBouncy).forEach { preset ->
-            val motion = YukiMotion(preset)
-            val samples = sample(motion.spatial(expanding = false), initial = 1f, target = 0f)
-            val firstCrossing = samples.indexOfFirst { it.value <= 0f }
-            assertTrue(firstCrossing > 0, "$preset must reach the closed boundary")
-            assertTrue(
-                samples.drop(firstCrossing + 1).any { it.value > 0.01f },
-                "$preset raw spring must rebound to exercise the closed-boundary guard",
-            )
+    fun expansionBoundaryLatchesClosedAfterZeroAndClampsOvershoot() {
+        val boundary = ExpansionBoundary()
+        assertEquals(240, boundary.height(expanded = false, progress = 0.5f, height = 480, overshoot = 10f))
+        assertFalse(boundary.closed)
+        assertEquals(0, boundary.height(expanded = false, progress = 0f, height = 480, overshoot = 10f))
+        assertTrue(boundary.closed)
+        assertEquals(0, boundary.height(expanded = false, progress = 0.2f, height = 480, overshoot = 10f))
 
-            val boundary = ExpansionBoundary()
-            val heights = samples.map { boundary.height(false, it.value, 480, motion.overshootDp) }
-            assertEquals(480, heights.first())
-            assertTrue(heights.take(firstCrossing).any { it in 1..479 })
-            assertTrue(heights.drop(firstCrossing).all { it == 0 }, "$preset panel reappeared")
-            assertTrue(boundary.closed)
-        }
-    }
-
-    @Test
-    fun largePanelsLimitOvershootWhileTheSpringContinuesRebounding() {
-        listOf(MotionPreset.QBouncy).forEach { preset ->
-            val motion = YukiMotion(preset)
-            val samples = sample(motion.spatial(MotionRole.LargeContainer))
-            val contentHeight = 1600
-            val limit = motion.overshootDp * 1.2f
-            val boundary = ExpansionBoundary()
-            val heights = samples.map { boundary.height(true, it.value, contentHeight, limit) }
-
-            assertTrue(samples.maxOf { it.value * contentHeight } > contentHeight + 3f * limit)
-            assertTrue(heights.max() > contentHeight, "$preset bounded bounce must remain visible")
-            assertTrue(heights.all { it >= 0 && it <= contentHeight + limit })
-            assertTrue(
-                samples.any { it.value * contentHeight > contentHeight + limit && it.velocity > 0.1f },
-                "$preset spring must still move while overshoot is constrained",
-            )
-            val firstPeak = heights.indices.maxBy { heights[it] }
-            val rebound = heights.indexOfFirstAfter(firstPeak) { it < contentHeight - 10 }
-            val nextOvershoot = heights.indexOfFirstAfter(rebound) { it > contentHeight + 2 }
-            assertTrue(rebound > firstPeak, "$preset must return through the destination")
-            assertTrue(nextOvershoot > rebound, "$preset spring was truncated at the height limit")
-            assertEquals(contentHeight, heights.last())
-            assertFalse(boundary.closed)
-        }
+        val openingBoundary = ExpansionBoundary()
+        val overshot = openingBoundary.height(expanded = true, progress = 1.5f, height = 1600, overshoot = 12f)
+        assertTrue(overshot in 1601..1612, "Overshoot must be bounded by limit: $overshot")
     }
 
     private data class Sample(val value: Float, val velocity: Float)
@@ -176,7 +109,4 @@ class YukiMotionTest {
             Sample(animation.getValueFromNanos(time), animation.getVelocityVectorFromNanos(time).value)
         }
     }
-
-    private fun <T> List<T>.indexOfFirstAfter(index: Int, predicate: (T) -> Boolean): Int =
-        indices.firstOrNull { it > index && predicate(this[it]) } ?: -1
 }

@@ -1,31 +1,47 @@
 package org.rouyashiki.yukisu.ui.screen
 
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -36,34 +52,43 @@ import com.ramcosta.composedestinations.generated.destinations.TemplateEditorScr
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.result.ResultRecipient
 import com.ramcosta.composedestinations.result.getOr
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.Natives
-import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox
-import org.rouyashiki.yukisu.ui.component.clickHapticFeedback
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig.cardAlpha
-import org.rouyashiki.yukisu.ui.theme.ExpressiveListGroupMinHeight
-import org.rouyashiki.yukisu.ui.viewmodel.TemplateViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.rouyashiki.yukisu.Natives
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox
+import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiDropdownMenu
+import org.rouyashiki.yukisu.ui.kit.YukiFab
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.viewmodel.TemplateViewModel
 
-/**
- * @author weishu
- * @date 2023/10/20.
- */
+private enum class TemplateOverflowAction { Import, Export }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination<RootGraph>
 @Composable
 fun AppProfileTemplateScreen(
     navigator: DestinationsNavigator,
-    resultRecipient: ResultRecipient<TemplateEditorScreenDestination, Boolean>
+    resultRecipient: ResultRecipient<TemplateEditorScreenDestination, Boolean>,
 ) {
     val viewModel = viewModel<TemplateViewModel>()
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
+    val overscroll = rememberYukiLazyOverscroll()
 
     LaunchedEffect(Unit) {
         if (viewModel.templateList.isEmpty()) {
@@ -71,101 +96,135 @@ fun AppProfileTemplateScreen(
         }
     }
 
-    // handle result from TemplateEditorScreen, refresh if needed
     resultRecipient.onNavResult { result ->
         if (result.getOr { false }) {
             scope.launch { viewModel.fetchTemplates() }
         }
     }
 
-    Scaffold(
+    val clipboardManager = context.getSystemService<ClipboardManager>()
+    val showToast: (String) -> Unit = { msg ->
+        scope.launch(Dispatchers.Main) {
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            val context = LocalContext.current
-            val clipboardManager = context.getSystemService<ClipboardManager>()
-            val showToast = fun(msg: String) {
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                }
-            }
-            TopBar(
-                onBack = dropUnlessResumed { navigator.popBackStack() },
-                onSync = {
-                    scope.launch { viewModel.fetchTemplates(true) }
+            var showDropdown by remember { mutableStateOf(false) }
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.settings_profile_template),
+                navigationIcon = {
+                    YukiTopBarBackButton(onBack = dropUnlessResumed { navigator.popBackStack() })
                 },
-                onImport = {
-                    scope.launch {
-                        val clipboardText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString()
-                        if (clipboardText.isNullOrEmpty()) {
-                            showToast(resources.getString(R.string.app_profile_template_import_empty))
-                            return@launch
-                        }
-                        viewModel.importTemplates(
-                            clipboardText,
-                            {
-                                showToast(resources.getString(R.string.app_profile_template_import_success))
-                                viewModel.fetchTemplates(false)
+                actions = {
+                    YukiTopBarIconButton(
+                        onClick = { scope.launch { viewModel.fetchTemplates(true) } },
+                        icon = Icons.Filled.Sync,
+                        contentDescription = stringResource(id = R.string.app_profile_template_sync),
+                    )
+                    Box {
+                        YukiTopBarIconButton(
+                            onClick = { showDropdown = true },
+                            icon = Icons.Filled.Archive,
+                            contentDescription = stringResource(id = R.string.app_profile_import_export),
+                        )
+                        YukiDropdownMenu(
+                            expanded = showDropdown,
+                            onDismissRequest = { showDropdown = false },
+                            items = listOf(
+                                YukiMenuEntry(
+                                    TemplateOverflowAction.Import,
+                                    stringResource(id = R.string.app_profile_import_from_clipboard),
+                                ),
+                                YukiMenuEntry(
+                                    TemplateOverflowAction.Export,
+                                    stringResource(id = R.string.app_profile_export_to_clipboard),
+                                ),
+                            ),
+                            onItemClick = { clicked ->
+                                showDropdown = false
+                                when (clicked.value) {
+                                    TemplateOverflowAction.Import -> scope.launch {
+                                        val clipboardText = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString()
+                                        if (clipboardText.isNullOrEmpty()) {
+                                            showToast(resources.getString(R.string.app_profile_template_import_empty))
+                                            return@launch
+                                        }
+                                        viewModel.importTemplates(
+                                            clipboardText,
+                                            {
+                                                showToast(resources.getString(R.string.app_profile_template_import_success))
+                                                viewModel.fetchTemplates(false)
+                                            },
+                                            showToast,
+                                        )
+                                    }
+                                    TemplateOverflowAction.Export -> scope.launch {
+                                        viewModel.exportTemplates(
+                                            { showToast(resources.getString(R.string.app_profile_template_export_empty)) },
+                                        ) { text ->
+                                            clipboardManager?.setPrimaryClip(ClipData.newPlainText("", text))
+                                        }
+                                    }
+                                }
                             },
-                            showToast
                         )
                     }
                 },
-                onExport = {
-                    scope.launch {
-                        viewModel.exportTemplates(
-                            {
-                                showToast(resources.getString(R.string.app_profile_template_export_empty))
-                            }
-                        ) { text ->
-                            clipboardManager?.setPrimaryClip(ClipData.newPlainText("", text))
-                        }
-                    }
-                },
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            YukiFab(
                 onClick = {
                     navigator.navigate(
                         TemplateEditorScreenDestination(
                             TemplateViewModel.TemplateInfo(
                                 flags = if (Natives.isDefaultNoNewPrivsEnabled()) Natives.FLAG_KSU_NO_NEW_PRIVS else 0L,
                             ),
-                            false
-                        )
+                            false,
+                        ),
                     )
                 },
-                icon = { YukiIcon(Icons.Filled.Add, null) },
-                text = { Text(stringResource(id = R.string.app_profile_template_create)) },
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    ) { innerPadding ->
-        YukiPullToRefreshBox(
-            modifier = Modifier.padding(innerPadding),
-            isRefreshing = viewModel.isRefreshing,
-            onRefresh = {
-                scope.launch { viewModel.fetchTemplates(sync = true) }
+            ) {
+                YukiIcon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(id = R.string.app_profile_template_create),
+                    tint = Color.White,
+                )
             }
+        },
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+    ) { innerPadding ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, innerPadding)
+        YukiPullToRefreshBox(
+            modifier = Modifier.fillMaxSize(),
+            isRefreshing = viewModel.isRefreshing,
+            onRefresh = { scope.launch { viewModel.fetchTemplates(sync = true) } },
         ) {
             LazyColumn(
+                state = listState,
+                overscrollEffect = overscroll,
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = remember {
-                    PaddingValues(bottom = 16.dp + 56.dp + 16.dp /* Scaffold Fab Spacing + Fab container height */)
-                }
+                    .consumeWindowInsets(innerPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 12.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 96.dp,
+                ),
             ) {
-                itemsIndexed(
+                items(
                     items = viewModel.templateList,
-                    key = { _, template -> template.id },
-                ) { index, template ->
+                    key = { template -> template.id },
+                ) { template ->
                     TemplateItem(
                         navigator = navigator,
                         template = template,
-                        index = index,
-                        count = viewModel.templateList.size,
                     )
                 }
             }
@@ -178,153 +237,44 @@ fun AppProfileTemplateScreen(
 private fun TemplateItem(
     navigator: DestinationsNavigator,
     template: TemplateViewModel.TemplateInfo,
-    index: Int,
-    count: Int,
 ) {
-    val expressiveShape = if (count == 1) {
-        MaterialTheme.shapes.large
-    } else {
-        ListItemDefaults.segmentedShapes(index, count).shape
-    }
-    ListItem(
-        modifier = Modifier
-            .then(
-                Modifier
-                    .padding(
-                        horizontal = 16.dp,
-                        vertical = ListItemDefaults.SegmentedGap / 2,
-                    )
-                    .defaultMinSize(minHeight = ExpressiveListGroupMinHeight)
-                    .clip(expressiveShape)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = cardAlpha)
-                    )
-            )
-            .clickable {
-                navigator.navigate(TemplateEditorScreenDestination(template, !template.local))
-            },
-        colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent,
-        ),
-        content = {
+    YukiCard(
+        variant = YukiCardVariant.Filled,
+        onClick = { navigator.navigate(TemplateEditorScreenDestination(template, !template.local)) },
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = template.name,
-                fontWeight = FontWeight.Normal,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
             )
-        },
-        supportingContent = {
-            Column {
+            Text(
+                text = "${template.id}${if (template.author.isEmpty()) "" else "@${template.author}"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (template.description.isNotBlank()) {
                 Text(
-                    text = "${template.id}${if (template.author.isEmpty()) "" else "@${template.author}"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                    text = template.description,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
-                Text(template.description)
-                FlowRow {
-                    LabelText(label = "UID: ${template.uid}")
-                    LabelText(label = "GID: ${template.gid}")
-                    LabelText(label = template.context)
-                    if (template.local) {
-                        LabelText(label = "local")
-                    } else {
-                        LabelText(label = "remote")
-                    }
-                }
             }
-        }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TopBar(
-    onBack: () -> Unit,
-    onSync: () -> Unit = {},
-    onImport: () -> Unit = {},
-    onExport: () -> Unit = {},
-    scrollBehavior: TopAppBarScrollBehavior? = null
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = colorScheme.surfaceContainerLow
-    val title: @Composable () -> Unit = {
-        Text(
-            text = stringResource(R.string.settings_profile_template),
-            fontWeight = FontWeight.Normal,
-        )
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-        }
-    }
-    val actions: @Composable RowScope.() -> Unit = {
-        IconButton(onClick = onSync) {
-            YukiIcon(
-                Icons.Filled.Sync,
-                contentDescription = stringResource(id = R.string.app_profile_template_sync)
-            )
-        }
-
-        var showDropdown by remember { mutableStateOf(false) }
-        IconButton(onClick = { showDropdown = true }) {
-            YukiIcon(
-                imageVector = Icons.Filled.Archive,
-                contentDescription = stringResource(id = R.string.app_profile_import_export)
-            )
-
-            DropdownMenu(expanded = showDropdown, onDismissRequest = {
-                showDropdown = false
-            }, modifier = Modifier.clickHapticFeedback()) {
-                DropdownMenuItem(text = {
-                    Text(stringResource(id = R.string.app_profile_import_from_clipboard))
-                }, onClick = {
-                    onImport()
-                    showDropdown = false
-                })
-                DropdownMenuItem(text = {
-                    Text(stringResource(id = R.string.app_profile_export_to_clipboard))
-                }, onClick = {
-                    onExport()
-                    showDropdown = false
-                })
+            Spacer(Modifier.height(4.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LabelText(label = "UID: ${template.uid}")
+                LabelText(label = "GID: ${template.gid}")
+                LabelText(label = template.context)
+                LabelText(label = if (template.local) "local" else "remote")
             }
         }
     }
-    val colors = getTopAppBarColors(
-        containerColor = cardColor,
-        scrolledContainerColor = cardColor
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        colors = colors,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior,
-    )
 }
 
 @Composable
 fun LabelText(label: String) {
-    Box(
-        modifier = Modifier
-            .padding(top = 4.dp, end = 4.dp)
-            .background(
-                MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.small
-            )
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(vertical = 2.dp, horizontal = 5.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    YukiBadge(text = label)
 }

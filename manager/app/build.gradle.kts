@@ -1034,10 +1034,6 @@ dependencies {
 
     implementation(libs.me.zhanghai.android.appiconloader.coil)
 
-    implementation(libs.sheet.compose.dialogs.core)
-    implementation(libs.sheet.compose.dialogs.list)
-    implementation(libs.sheet.compose.dialogs.input)
-
     implementation(libs.markdown)
     implementation(libs.androidx.webkit)
 
@@ -1069,6 +1065,9 @@ dependencies {
     implementation(libs.ucrop)
     implementation(libs.yukifb)
     implementation(libs.yukifb.hex)
+    implementation(libs.coui)
+    implementation(libs.coui.material3)
+    implementation(libs.coui.icons)
 
     testImplementation(libs.kotlin.test)
     implementation(libs.kotlinx.serialization.json)

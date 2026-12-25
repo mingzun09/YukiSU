@@ -213,8 +213,6 @@
     <string name="theme_follow_system">सिस्टमचे अनुसरण करा</string>
     <string name="theme_light">हलकी</string>
     <string name="theme_dark">गडद</string>
-    <string name="dynamic_color_title">डायनॅमिक रंग</string>
-    <string name="dynamic_color_summary">सिस्टम थीम वापरून डायनॅमिक रंग</string>
     <string name="choose_theme_color">थीम रंग निवडा</string>
     <string name="color_default">निळा</string>
     <string name="color_green">हिरवा</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">मेनू विस्तृत करा</string>
     <string name="collapse_menu">मेनू बंद करा</string>
     <string name="scroll_to_top">वर</string>
-    <string name="scroll_to_bottom">खाली</string>
     <string name="selected">निवडले</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

@@ -213,8 +213,6 @@
     <string name="theme_follow_system">پیروی از سیستم</string>
     <string name="theme_light">روشن</string>
     <string name="theme_dark">تیره</string>
-    <string name="dynamic_color_title">رنگ‌های پویا</string>
-    <string name="dynamic_color_summary">رنگ‌های پویا با استفاده از پوسته‌های سیستم</string>
     <string name="choose_theme_color">یک رنگ پوسته انتخاب کنید</string>
     <string name="color_default">آبی</string>
     <string name="color_green">سبز</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">گسترش منو</string>
     <string name="collapse_menu">جمع کردن منو</string>
     <string name="scroll_to_top">بالا</string>
-    <string name="scroll_to_bottom">پایین</string>
     <string name="selected">انتخاب‌شده</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

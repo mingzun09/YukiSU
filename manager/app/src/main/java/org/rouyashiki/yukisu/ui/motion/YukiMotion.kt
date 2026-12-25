@@ -19,22 +19,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.tanh
 
-enum class MotionPreset(val persistedValue: String) {
-    Off("off"),
-    Soft("soft"),
-    QBouncy("q_bouncy");
-
-    companion object {
-        fun fromPersistedValue(value: String?): MotionPreset =
-            entries.firstOrNull { it.persistedValue == value } ?: QBouncy
-    }
-}
-
 enum class MotionRole { Container, LargeContainer, Arrow, Fab, Scale }
 
+/**
+ * Unified COUI-standard fluid spring motion physics (ColorOS 17 baseline).
+ * Respects system `ANIMATOR_DURATION_SCALE` without custom intensity presets.
+ */
 @Immutable
-data class YukiMotion(val preset: MotionPreset = MotionPreset.QBouncy) : MotionScheme {
-    val enabled: Boolean get() = preset != MotionPreset.Off
+data class YukiMotion(val enabled: Boolean = true) : MotionScheme {
 
     fun <T> spatial(
         role: MotionRole = MotionRole.Container,
@@ -47,36 +39,22 @@ data class YukiMotion(val preset: MotionPreset = MotionPreset.QBouncy) : MotionS
     }
 
     internal fun parameters(role: MotionRole, expanding: Boolean = true): Pair<Float, Float> {
-        if (!expanding && role != MotionRole.Arrow) return when (preset) {
-            MotionPreset.Off, MotionPreset.Soft -> 1f to 650f
-            MotionPreset.QBouncy -> 0.38f to 620f
+        if (!expanding && role != MotionRole.Arrow) {
+            return 1f to 620f
         }
-        return when (preset) {
-            MotionPreset.Off, MotionPreset.Soft -> when (role) {
-                MotionRole.Container -> 0.82f to 380f
-                MotionRole.LargeContainer -> 0.92f to 420f
-                MotionRole.Arrow -> 0.60f to 800f
-                MotionRole.Fab -> 0.78f to 430f
-                MotionRole.Scale -> 0.72f to 650f
-            }
-            MotionPreset.QBouncy -> when (role) {
-                MotionRole.Container -> 0.38f to 460f
-                MotionRole.LargeContainer -> 0.40f to 460f
-                MotionRole.Arrow -> 0.32f to 650f
-                MotionRole.Fab -> 0.36f to 560f
-                MotionRole.Scale -> 0.32f to 700f
-            }
+        return when (role) {
+            MotionRole.Container -> 0.92f to 460f
+            MotionRole.LargeContainer -> 0.96f to 420f
+            MotionRole.Arrow -> 0.85f to 720f
+            MotionRole.Fab -> 0.86f to 520f
+            MotionRole.Scale -> 0.85f to 620f
         }
     }
 
     fun <T> effects(): FiniteAnimationSpec<T> =
         if (enabled) spring(dampingRatio = 1f, stiffness = 1600f) else snap()
 
-    val overshootDp: Float get() = when (preset) {
-        MotionPreset.Off -> 0f
-        MotionPreset.Soft -> 24f
-        MotionPreset.QBouncy -> 44f
-    }
+    val overshootDp: Float get() = if (enabled) 10f else 0f
 
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = spatial()
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = spatial(MotionRole.Fab)
@@ -91,7 +69,7 @@ data class YukiMotion(val preset: MotionPreset = MotionPreset.QBouncy) : MotionS
 val LocalYukiMotion = staticCompositionLocalOf { YukiMotion() }
 
 @Composable
-fun rememberYukiMotion(preset: MotionPreset): YukiMotion {
+fun rememberYukiMotion(): YukiMotion {
     val resolver = LocalContext.current.contentResolver
     fun animationsEnabled(): Boolean =
         Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
@@ -107,9 +85,7 @@ fun rememberYukiMotion(preset: MotionPreset): YukiMotion {
         )
         onDispose { resolver.unregisterContentObserver(observer) }
     }
-    return remember(preset, systemEnabled) {
-        YukiMotion(if (systemEnabled) preset else MotionPreset.Off)
-    }
+    return remember(systemEnabled) { YukiMotion(enabled = systemEnabled) }
 }
 
 internal fun expansionHeight(progress: Float, height: Int, overshoot: Float): Int {

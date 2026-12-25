@@ -215,8 +215,6 @@
     <string name="theme_follow_system">ตามระบบ</string>
     <string name="theme_light">สว่าง</string>
     <string name="theme_dark">มืด</string>
-    <string name="dynamic_color_title">สีแบบไดนามิก</string>
-    <string name="dynamic_color_summary">สีแบบไดนามิกโดยใช้ธีมของระบบ</string>
     <string name="choose_theme_color">เลือกสีธีม</string>
     <string name="color_default">น้ำเงิน</string>
     <string name="color_green">เขียว</string>
@@ -308,7 +306,6 @@
     <string name="expand_menu">ขยายเมนู</string>
     <string name="collapse_menu">ยุบเมนู</string>
     <string name="scroll_to_top">บนสุด</string>
-    <string name="scroll_to_bottom">ล่างสุด</string>
     <string name="selected">เลือกแล้ว</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

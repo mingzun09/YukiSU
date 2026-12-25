@@ -213,8 +213,6 @@
     <string name="theme_follow_system">עקוב אחר המערכת</string>
     <string name="theme_light">בהיר</string>
     <string name="theme_dark">כהה</string>
-    <string name="dynamic_color_title">צבעים דינמיים</string>
-    <string name="dynamic_color_summary">צבעים דינמיים בעזרת ערכות הנושא של המערכת</string>
     <string name="choose_theme_color">בחר צבע לערכת הנושא</string>
     <string name="color_default">כחול</string>
     <string name="color_green">ירוק</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">הרחב תפריט</string>
     <string name="collapse_menu">כווץ את התפריט</string>
     <string name="scroll_to_top">למעלה</string>
-    <string name="scroll_to_bottom">למטה</string>
     <string name="selected">נבחר</string>
     <string name="select">בחר</string>
     <!-- BottomSheet相关 -->

@@ -1,6 +1,5 @@
 package org.rouyashiki.yukisu.ui.screen
 
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
 import com.ramcosta.composedestinations.generated.destinations.ScriptRunScreenDestination
 import org.rouyashiki.yukisu.ui.screen.scriptrun.ScriptRunArg
 import org.rouyashiki.yukisu.data.script.ScriptRepository
@@ -35,20 +34,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Wysiwyg
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,7 +68,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -97,10 +90,37 @@ import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
 import org.rouyashiki.yukisu.BuildConfig
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
+import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.shape.CouiShape
+import com.itos.coui.theme.CouiTheme
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.component.*
-import org.rouyashiki.yukisu.ui.theme.getCardColors
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getElevatedCardElevation
+import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
+import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiBottomSheet
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiChipTabOption
+import org.rouyashiki.yukisu.ui.kit.YukiChipTabRow
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import org.rouyashiki.yukisu.ui.kit.YukiFab
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSearchTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
 import org.rouyashiki.yukisu.ui.util.*
 import org.rouyashiki.yukisu.ui.util.module.ModuleUtils
 import org.rouyashiki.yukisu.ui.util.module.Shortcut
@@ -144,11 +164,7 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
         viewModel.initializeCache(context)
     }
 
-    val bottomSheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
-    var showBottomSheet by remember { mutableStateOf(false) }
+    val showBottomSheet = remember { mutableStateOf(false) }
     var showModuleCompat by rememberSaveable { mutableStateOf(false) }
     var showPreinit by rememberSaveable { mutableStateOf(false) }
 
@@ -210,23 +226,32 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
             },
         )
     }
-    mountConflicts?.let { conflicts ->
-        YukiAlertDialog(
-            onDismissRequest = { mountConflicts = null },
-            title = { Text(stringResource(R.string.kasumi_check_conflicts)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (conflicts.isEmpty()) Text(stringResource(R.string.kasumi_no_conflicts))
-                    conflicts.forEach { conflict ->
-                        Text(conflict.path, style = MaterialTheme.typography.bodyMedium)
-                        Text(conflict.modules.joinToString(", "), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { mountConflicts = null }) { Text(stringResource(android.R.string.ok)) } },
-        )
+    var lastMountConflicts by remember { mutableStateOf<List<KasumiManager.MountConflict>>(emptyList()) }
+    mountConflicts?.let { lastMountConflicts = it }
+    YukiDialog(
+        visible = mountConflicts != null,
+        title = stringResource(R.string.kasumi_check_conflicts),
+        onDismissRequest = { mountConflicts = null },
+        confirmText = stringResource(android.R.string.ok),
+        onConfirm = { mountConflicts = null },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+        ) {
+            if (lastMountConflicts.isEmpty()) Text(stringResource(R.string.kasumi_no_conflicts))
+            lastMountConflicts.forEach { conflict ->
+                Text(conflict.path, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    conflict.modules.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
     }
     suspend fun openScript(uri: Uri): Boolean {
         val manifest = ScriptRepository.peekOneshot(uri) ?: return false
@@ -399,72 +424,67 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
     }
     val hideInstallButton = isSafeMode || hasMagisk
 
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
 
     val webUILauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+        contract = ActivityResultContracts.StartActivityForResult(),
     ) { viewModel.fetchModuleList() }
 
-    Scaffold(
+    val tabBottomPadding = LocalTabBottomPadding.current
+    val installModuleDesc = stringResource(R.string.module_install)
+    val launchZipPicker = {
+        selectZipLauncher.launch(
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            },
+        )
+    }
+
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            SearchAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.module),
-                        fontWeight = FontWeight.Normal
-                    )
-                },
+            YukiSearchTopAppBar(
+                title = stringResource(R.string.module),
                 searchText = viewModel.search,
                 onSearchTextChange = { viewModel.search = it },
                 onClearClick = { viewModel.search = "" },
-                dropdownContent = {
-                    IconButton(
+                actions = {
+                    YukiTopBarIconButton(
                         onClick = { navigator.navigate(ModuleRepositoryScreenDestination) },
-                    ) {
-                        YukiIcon(
-                            imageVector = Icons.Outlined.Inventory2,
-                            contentDescription = stringResource(R.string.module_repositories),
-                        )
-                    }
-                    IconButton(
-                        onClick = { showBottomSheet = true },
-                    ) {
-                        YukiIcon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(id = R.string.settings),
-                        )
-                    }
+                        icon = CouiIcons.Filled.CloudData,
+                        contentDescription = stringResource(R.string.module_repositories),
+                    )
+                    YukiTopBarIconButton(
+                        onClick = { showBottomSheet.value = true },
+                        icon = CouiIcons.Filled.More,
+                        contentDescription = stringResource(id = R.string.settings),
+                    )
                 },
                 scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
-            AnimatedFab(visible = !hideInstallButton && fabVisible) {
-                FloatingActionButton(
-                    shape = CircleShape,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    onClick = {
-                        selectZipLauncher.launch(
-                            Intent(Intent.ACTION_GET_CONTENT).apply {
-                                type = "application/zip"
-                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                            }
-                        )
-                    },
-                    content = {
-                        Icon(
-                            painter = painterResource(id = R.drawable.package_import),
-                            contentDescription = null
-                        )
-                    }
-                )
+            Box(modifier = Modifier.padding(bottom = tabBottomPadding)) {
+                AnimatedFab(visible = !hideInstallButton && fabVisible) {
+                    YukiFab(
+                        onClick = launchZipPicker,
+                        content = {
+                            CouiIcon(
+                                imageVector = CouiIcons.Filled.Add,
+                                contentDescription = installModuleDesc,
+                                modifier = Modifier.size(24.dp),
+                                tint = Color.White,
+                            )
+                        },
+                    )
+                }
             }
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
-        snackbarHost = { SnackbarHost(hostState = snackBarHost.hostState) }
+        snackbarHost = { SnackbarHost(hostState = snackBarHost.hostState) },
     ) { innerPadding ->
         when {
             hasMagisk -> {
@@ -472,18 +492,19 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(24.dp),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        YukiIcon(
-                            imageVector = Icons.Outlined.Warning,
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.Info,
                             contentDescription = null,
+                            tint = LocalYukiExtendedColors.current.warning,
                             modifier = Modifier
-                                .size(64.dp)
-                                .padding(bottom = 16.dp)
+                                .size(56.dp)
+                                .padding(bottom = 14.dp),
                         )
                         Text(
                             stringResource(R.string.module_magisk_conflict),
@@ -500,10 +521,11 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
                     listState = listState,
                     mountState = mountState,
                     mountFilter = mountFilter,
+                    onMountFilter = { mountFilter = it },
                     onMountConfig = { id, name -> mountDialog = id to name },
                     onRefreshMounts = { mountRefresh++ },
                     modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-                    boxModifier = Modifier.padding(innerPadding),
+                    innerPadding = innerPadding,
                     onInstallModule = {
                         navigator.navigate(FlashScreenDestination(FlashIt.FlashModule(it)))
                     },
@@ -569,240 +591,203 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
             }
         }
 
-        if (showBottomSheet) {
-            YukiModalBottomSheet(
-                onDismissRequest = {
-                    showBottomSheet = false
-                },
-                modifier = Modifier.clickHapticFeedback(),
-                sheetState = bottomSheetState,
-                dragHandle = {
-                    Surface(
-                        modifier = Modifier.padding(vertical = 11.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Box(
-                            Modifier.size(
-                                width = 32.dp,
-                                height = 4.dp
-                            )
+    }
+
+    // Persistent BottomSheet (never wrapped in `if (showBottomSheet)`)
+    YukiBottomSheet(
+        visible = showBottomSheet,
+        title = stringResource(R.string.sort_options),
+        trailingActionLabel = stringResource(R.string.close),
+    ) {
+        ModuleBottomSheetContent(
+            viewModel = viewModel,
+            prefs = prefs,
+            scope = scope,
+            mountState = mountState,
+            mountFilter = mountFilter,
+            onMountFilter = { mountFilter = it },
+            checkingConflicts = checkingConflicts,
+            onModuleCompat = {
+                showBottomSheet.value = false
+                showModuleCompat = true
+            },
+            onPreinit = {
+                showBottomSheet.value = false
+                showPreinit = true
+            },
+            onCheckConflicts = {
+                if (!checkingConflicts) {
+                    checkingConflicts = true
+                    scope.launch {
+                        try {
+                            showBottomSheet.value = false
+                            mountConflicts = KasumiManager.checkConflicts()
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            snackBarHost.showSnackbar(error.message ?: resources.getString(R.string.operation_failed))
+                        } finally {
+                            checkingConflicts = false
+                        }
+                    }
+                }
+            },
+            onDismiss = { showBottomSheet.value = false },
+        )
+    }
+
+    // Persistent Shortcut Dialog
+    YukiDialog(
+        visible = showShortcutDialog,
+        title = stringResource(R.string.module_shortcut_title),
+        onDismissRequest = { showShortcutDialog = false },
+        confirmText = if (hasExistingShortcut) {
+            stringResource(id = R.string.module_update)
+        } else {
+            stringResource(id = android.R.string.ok)
+        },
+        onConfirm = {
+            val moduleId = shortcutModuleId
+            val type = selectedShortcutType
+            if (!moduleId.isNullOrBlank() && shortcutName.isNotBlank() && type != null) {
+                when (type) {
+                    ModuleLink.Type.Action -> {
+                        Shortcut.createModuleActionShortcut(
+                            context = context,
+                            moduleId = moduleId,
+                            name = shortcutName,
+                            iconUri = shortcutIconUri,
+                        )
+                    }
+                    ModuleLink.Type.WebUI -> {
+                        Shortcut.createModuleWebUiShortcut(
+                            context = context,
+                            moduleId = moduleId,
+                            name = shortcutName,
+                            iconUri = shortcutIconUri,
                         )
                     }
                 }
-            ) {
-                ModuleBottomSheetContent(
-                    viewModel = viewModel,
-                    prefs = prefs,
-                    scope = scope,
-                    bottomSheetState = bottomSheetState,
-                    mountState = mountState,
-                    mountFilter = mountFilter,
-                    onMountFilter = { mountFilter = it },
-                    checkingConflicts = checkingConflicts,
-                    onModuleCompat = {
-                        scope.launch {
-                            bottomSheetState.hide()
-                            showBottomSheet = false
-                            showModuleCompat = true
-                        }
-                    },
-                    onPreinit = {
-                        scope.launch {
-                            bottomSheetState.hide()
-                            showBottomSheet = false
-                            showPreinit = true
-                        }
-                    },
-                    onCheckConflicts = {
-                        if (!checkingConflicts) {
-                            checkingConflicts = true
-                            scope.launch {
-                                try {
-                                    bottomSheetState.hide()
-                                    showBottomSheet = false
-                                    mountConflicts = KasumiManager.checkConflicts()
-                                } catch (error: Exception) {
-                                    if (error is CancellationException) throw error
-                                    snackBarHost.showSnackbar(error.message ?: resources.getString(R.string.operation_failed))
-                                } finally { checkingConflicts = false }
-                            }
-                        }
-                    },
-                    onDismiss = { showBottomSheet = false }
-                )
             }
-        }
-
-    if (showShortcutDialog) {
-        YukiAlertDialog(
-            onDismissRequest = { showShortcutDialog = false },
-            title = { Text(stringResource(R.string.module_shortcut_title)) },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // 图标预览
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .padding(vertical = 16.dp)
-                            .size(100.dp)
-                            .clip(RoundedCornerShape(25.dp))
-                    ) {
-                        val preview = shortcutPreviewIcon.value
-                        if (preview != null) {
-                            Image(
-                                bitmap = preview,
-                                modifier = Modifier.size(100.dp),
-                                contentDescription = null,
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(100.dp)
-                                    .background(Color.White)
-                            )
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                                contentDescription = null,
-                                modifier = Modifier.size(150.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(
-                            modifier = Modifier.weight(1f),
-                            onClick = { pickShortcutIconLauncher.launch("image/*") },
-                        ) {
-                            Text(stringResource(id = R.string.module_shortcut_icon_pick))
-                        }
-                        val motion = LocalYukiMotion.current
-                        AnimatedVisibility(
-                            visible = shortcutIconUri != defaultShortcutIconUri,
-                            enter = expandHorizontally(motion.spatial()) + fadeIn(motion.effects()),
-                            exit = shrinkHorizontally(motion.effects()) + fadeOut(motion.effects()),
-                        ) {
-                            IconButton(
-                                onClick = { shortcutIconUri = defaultShortcutIconUri }
-                            ) {
-                                YukiIcon(
-                                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    YukiOutlinedTextField(
-                        value = shortcutName,
-                        onValueChange = { shortcutName = it },
-                        label = { Text(stringResource(id = R.string.module_shortcut_name_label)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+            showShortcutDialog = false
+        },
+        dismissText = stringResource(id = android.R.string.cancel),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(24.dp)),
+            ) {
+                val preview = shortcutPreviewIcon.value
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        modifier = Modifier.size(96.dp),
+                        contentDescription = null,
                     )
+                } else {
+                    Box(modifier = Modifier.size(96.dp).background(Color.White))
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        modifier = Modifier.size(144.dp),
+                    )
+                }
+            }
 
-                    FilledTonalButton(
-                        onClick = {
-                            val moduleId = shortcutModuleId ?: return@FilledTonalButton
-                            val type = selectedShortcutType ?: return@FilledTonalButton
-                            val uri = Shortcut.buildShortcutUri(context, moduleId, type)
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText("", uri.toString()).apply {
-                                description.extras = PersistableBundle().apply {
-                                    putBoolean("android.content.extra.IS_SENSITIVE", true)
-                                }
-                            }
-                            clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, R.string.module_shortcut_scheme_copied, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.module_shortcut_copy_scheme))
-                    }
-
-                    if (hasExistingShortcut) {
-                        FilledTonalButton(
-                            onClick = {
-                                val moduleId = shortcutModuleId
-                                val type = selectedShortcutType
-                                if (!moduleId.isNullOrBlank() && type != null) {
-                                    when (type) {
-                                        ModuleLink.Type.Action -> Shortcut.deleteModuleActionShortcut(context, moduleId)
-                                        ModuleLink.Type.WebUI -> Shortcut.deleteModuleWebUiShortcut(context, moduleId)
-                                    }
-                                }
-                                showShortcutDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(id = R.string.module_shortcut_delete))
-                        }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                YukiButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { pickShortcutIconLauncher.launch("image/*") },
+                    style = YukiButtonStyle.Tonal,
+                ) {
+                    Text(stringResource(id = R.string.module_shortcut_icon_pick))
+                }
+                val motion = LocalYukiMotion.current
+                AnimatedVisibility(
+                    visible = shortcutIconUri != defaultShortcutIconUri,
+                    enter = expandHorizontally(motion.spatial()) + fadeIn(motion.effects()),
+                    exit = shrinkHorizontally(motion.effects()) + fadeOut(motion.effects()),
+                ) {
+                    IconButton(onClick = { shortcutIconUri = defaultShortcutIconUri }) {
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.Transfer,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
+            }
+
+            YukiTextField(
+                value = shortcutName,
+                onValueChange = { shortcutName = it },
+                title = stringResource(id = R.string.module_shortcut_name_label),
+                underlinedInCoui = true,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+
+            YukiButton(
+                onClick = {
+                    val moduleId = shortcutModuleId ?: return@YukiButton
+                    val type = selectedShortcutType ?: return@YukiButton
+                    val uri = Shortcut.buildShortcutUri(context, moduleId, type)
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText("", uri.toString()).apply {
+                        description.extras = PersistableBundle().apply {
+                            putBoolean("android.content.extra.IS_SENSITIVE", true)
+                        }
+                    }
+                    clipboard.setPrimaryClip(clip)
+                    Toast.makeText(context, R.string.module_shortcut_scheme_copied, Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                style = YukiButtonStyle.Secondary,
+            ) {
+                Text(stringResource(R.string.module_shortcut_copy_scheme))
+            }
+
+            if (hasExistingShortcut) {
+                YukiButton(
                     onClick = {
                         val moduleId = shortcutModuleId
                         val type = selectedShortcutType
-                        if (!moduleId.isNullOrBlank() && shortcutName.isNotBlank() && type != null) {
+                        if (!moduleId.isNullOrBlank() && type != null) {
                             when (type) {
-                                ModuleLink.Type.Action -> {
-                                    Shortcut.createModuleActionShortcut(
-                                        context = context,
-                                        moduleId = moduleId,
-                                        name = shortcutName,
-                                        iconUri = shortcutIconUri
-                                    )
-                                }
-                                ModuleLink.Type.WebUI -> {
-                                    Shortcut.createModuleWebUiShortcut(
-                                        context = context,
-                                        moduleId = moduleId,
-                                        name = shortcutName,
-                                        iconUri = shortcutIconUri
-                                    )
-                                }
+                                ModuleLink.Type.Action -> Shortcut.deleteModuleActionShortcut(context, moduleId)
+                                ModuleLink.Type.WebUI -> Shortcut.deleteModuleWebUiShortcut(context, moduleId)
                             }
                         }
                         showShortcutDialog = false
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = YukiButtonStyle.Destructive,
                 ) {
-                    Text(
-                        if (hasExistingShortcut) {
-                            stringResource(id = R.string.module_update)
-                        } else {
-                            stringResource(id = android.R.string.ok)
-                        }
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showShortcutDialog = false }) {
-                    Text(stringResource(id = android.R.string.cancel))
+                    Text(stringResource(id = R.string.module_shortcut_delete))
                 }
             }
-        )
-    }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModuleBottomSheetContent(
     viewModel: ModuleViewModel,
     prefs: android.content.SharedPreferences,
     scope: kotlinx.coroutines.CoroutineScope,
-    bottomSheetState: SheetState,
     mountState: KasumiManager.MountState?,
     mountFilter: String,
     onMountFilter: (String) -> Unit,
@@ -810,91 +795,72 @@ private fun ModuleBottomSheetContent(
     onModuleCompat: () -> Unit,
     onPreinit: () -> Unit,
     onCheckConflicts: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
+            .padding(bottom = 24.dp),
     ) {
-        Text(
-            text = stringResource(R.string.sort_options),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-        )
-
+        YukiSection {
+            YukiSwitchItem(
+                title = stringResource(R.string.module_sort_action_first),
+                checked = viewModel.sortActionFirst,
+                position = YukiItemPosition.First,
+                onCheckedChange = { checked ->
+                    viewModel.sortActionFirst = checked
+                    prefs.edit { putBoolean("module_sort_action_first", checked) }
+                    scope.launch {
+                        viewModel.fetchModuleList()
+                        onDismiss()
+                    }
+                },
+            )
+            YukiSectionDivider()
+            YukiSwitchItem(
+                title = stringResource(R.string.module_sort_enabled_first),
+                checked = viewModel.sortEnabledFirst,
+                position = YukiItemPosition.Last,
+                onCheckedChange = { checked ->
+                    viewModel.sortEnabledFirst = checked
+                    prefs.edit { putBoolean("module_sort_enabled_first", checked) }
+                    scope.launch {
+                        viewModel.fetchModuleList()
+                        onDismiss()
+                    }
+                },
+            )
+        }
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.module_sort_action_first),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                YukiSwitch(
-                    checked = viewModel.sortActionFirst,
-                    onCheckedChange = { checked ->
-                        viewModel.sortActionFirst = checked
-                        prefs.edit {
-                            putBoolean("module_sort_action_first", checked)
-                        }
-                        scope.launch {
-                            viewModel.fetchModuleList()
-                            bottomSheetState.hide()
-                            onDismiss()
-                        }
-                    }
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.module_sort_enabled_first),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                YukiSwitch(
-                    checked = viewModel.sortEnabledFirst,
-                    onCheckedChange = { checked ->
-                        viewModel.sortEnabledFirst = checked
-                        prefs.edit {
-                            putBoolean("module_sort_enabled_first", checked)
-                        }
-                        scope.launch {
-                            viewModel.fetchModuleList()
-                            bottomSheetState.hide()
-                            onDismiss()
-                        }
-                    }
-                )
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            FilledTonalButton(
+            YukiButton(
                 onClick = onModuleCompat,
                 modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes(),
+                style = YukiButtonStyle.Tonal,
             ) { Text(stringResource(R.string.module_compat_title)) }
-            OutlinedButton(onClick = onPreinit, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.module_preinit_title))
-            }
-            ConfigChoice(stringResource(R.string.kasumi_mount_filter), mountFilter,
+            YukiButton(
+                onClick = onPreinit,
+                modifier = Modifier.fillMaxWidth(),
+                style = YukiButtonStyle.Secondary,
+            ) { Text(stringResource(R.string.module_preinit_title)) }
+            ConfigChoice(
+                stringResource(R.string.kasumi_mount_filter),
+                mountFilter,
                 listOf("all", "auto", "kasumi", "overlay", "magic", "none", "kasumi-active"),
-                mountState != null) { value ->
+                mountState != null,
+            ) { value ->
                 onMountFilter(value)
-                scope.launch { bottomSheetState.hide(); onDismiss() }
+                onDismiss()
             }
-            OutlinedButton(onClick = onCheckConflicts, enabled = mountState != null && !checkingConflicts,
-                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.kasumi_check_conflicts)) }
+            YukiButton(
+                onClick = onCheckConflicts,
+                enabled = mountState != null && !checkingConflicts,
+                modifier = Modifier.fillMaxWidth(),
+                style = YukiButtonStyle.Secondary,
+            ) { Text(stringResource(R.string.kasumi_check_conflicts)) }
         }
     }
 }
@@ -907,16 +873,17 @@ private fun ModuleList(
     listState: LazyListState,
     mountState: KasumiManager.MountState?,
     mountFilter: String,
+    onMountFilter: (String) -> Unit,
     onMountConfig: (String, String) -> Unit,
     onRefreshMounts: () -> Unit,
     modifier: Modifier = Modifier,
-    boxModifier: Modifier = Modifier,
+    innerPadding: PaddingValues = PaddingValues(0.dp),
     onInstallModule: (Uri) -> Unit,
     onUpdateModule: (Uri) -> Unit,
     onClickModule: (id: String, name: String, hasWebUi: Boolean) -> Unit,
     onAddShortcut: (ModuleViewModel.ModuleInfo, ModuleLink.Type) -> Unit,
     context: Context,
-    snackBarHost: SnackbarController
+    snackBarHost: SnackbarController,
 ) {
     val failedEnable = stringResource(R.string.module_failed_to_enable)
     val failedDisable = stringResource(R.string.module_failed_to_disable)
@@ -1075,13 +1042,14 @@ private fun ModuleList(
         )
     }
 
+    val overscroll = rememberYukiLazyOverscroll()
     YukiPullToRefreshBox(
-        modifier = boxModifier,
+        modifier = Modifier.fillMaxSize(),
         onRefresh = {
             viewModel.fetchModuleList(forceUpdateCheck = true)
             onRefreshMounts()
         },
-        isRefreshing = viewModel.isRefreshing
+        isRefreshing = viewModel.isRefreshing,
     ) {
         val visibleModules = viewModel.moduleList.filter { module ->
             when (mountFilter) {
@@ -1090,42 +1058,59 @@ private fun ModuleList(
                 else -> mountState?.modules?.get(module.dirId)?.mode == mountFilter
             }
         }
+        val tabBottomPadding = LocalTabBottomPadding.current
         LazyColumn(
             state = listState,
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = remember {
-                PaddingValues(
-                    start = 16.dp,
-                    top = 16.dp,
-                    end = 16.dp,
-                    bottom = 16.dp + 56.dp + 16.dp + 48.dp + 6.dp /* Scaffold Fab Spacing + Fab container height + SnackBar height */
-                )
-            },
+            overscrollEffect = overscroll,
+            modifier = modifier
+                .fillMaxSize()
+                .consumeWindowInsets(innerPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                end = 16.dp,
+                bottom = innerPadding.calculateBottomPadding() + tabBottomPadding + 104.dp,
+            ),
         ) {
+            if (mountState != null) {
+                item(key = "mount_filter_chips") {
+                    val filterOptions = listOf(
+                        YukiChipTabOption("all", stringResource(R.string.category_all_apps)),
+                        YukiChipTabOption("kasumi-active", stringResource(R.string.kasumi_mount_mode_kasumi)),
+                        YukiChipTabOption("overlay", stringResource(R.string.kasumi_mount_mode_overlay)),
+                        YukiChipTabOption("magic", stringResource(R.string.kasumi_strategy_magic_mount)),
+                    )
+                    YukiChipTabRow(
+                        items = filterOptions,
+                        selectedKey = if (filterOptions.any { it.key == mountFilter }) mountFilter else "all",
+                        onSelect = onMountFilter,
+                    )
+                }
+            }
             when {
                 visibleModules.isEmpty() -> {
                     item {
                         Box(
                             modifier = Modifier.fillParentMaxSize(),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                verticalArrangement = Arrangement.Center,
                             ) {
-                                YukiIcon(
-                                    imageVector = Icons.Outlined.Extension,
+                                CouiIcon(
+                                    imageVector = CouiIcons.Filled.Grid,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                    modifier = Modifier
-                                        .size(96.dp)
-                                        .padding(bottom = 16.dp)
+                                    tint = CouiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(64.dp),
                                 )
+                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = stringResource(R.string.module_empty),
                                     textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = CouiTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -1234,12 +1219,8 @@ fun ModuleItem(
     val clipboardManager = context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
     val hapticFeedback = LocalHapticFeedback.current
 
-    ElevatedCard(
-        colors = getCardColors(
-            MaterialTheme.colorScheme.surfaceContainer
-        ),
-        elevation = getElevatedCardElevation(),
-        shape = MaterialTheme.shapes.large,
+    YukiCard(
+        variant = YukiCardVariant.Elevated,
     ) {
         val textDecoration = if (!module.remove) null else TextDecoration.LineThrough
         val viewModel = rememberModuleViewModel()
@@ -1251,48 +1232,44 @@ fun ModuleItem(
 
         val sizeStr = viewModel.getModuleSize(module.dirId)
 
+        val couiColors = CouiTheme.colorScheme
+        val extendedColors = LocalYukiExtendedColors.current
+        val dark = CouiTheme.isDark
+
         Column(
-            modifier = Modifier.padding(22.dp, 18.dp, 22.dp, 12.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 val moduleVersion = stringResource(id = R.string.module_version)
                 val moduleAuthor = stringResource(id = R.string.module_author)
 
                 Column(
-                    modifier = Modifier.fillMaxWidth(0.8f)
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = module.name,
-                            fontSize = MaterialTheme.typography.titleMedium.fontSize,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                            fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
-                            textDecoration = textDecoration,
-                            modifier = Modifier.weight(1f, false)
-                        )
-                    }
-
+                    Text(
+                        text = module.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = couiColors.onSurface,
+                        textDecoration = textDecoration,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "$moduleVersion: ${module.version}",
-                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                        fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = couiColors.onSurfaceVariant,
                         textDecoration = textDecoration,
                     )
-
                     Text(
                         text = "$moduleAuthor: ${module.author}",
-                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                        fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = couiColors.onSurfaceVariant,
                         textDecoration = textDecoration,
                     )
 
@@ -1301,11 +1278,9 @@ fun ModuleItem(
                         val updateJsonLabel = stringResource(R.string.module_update_json)
                         Text(
                             text = "$updateJsonLabel: ${module.updateJson}",
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                            fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                            style = MaterialTheme.typography.bodySmall,
                             textDecoration = textDecoration,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = couiColors.accentOnSurface,
                             maxLines = 5,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -1315,7 +1290,7 @@ fun ModuleItem(
                                     onLongClick = {
                                         val clipData = ClipData.newPlainText(
                                             "Update JSON URL",
-                                            module.updateJson
+                                            module.updateJson,
                                         )
                                         clipboardManager.setPrimaryClip(clipData)
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1323,48 +1298,42 @@ fun ModuleItem(
                                         Toast.makeText(
                                             context,
                                             resources.getString(R.string.module_update_json_copied),
-                                            Toast.LENGTH_SHORT
+                                            Toast.LENGTH_SHORT,
                                         ).show()
-                                    }
+                                    },
                                 ),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    YukiSwitch(
-                        enabled = !module.update && !conflictDisabled,
-                        checked = localEnabled,
-                        onCheckedChange = { newChecked ->
-                            localEnabled = newChecked
-                            scope.launch {
-                                val success = onCheckChanged(newChecked)
-                                if (!success) {
-                                    localEnabled = !newChecked
-                                }
+                YukiSwitch(
+                    enabled = !module.update && !conflictDisabled,
+                    checked = localEnabled,
+                    onCheckedChange = { newChecked ->
+                        localEnabled = newChecked
+                        scope.launch {
+                            val success = onCheckChanged(newChecked)
+                            if (!success) {
+                                localEnabled = !newChecked
                             }
-                        },
-                    )
-                }
+                        }
+                    },
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = module.description,
-                fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
-                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                fontWeight = MaterialTheme.typography.bodySmall.fontWeight,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = moduleDescriptionMaxLines,
-                textDecoration = textDecoration,
-            )
+            if (module.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = module.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = couiColors.onSurfaceVariant,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = moduleDescriptionMaxLines,
+                    textDecoration = textDecoration,
+                )
+            }
 
             if (conflictDisabled) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1374,12 +1343,10 @@ fun ModuleItem(
                             R.string.module_disabled_standalone_yukizygisk
                         } else {
                             R.string.module_disabled_by_yukizygisk
-                        }
+                        },
                     ),
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                    fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                    color = extendedColors.danger,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
 
@@ -1391,64 +1358,35 @@ fun ModuleItem(
                 else -> null
             }
             preinitWarning?.let { message ->
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(message),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = extendedColors.danger,
                 )
             }
 
             if (!isHideTagRow) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (module.metamodule) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                        ) {
-                            Text(
-                                text = "META",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Text(
-                            text = module.dirId,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        YukiBadge(
+                            text = "META",
+                            containerColor = couiColors.controlAccent,
+                            contentColor = Color.White,
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier
-                    ) {
-                        Text(
-                            text = sizeStr,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1
-                        )
-                    }
+                    YukiBadge(text = module.dirId)
+                    YukiBadge(
+                        text = sizeStr,
+                        containerColor = couiColors.onSurfaceVariant.copy(alpha = if (dark) 0.18f else 0.10f),
+                        contentColor = couiColors.onSurfaceVariant,
+                    )
                     if (module.runtimeKinds.isNotEmpty()) {
                         val runtimeKinds = ModuleRuntimeKind.entries.filter { it in module.runtimeKinds }
                         val runtimeLabel = runtimeKinds.map { kind ->
@@ -1456,66 +1394,48 @@ fun ModuleItem(
                                 when (kind) {
                                     ModuleRuntimeKind.Native -> R.string.module_zn_module
                                     ModuleRuntimeKind.Zygisk -> R.string.module_zygisk_module
-                                }
+                                },
                             )
                         }.joinToString(" + ")
-                        Surface(
-                            modifier = Modifier.clearAndSetSemantics {
-                                contentDescription = runtimeLabel
-                            },
-                            shape = RoundedCornerShape(4.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                        ) {
-                            Text(
-                                text = runtimeKinds.joinToString(" + ") { it.badgeLabel },
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        YukiBadge(
+                            text = runtimeKinds.joinToString(" + ") { it.badgeLabel },
+                            modifier = Modifier.clearAndSetSemantics { contentDescription = runtimeLabel },
+                            containerColor = extendedColors.successContainer,
+                            contentColor = extendedColors.onSuccessContainer,
+                        )
                     }
                     if (mountInfo != null && mountConfigEnabled && !module.metamodule) {
                         val strategy = if (mountInfo.mode == "none") "none" else mountInfo.strategy
-                        val strategyLabel = stringResource(when (strategy) {
-                            "kasumi" -> R.string.kasumi_mount_mode_kasumi
-                            "overlay" -> R.string.kasumi_mount_mode_overlay
-                            "magic" -> R.string.kasumi_strategy_magic_mount
-                            else -> R.string.kasumi_strategy_not_mounted
-                        })
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = KASUMI_MODE_COLORS[strategy] ?: MaterialTheme.colorScheme.primary,
-                        ) {
-                            Text(
-                                text = strategyLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        val strategyLabel = stringResource(
+                            when (strategy) {
+                                "kasumi" -> R.string.kasumi_mount_mode_kasumi
+                                "overlay" -> R.string.kasumi_mount_mode_overlay
+                                "magic" -> R.string.kasumi_strategy_magic_mount
+                                else -> R.string.kasumi_strategy_not_mounted
+                            },
+                        )
+                        YukiBadge(
+                            text = strategyLabel,
+                            containerColor = KASUMI_MODE_COLORS[strategy] ?: couiColors.controlAccent,
+                            contentColor = Color.White,
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            HorizontalDivider(thickness = Dp.Hairline)
-
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            YukiSectionDivider(startIndent = 0.dp, endIndent = 0.dp)
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (mountInfo != null && mountConfigEnabled && !module.metamodule) {
                     ModuleActionButton(
                         enabled = !module.remove && (localEnabled || (module.update && !conflictDisabled)),
                         onClick = onMountConfig,
-                        imageVector = Icons.Outlined.Folder,
+                        imageVector = CouiIcons.Filled.CloudData,
                         contentDescription = stringResource(R.string.kasumi_mount_config),
                     )
                 }
@@ -1528,7 +1448,7 @@ fun ModuleItem(
                         },
                         onLongClick = if (module.remove) null else ({ onAddShortcut(ModuleLink.Type.Action) }),
                         imageVector = Icons.Outlined.PlayArrow,
-                        contentDescription = "Action"
+                        contentDescription = "Action",
                     )
                 }
 
@@ -1537,8 +1457,8 @@ fun ModuleItem(
                         enabled = !module.remove && !module.update && localEnabled,
                         onClick = { onClick(module) },
                         onLongClick = if (module.remove) null else ({ onAddShortcut(ModuleLink.Type.WebUI) }),
-                        imageVector = Icons.AutoMirrored.Outlined.Wysiwyg,
-                        contentDescription = "WebUI"
+                        imageVector = CouiIcons.Filled.BookOpen,
+                        contentDescription = "WebUI",
                     )
                 }
 
@@ -1548,17 +1468,16 @@ fun ModuleItem(
                     ModuleActionButton(
                         enabled = !module.remove,
                         onClick = { onUpdate(module) },
-                        imageVector = Icons.Outlined.Download,
+                        imageVector = YukiCouiIcons.Update,
                         contentDescription = null,
-                        prominent = true
+                        prominent = true,
                     )
                 }
 
                 ModuleActionButton(
                     onClick = { onUninstallClicked(module) },
-                    imageVector = if (!module.remove) Icons.Outlined.Delete else Icons.Outlined.Refresh,
-                    modifier = if (!module.remove) Modifier else Modifier.rotate(180f),
-                    contentDescription = null
+                    imageVector = if (!module.remove) CouiIcons.Filled.Delete else CouiIcons.Filled.Transfer,
+                    contentDescription = null,
                 )
             }
         }
@@ -1616,31 +1535,38 @@ private fun ModuleActionButton(
     } else {
         Modifier
     }
-    val icon: @Composable () -> Unit = {
-        YukiIcon(
-            modifier = modifier.size(20.dp),
-            imageVector = imageVector,
-            contentDescription = contentDescription
-        )
+    val dark = CouiTheme.isDark
+    val colors = CouiTheme.colorSchemeFor(dark)
+    val src = interactionSource ?: remember { MutableInteractionSource() }
+    val bg = when {
+        prominent -> colors.controlAccent
+        dark -> Color(0x26FFFFFF)
+        else -> Color(0x12000000)
     }
-
-    if (prominent) {
-        FilledIconButton(
-            onClick = onClick,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.size(40.dp).then(longClickModifier),
-            enabled = enabled,
-            interactionSource = interactionSource,
-            content = icon
-        )
-    } else {
-        FilledTonalIconButton(
-            onClick = onClick,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.size(40.dp).then(longClickModifier),
-            enabled = enabled,
-            interactionSource = interactionSource,
-            content = icon
+    val fg = when {
+        prominent -> Color.White
+        else -> colors.onSurface
+    }
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CouiShape(19.dp, 2f))
+            .background(if (enabled) bg else bg.copy(alpha = 0.4f))
+            .couiButtonFeedback(dark, src, enabled)
+            .then(longClickModifier)
+            .combinedClickable(
+                interactionSource = src,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        YukiIcon(
+            modifier = modifier.size(19.dp),
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = if (enabled) fg else fg.copy(alpha = 0.38f),
         )
     }
 }

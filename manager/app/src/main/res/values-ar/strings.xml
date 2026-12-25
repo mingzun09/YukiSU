@@ -215,8 +215,6 @@
     <string name="theme_follow_system">اتبّاع النظام</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">مظلم</string>
-    <string name="dynamic_color_title">لون ديناميكية</string>
-    <string name="dynamic_color_summary">الألوان الديناميكية باستخدام سمات النظام</string>
     <string name="choose_theme_color">اختر لون السمة</string>
     <string name="color_default">أزرق</string>
     <string name="color_green">أخضر</string>
@@ -308,7 +306,6 @@
     <string name="expand_menu">توسيع القائمة</string>
     <string name="collapse_menu">طي القائمة</string>
     <string name="scroll_to_top">في الأعلى</string>
-    <string name="scroll_to_bottom">أسفل</string>
     <string name="selected">محدد</string>
     <string name="select">خيار</string>
     <!-- BottomSheet相关 -->

@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Prati sustav</string>
     <string name="theme_light">Svijetla</string>
     <string name="theme_dark">Tamna</string>
-    <string name="dynamic_color_title">Dinamičke boje</string>
-    <string name="dynamic_color_summary">Dinamičke boje korištenjem tema sustava</string>
     <string name="choose_theme_color">Odaberite boju teme</string>
     <string name="color_default">Plava</string>
     <string name="color_green">Zelena</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Proširi izbornik</string>
     <string name="collapse_menu">Sažmi izbornik</string>
     <string name="scroll_to_top">Na vrh</string>
-    <string name="scroll_to_bottom">Na dno</string>
     <string name="selected">Odabrano</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

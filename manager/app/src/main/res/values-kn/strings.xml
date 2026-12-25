@@ -213,8 +213,6 @@
     <string name="theme_follow_system">ಸಿಸ್ಟಂ ಅನುಸರಿಸಿ</string>
     <string name="theme_light">ತಿಳಿ</string>
     <string name="theme_dark">ಗಾಢ</string>
-    <string name="dynamic_color_title">ಡೈನಾಮಿಕ್ ಬಣ್ಣಗಳು</string>
-    <string name="dynamic_color_summary">ಸಿಸ್ಟಂ ಥೀಮ್‌ಗಳನ್ನು ಬಳಸಿ ಡೈನಾಮಿಕ್ ಬಣ್ಣಗಳು</string>
     <string name="choose_theme_color">ಥೀಮ್ ಬಣ್ಣವನ್ನು ಆಯ್ಕೆಮಾಡಿ</string>
     <string name="color_default">ನೀಲಿ</string>
     <string name="color_green">ಹಸಿರು</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">ಮೆನು ವಿಸ್ತರಿಸಿ</string>
     <string name="collapse_menu">ಮೆನು ಮುಚ್ಚಿ</string>
     <string name="scroll_to_top">ಮೇಲೆ</string>
-    <string name="scroll_to_bottom">ಕೆಳಗೆ</string>
     <string name="selected">ಆಯ್ಕೆಮಾಡಲಾಗಿದೆ</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

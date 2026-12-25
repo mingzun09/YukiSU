@@ -87,6 +87,8 @@
       "androidx.navigation:navigation-common-android",
       "androidx.navigation:navigation-compose-android",
       "androidx.navigation:navigation-runtime-android",
+      "androidx.navigation3:navigation3-runtime-android",
+      "androidx.navigation3:navigation3-ui-android",
       "androidx.navigationevent:navigationevent-android",
       "androidx.navigationevent:navigationevent-compose-android",
       "androidx.profileinstaller:profileinstaller",
@@ -109,6 +111,21 @@
       "androidx.window:window"
     ],
     "evidence": "Resolved runtime POM license (including Maven parent POMs); artifact LICENSE/NOTICE files are collected during every build."
+  },
+  {
+    "id": "coui-kit",
+    "name": "COUI-Kit",
+    "license": "MPL-2.0",
+    "source": "https://github.com/ItosEO/COUI-Kit",
+    "texts": [
+      "MPL-2.0.txt"
+    ],
+    "artifacts": [
+      "io.github.itoseo:coui",
+      "io.github.itoseo:coui-icons",
+      "io.github.itoseo:coui-material3"
+    ],
+    "evidence": "Maven Central POM declares MPL-2.0; embedded META-INF/coui LICENSE, NOTICE and third-party license texts are collected during every build."
   },
   {
     "id": "yukifb",
@@ -282,21 +299,6 @@
     ],
     "artifacts": [
       "com.google.j2objc:j2objc-annotations"
-    ],
-    "evidence": "Resolved runtime POM license (including Maven parent POMs); artifact LICENSE/NOTICE files are collected during every build."
-  },
-  {
-    "id": "sheets",
-    "name": "Sheets Compose Dialogs",
-    "license": "Apache-2.0",
-    "source": "https://github.com/maxkeppeler/sheets-compose-dialogs",
-    "texts": [
-      "Apache-2.0.txt"
-    ],
-    "artifacts": [
-      "com.maxkeppeler.sheets-compose-dialogs:core",
-      "com.maxkeppeler.sheets-compose-dialogs:input",
-      "com.maxkeppeler.sheets-compose-dialogs:list"
     ],
     "evidence": "Resolved runtime POM license (including Maven parent POMs); artifact LICENSE/NOTICE files are collected during every build."
   },

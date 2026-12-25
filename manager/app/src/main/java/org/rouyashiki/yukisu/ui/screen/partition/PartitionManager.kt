@@ -8,7 +8,32 @@ import androidx.compose.animation.fadeOut
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
 import org.rouyashiki.yukisu.ui.motion.yukiExpansionSemantics
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.YukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCheckbox
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSearchTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSegmentedControl
+import org.rouyashiki.yukisu.ui.kit.YukiIndeterminateProgress
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
+import org.rouyashiki.yukisu.ui.kit.YukiShapes
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCollapsingSearchScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.itos.coui.dialog.CouiDialogDefaults
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,13 +88,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -103,14 +126,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.SearchAppBar
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
 import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.component.YukiSwitch
 import org.rouyashiki.yukisu.ui.screen.FlashIt
-import org.rouyashiki.yukisu.ui.theme.ExpressiveListGroupMinHeight
-import org.rouyashiki.yukisu.ui.theme.getCardColors
 import org.rouyashiki.yukisu.ui.util.LocalSnackbarHost
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -156,7 +173,9 @@ fun PartitionManagerScreen(navigator: DestinationsNavigator) {
     var backupDirectoryDraft by rememberSaveable { mutableStateOf(backupDirectory) }
     var showBackupDirectoryDialog by rememberSaveable { mutableStateOf(false) }
 
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val listState = rememberLazyListState()
+    val scrollBehavior = rememberYukiCollapsingSearchScrollBehavior(listState)
+    val overscroll = rememberYukiLazyOverscroll()
 
     val displayList = if (showAllPartitions) allPartitionList else partitionList
     val filteredList = remember(displayList, partitionTypeFilter, searchQuery) {
@@ -359,7 +378,9 @@ fun PartitionManagerScreen(navigator: DestinationsNavigator) {
         }
     }
 
-    Scaffold(
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        imeAvoidance = true,
         topBar = {
             PartitionManagerTopBar(
                 onBack = { navigator.popBackStack() },
@@ -379,21 +400,25 @@ fun PartitionManagerScreen(navigator: DestinationsNavigator) {
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
     ) { paddingValues ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
         if (!hasLoaded && isRefreshing) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(contentPadding)
+                    .consumeWindowInsets(paddingValues),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                YukiLoadingIndicator()
             }
         } else {
             LazyColumn(
+                state = listState,
+                overscrollEffect = overscroll,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .padding(contentPadding)
+                    .consumeWindowInsets(paddingValues),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     top = 12.dp,
@@ -406,7 +431,7 @@ fun PartitionManagerScreen(navigator: DestinationsNavigator) {
             ) {
                 if (isRefreshing) {
                     partitionSection(key = "refresh") {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        YukiIndeterminateProgress(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
@@ -631,29 +656,28 @@ fun PartitionManagerScreen(navigator: DestinationsNavigator) {
         }
     }
 
-    if (showBackupDirectoryDialog) {
-        BackupLocationDialog(
-            backupDirectory = backupDirectoryDraft,
-            enabled = !isBusy,
-            onBackupDirectoryChange = { backupDirectoryDraft = it },
-            onChooseDirectory = { backupDirectoryPickerLauncher.launch(null) },
-            onDismiss = { showBackupDirectoryDialog = false },
-            onConfirm = {
-                val selectedPath = backupDirectoryDraft.trim()
-                backupDirectory = selectedPath
-                savePartitionBackupDirectory(context, selectedPath)
-                showBackupDirectoryDialog = false
-                scope.launch {
-                    snackbarHost.showSnackbar(
-                        resources.getString(
-                            R.string.partition_backup_directory_selected,
-                            selectedPath,
-                        )
-                    )
-                }
-            },
-        )
-    }
+    BackupLocationDialog(
+        visible = showBackupDirectoryDialog,
+        backupDirectory = backupDirectoryDraft,
+        enabled = !isBusy,
+        onBackupDirectoryChange = { backupDirectoryDraft = it },
+        onChooseDirectory = { backupDirectoryPickerLauncher.launch(null) },
+        onDismiss = { showBackupDirectoryDialog = false },
+        onConfirm = {
+            val selectedPath = backupDirectoryDraft.trim()
+            backupDirectory = selectedPath
+            savePartitionBackupDirectory(context, selectedPath)
+            showBackupDirectoryDialog = false
+            scope.launch {
+                snackbarHost.showSnackbar(
+                    resources.getString(
+                        R.string.partition_backup_directory_selected,
+                        selectedPath,
+                    ),
+                )
+            }
+        },
+    )
 
     selectedPartition?.let { partition ->
         val partitionName = partition.name.removeSuffix("_a").removeSuffix("_b")
@@ -830,33 +854,28 @@ private fun PartitionManagerTopBar(
     onClearSearch: () -> Unit,
     onOpenBackupDirectory: () -> Unit,
     actionsEnabled: Boolean,
-    scrollBehavior: TopAppBarScrollBehavior,
+    scrollBehavior: YukiAppBarScrollBehavior,
 ) {
-    SearchAppBar(
-        title = {
-            Text(
-                text = stringResource(R.string.partition_manager),
-                fontWeight = FontWeight.Normal,
-            )
-        },
+    YukiSearchTopAppBar(
+        title = stringResource(R.string.partition_manager),
         searchText = searchText,
         onSearchTextChange = onSearchTextChange,
         onClearClick = onClearSearch,
-        placeholder = { Text(stringResource(R.string.partition_search_hint)) },
+        placeholder = stringResource(R.string.partition_search_hint),
         onBackClick = onBack,
-        dropdownContent = {
-            IconButton(onClick = onOpenBackupDirectory, enabled = actionsEnabled) {
-                YukiIcon(
-                    Icons.Filled.Folder,
-                    contentDescription = stringResource(R.string.partition_backup_directory),
-                )
-            }
-            IconButton(onClick = onRefresh, enabled = actionsEnabled) {
-                YukiIcon(
-                    Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.partition_refresh),
-                )
-            }
+        actions = {
+            YukiTopBarIconButton(
+                onClick = onOpenBackupDirectory,
+                enabled = actionsEnabled,
+                icon = Icons.Filled.Folder,
+                contentDescription = stringResource(R.string.partition_backup_directory),
+            )
+            YukiTopBarIconButton(
+                onClick = onRefresh,
+                enabled = actionsEnabled,
+                icon = Icons.Filled.Refresh,
+                contentDescription = stringResource(R.string.partition_refresh),
+            )
         },
         scrollBehavior = scrollBehavior,
     )
@@ -864,20 +883,19 @@ private fun PartitionManagerTopBar(
 
 @Composable
 private fun OperationCard(message: String) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-        ),
+    YukiCard(
+        variant = YukiCardVariant.Tonal,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = partitionCardShape(),
+        contentPadding = PaddingValues(16.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            YukiLoadingIndicator(size = 22.dp)
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
@@ -892,17 +910,15 @@ private fun InactiveSlotMappingCard(
     enabled: Boolean,
     onMap: () -> Unit,
 ) {
-    Card(
+    YukiCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-        ),
+        variant = YukiCardVariant.Tonal,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = partitionCardShape(),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -918,9 +934,10 @@ private fun InactiveSlotMappingCard(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Button(
+            YukiButton(
                 onClick = onMap,
                 enabled = enabled,
+                style = YukiButtonStyle.Primary,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 YukiIcon(Icons.Filled.Refresh, contentDescription = null)
@@ -933,6 +950,7 @@ private fun InactiveSlotMappingCard(
 
 @Composable
 private fun BackupLocationDialog(
+    visible: Boolean,
     backupDirectory: String,
     enabled: Boolean,
     onBackupDirectoryChange: (String) -> Unit,
@@ -940,58 +958,46 @@ private fun BackupLocationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    YukiAlertDialog(
+    YukiDialog(
+        visible = visible,
+        title = stringResource(R.string.partition_backup_directory),
         onDismissRequest = onDismiss,
-        icon = {
-            YukiIcon(
-                Icons.Filled.Folder,
-                contentDescription = null,
+        confirmText = stringResource(android.R.string.ok),
+        confirmEnabled = enabled && backupDirectory.isNotBlank(),
+        onConfirm = onConfirm,
+        dismissText = stringResource(android.R.string.cancel),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            YukiTextField(
+                value = backupDirectory,
+                onValueChange = onBackupDirectoryChange,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                ),
+                supportingText = {
+                    Text(stringResource(R.string.partition_backup_directory_desc))
+                },
             )
-        },
-        title = {
-            Text(stringResource(R.string.partition_backup_directory))
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                YukiOutlinedTextField(
-                    value = backupDirectory,
-                    onValueChange = onBackupDirectoryChange,
-                    enabled = enabled,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace
-                    ),
-                    supportingText = {
-                        Text(stringResource(R.string.partition_backup_directory_desc))
-                    },
-                )
-                OutlinedButton(
-                    onClick = onChooseDirectory,
-                    enabled = enabled,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape,
-                ) {
-                    YukiIcon(Icons.Filled.Folder, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.partition_backup_directory_choose))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = enabled && backupDirectory.isNotBlank(),
+            YukiButton(
+                onClick = onChooseDirectory,
+                enabled = enabled,
+                style = YukiButtonStyle.Secondary,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(android.R.string.ok))
+                YukiIcon(Icons.Filled.Folder, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.partition_backup_directory_choose))
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -1048,43 +1054,32 @@ private fun PartitionControls(
     onToggleSelection: () -> Unit,
     enabled: Boolean,
 ) {
+    val filters = listOf("all", "physical", "logical")
+    val filterLabels = listOf(
+        stringResource(R.string.partition_filter_all),
+        stringResource(R.string.partition_filter_physical),
+        stringResource(R.string.partition_filter_logical),
+    )
     PartitionSurfaceCard {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PartitionFilterChip(
-                    selected = filter == "all",
-                    onClick = { onFilterChange("all") },
-                    label = stringResource(R.string.partition_filter_all),
-                    enabled = enabled,
-                )
-                PartitionFilterChip(
-                    selected = filter == "physical",
-                    onClick = { onFilterChange("physical") },
-                    label = stringResource(R.string.partition_filter_physical),
-                    enabled = enabled,
-                )
-                PartitionFilterChip(
-                    selected = filter == "logical",
-                    onClick = { onFilterChange("logical") },
-                    label = stringResource(R.string.partition_filter_logical),
-                    enabled = enabled,
-                )
-            }
+            YukiSegmentedControl(
+                labels = filterLabels,
+                selectedIndex = filters.indexOf(filter).coerceAtLeast(0),
+                enabled = enabled,
+                small = true,
+                onSelected = { idx -> filters.getOrNull(idx)?.let(onFilterChange) },
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                YukiButton(
                     onClick = onToggleShowAll,
                     enabled = enabled,
+                    style = YukiButtonStyle.Secondary,
                     modifier = Modifier.weight(1f).yukiExpansionSemantics(showAll),
                 ) {
                     YukiExpandArrow(expanded = showAll)
@@ -1095,15 +1090,16 @@ private fun PartitionControls(
                                 R.string.partition_collapse
                             } else {
                                 R.string.partition_show_all
-                            }
+                            },
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                OutlinedButton(
+                YukiButton(
                     onClick = onToggleSelection,
                     enabled = enabled,
+                    style = YukiButtonStyle.Secondary,
                     modifier = Modifier.weight(1f),
                 ) {
                     YukiIcon(
@@ -1117,40 +1113,13 @@ private fun PartitionControls(
                                 R.string.partition_done
                             } else {
                                 R.string.partition_select
-                            }
-                        )
+                            },
+                        ),
                     )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun PartitionFilterChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-    enabled: Boolean,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        enabled = enabled,
-        label = { Text(label) },
-        leadingIcon = if (selected) {
-            {
-                YukiIcon(
-                    Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        } else {
-            null
-        },
-        shape = CircleShape,
-    )
 }
 
 @Composable
@@ -1169,16 +1138,14 @@ private fun PartitionSelectionCard(
         selectedVisible == selectableVisible.size -> ToggleableState.On
         else -> ToggleableState.Indeterminate
     }
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        ),
+    YukiCard(
+        variant = YukiCardVariant.Tonal,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = partitionCardShape(),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1196,7 +1163,7 @@ private fun PartitionSelectionCard(
                                 selectedPartitions - visibleNames
                             } else {
                                 selectedPartitions + visibleNames
-                            }
+                            },
                         )
                     },
                 )
@@ -1208,9 +1175,10 @@ private fun PartitionSelectionCard(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                YukiButton(
                     onClick = { onSelectionChange(emptySet()) },
                     enabled = enabled && selectedCount > 0,
+                    style = YukiButtonStyle.Text,
                 ) {
                     Text(stringResource(R.string.partition_clear_selection))
                 }
@@ -1224,7 +1192,7 @@ private fun PartitionSelectionCard(
                 AssistChip(
                     onClick = {
                         onSelectionChange(
-                            selectedPartitions + selectableVisible.map(PartitionInfo::name)
+                            selectedPartitions + selectableVisible.map(PartitionInfo::name),
                         )
                     },
                     enabled = enabled && selectableVisible.isNotEmpty(),
@@ -1250,9 +1218,10 @@ private fun PartitionSelectionCard(
                     },
                 )
             }
-            Button(
+            YukiButton(
                 onClick = onBackup,
                 enabled = enabled && selectedCount > 0,
+                style = YukiButtonStyle.Primary,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 YukiIcon(Icons.Filled.Download, contentDescription = null)
@@ -1293,38 +1262,26 @@ private fun SlotInfoCard(
                         R.string.partition_ab_device
                     } else {
                         R.string.partition_a_only_device
-                    }
+                    },
                 ),
             )
             if (slotInfo.isAbDevice) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    slotInfo.currentSlot?.let { current ->
-                        PartitionFilterChip(
-                            selected = selectedSlot == current,
-                            onClick = { onSlotChange(current) },
-                            label = stringResource(
-                                R.string.partition_current_slot_value,
-                                current,
-                            ),
-                            enabled = enabled,
-                        )
+                val slots = listOfNotNull(slotInfo.currentSlot, slotInfo.otherSlot).distinct()
+                if (slots.isNotEmpty()) {
+                    val labels = slots.map { slot ->
+                        if (slot == slotInfo.currentSlot) {
+                            stringResource(R.string.partition_current_slot_value, slot)
+                        } else {
+                            stringResource(R.string.partition_other_slot_value, slot)
+                        }
                     }
-                    slotInfo.otherSlot?.let { other ->
-                        PartitionFilterChip(
-                            selected = selectedSlot == other,
-                            onClick = { onSlotChange(other) },
-                            label = stringResource(
-                                R.string.partition_other_slot_value,
-                                other,
-                            ),
-                            enabled = enabled,
-                        )
-                    }
+                    YukiSegmentedControl(
+                        labels = labels,
+                        selectedIndex = slots.indexOf(selectedSlot).coerceAtLeast(0),
+                        enabled = enabled,
+                        small = true,
+                        onSelected = { idx -> slots.getOrNull(idx)?.let(onSlotChange) },
+                    )
                 }
             }
         }
@@ -1345,12 +1302,17 @@ private fun PartitionCard(
     onLongClick: () -> Unit,
 ) {
     val motion = LocalYukiMotion.current
-    val shape = ListItemDefaults.segmentedShapes(index, count).shape
-    Card(
+    val shape = YukiShapes.card()
+    YukiCard(
         modifier = modifier
             .fillMaxWidth()
+            .padding(vertical = 4.dp)
             .then(
-                Modifier.padding(vertical = ListItemDefaults.SegmentedGap / 2)
+                if (partition.isDangerous) {
+                    Modifier.border(BorderStroke(1.dp, MaterialTheme.colorScheme.error), shape)
+                } else {
+                    Modifier
+                },
             )
             .clip(shape)
             .combinedClickable(
@@ -1358,26 +1320,10 @@ private fun PartitionCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .defaultMinSize(
-                minHeight = ExpressiveListGroupMinHeight
-            ),
-        colors = if (isSelected) {
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            )
-        } else {
-            getCardColors(
-                MaterialTheme.colorScheme.surfaceContainer
-            )
-        },
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp
-        ),
-        border = if (partition.isDangerous) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-        } else {
-            null
-        },
+            .defaultMinSize(minHeight = 60.dp),
+        variant = if (isSelected) YukiCardVariant.Tonal else YukiCardVariant.Filled,
+        containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Unspecified,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else Color.Unspecified,
         shape = shape,
     ) {
         Row(
@@ -1392,7 +1338,7 @@ private fun PartitionCard(
                 exit = shrinkHorizontally(motion.spatial(expanding = false)) + fadeOut(motion.effects()),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
+                    YukiCheckbox(
                         checked = isSelected,
                         onCheckedChange = null,
                         enabled = enabled && !partition.excludeFromBatch,
@@ -1554,137 +1500,134 @@ private fun PartitionActionDialog(
         }
     }
 
-    YukiAlertDialog(
+    YukiDialog(
+        visible = true,
+        title = partition.name,
         onDismissRequest = onDismiss,
-        icon = {
-            YukiIcon(
-                if (partition.isLogical) Icons.Filled.Layers else Icons.Filled.Storage,
-                contentDescription = null,
+        confirmText = stringResource(android.R.string.cancel),
+        onConfirm = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            InfoRow(
+                stringResource(R.string.partition_info_type),
+                stringResource(
+                    if (partition.isLogical) {
+                        R.string.partition_type_logical
+                    } else {
+                        R.string.partition_type_physical
+                    },
+                ),
             )
-        },
-        title = { Text(partition.name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                InfoRow(
-                    stringResource(R.string.partition_info_type),
-                    stringResource(
-                        if (partition.isLogical) {
-                            R.string.partition_type_logical
-                        } else {
-                            R.string.partition_type_physical
-                        }
-                    ),
-                )
-                InfoRow(
-                    stringResource(R.string.partition_info_size),
-                    formatSize(partition.size),
-                )
-                InfoRow(
-                    stringResource(R.string.partition_info_slot),
-                    when {
-                        resolvingDevice -> stringResource(R.string.partition_resolving)
-                        blockDevice.isBlank() -> stringResource(R.string.partition_unknown)
-                        else -> partitionSlotSuffix(blockDevice) ?: "/"
-                    },
-                )
-                InfoRow(
-                    stringResource(R.string.partition_info_device),
-                    when {
-                        resolvingDevice -> stringResource(R.string.partition_resolving)
-                        blockDevice.isBlank() -> stringResource(R.string.partition_unknown)
-                        else -> blockDevice
-                    },
-                )
-                if (partition.isDangerous) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
+            InfoRow(
+                stringResource(R.string.partition_info_size),
+                formatSize(partition.size),
+            )
+            InfoRow(
+                stringResource(R.string.partition_info_slot),
+                when {
+                    resolvingDevice -> stringResource(R.string.partition_resolving)
+                    blockDevice.isBlank() -> stringResource(R.string.partition_unknown)
+                    else -> partitionSlotSuffix(blockDevice) ?: "/"
+                },
+            )
+            InfoRow(
+                stringResource(R.string.partition_info_device),
+                when {
+                    resolvingDevice -> stringResource(R.string.partition_resolving)
+                    blockDevice.isBlank() -> stringResource(R.string.partition_unknown)
+                    else -> blockDevice
+                },
+            )
+            if (partition.isDangerous) {
+                YukiCard(
+                    variant = YukiCardVariant.Tonal,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    contentPadding = PaddingValues(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            YukiIcon(
-                                Icons.Filled.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.partition_dangerous_warning
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
+                        YukiIcon(
+                            Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(R.string.partition_dangerous_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
                     }
-                } else {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 }
-                TextButton(
-                    onClick = onBackup,
+            } else {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+            YukiButton(
+                onClick = onBackup,
+                enabled = enabled,
+                style = YukiButtonStyle.Secondary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                YukiIcon(Icons.Filled.Upload, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.partition_backup_to_file))
+            }
+            if (showRamdiskEditor) {
+                YukiButton(
+                    onClick = onEditRamdisk,
                     enabled = enabled,
+                    style = YukiButtonStyle.Secondary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    YukiIcon(Icons.Filled.Upload, contentDescription = null)
+                    YukiIcon(Icons.Filled.Edit, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.partition_backup_to_file))
+                    Text(stringResource(R.string.partition_edit_ramdisk))
                 }
-                if (showRamdiskEditor) {
-                    TextButton(
-                        onClick = onEditRamdisk,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        YukiIcon(Icons.Filled.Edit, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.partition_edit_ramdisk))
-                    }
-                }
-                if (isAvbControlPartition(partition.name)) {
-                    TextButton(
-                        onClick = { onManageAvb(blockDevice) },
-                        enabled = enabled && !resolvingDevice && blockDevice.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        YukiIcon(Icons.Filled.Edit, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.partition_avb_title))
-                    }
-                }
-                if (partition.name.removeSuffix("_a").removeSuffix("_b") == "boot") {
-                    TextButton(
-                        onClick = onFlashAk3,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        YukiIcon(Icons.Filled.Memory, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.partition_flash_ak3))
-                    }
-                }
-                TextButton(
-                    onClick = { onFlash(blockDevice) },
+            }
+            if (isAvbControlPartition(partition.name)) {
+                YukiButton(
+                    onClick = { onManageAvb(blockDevice) },
                     enabled = enabled && !resolvingDevice && blockDevice.isNotBlank(),
+                    style = YukiButtonStyle.Secondary,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
                 ) {
-                    YukiIcon(Icons.Filled.Download, contentDescription = null)
+                    YukiIcon(Icons.Filled.Edit, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.partition_flash_image))
+                    Text(stringResource(R.string.partition_avb_title))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
+            if (partition.name.removeSuffix("_a").removeSuffix("_b") == "boot") {
+                YukiButton(
+                    onClick = onFlashAk3,
+                    enabled = enabled,
+                    style = YukiButtonStyle.Tonal,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    YukiIcon(Icons.Filled.Memory, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.partition_flash_ak3))
+                }
             }
-        },
-    )
+            YukiButton(
+                onClick = { onFlash(blockDevice) },
+                enabled = enabled && !resolvingDevice && blockDevice.isNotBlank(),
+                style = YukiButtonStyle.Destructive,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                YukiIcon(Icons.Filled.Download, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.partition_flash_image))
+            }
+        }
+    }
 }
 
 @Composable
@@ -1694,84 +1637,70 @@ private fun FlashPreflightDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    YukiAlertDialog(
+    YukiDialog(
+        visible = true,
+        title = stringResource(R.string.partition_flash_preflight),
+        message = stringResource(R.string.partition_flash_preflight_desc),
         onDismissRequest = onDismiss,
-        icon = {
-            YukiIcon(
-                Icons.Filled.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
+        confirmText = stringResource(R.string.partition_confirm_flash),
+        confirmEnabled = enabled,
+        destructive = true,
+        onConfirm = onConfirm,
+        dismissText = stringResource(android.R.string.cancel),
+        onDismissAction = { if (enabled) onDismiss() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            InfoRow(
+                stringResource(R.string.partition_image_file),
+                staged.displayName,
             )
-        },
-        title = { Text(stringResource(R.string.partition_flash_preflight)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.partition_flash_preflight_desc),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                InfoRow(
-                    stringResource(R.string.partition_image_file),
-                    staged.displayName,
-                )
-                InfoRow(
-                    stringResource(R.string.partition_image_size),
-                    formatSize(staged.size),
-                )
-                InfoRow(
-                    stringResource(R.string.partition_target),
-                    staged.partition.name,
-                )
-                InfoRow(
-                    stringResource(R.string.partition_info_slot),
-                    partitionSlotSuffix(staged.partition.blockDevice) ?: "/",
-                )
-                InfoRow(
-                    stringResource(R.string.partition_capacity),
-                    formatSize(staged.partition.size),
-                )
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
-                ) {
-                    Text(
-                        text = if (staged.partition.isDangerous) {
-                            stringResource(
-                                R.string.partition_dangerous_flash_warning,
-                                staged.partition.name,
-                                staged.partition.name,
-                            )
-                        } else {
-                            stringResource(
-                                R.string.partition_flash_warning,
-                                staged.partition.name,
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = enabled,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
+            InfoRow(
+                stringResource(R.string.partition_image_size),
+                formatSize(staged.size),
+            )
+            InfoRow(
+                stringResource(R.string.partition_target),
+                staged.partition.name,
+            )
+            InfoRow(
+                stringResource(R.string.partition_info_slot),
+                partitionSlotSuffix(staged.partition.blockDevice) ?: "/",
+            )
+            InfoRow(
+                stringResource(R.string.partition_capacity),
+                formatSize(staged.partition.size),
+            )
+            YukiCard(
+                variant = YukiCardVariant.Tonal,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                contentPadding = PaddingValues(12.dp),
             ) {
-                Text(stringResource(R.string.partition_confirm_flash))
+                Text(
+                    text = if (staged.partition.isDangerous) {
+                        stringResource(
+                            R.string.partition_dangerous_flash_warning,
+                            staged.partition.name,
+                            staged.partition.name,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.partition_flash_warning,
+                            staged.partition.name,
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = enabled) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -1785,84 +1714,73 @@ private fun Ak3PreflightDialog(
     var useMkbootfs by rememberSaveable(staged.cacheFile.absolutePath) {
         mutableStateOf(false)
     }
-    YukiAlertDialog(
+    YukiDialog(
+        visible = true,
+        title = stringResource(R.string.partition_ak3_preflight),
         onDismissRequest = onDismiss,
-        icon = {
-            YukiIcon(
-                Icons.Filled.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
+        confirmText = stringResource(R.string.partition_ak3_flash_now),
+        confirmEnabled = enabled,
+        destructive = true,
+        onConfirm = { onConfirm(useMkbootfs) },
+        dismissText = stringResource(android.R.string.cancel),
+        onDismissAction = { if (enabled) onDismiss() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            InfoRow(
+                stringResource(R.string.partition_ak3_package),
+                staged.displayName,
             )
-        },
-        title = { Text(stringResource(R.string.partition_ak3_preflight)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            InfoRow(
+                stringResource(R.string.partition_image_size),
+                formatSize(staged.size),
+            )
+            InfoRow(
+                stringResource(R.string.partition_ak3_kernel),
+                staged.info.kernelName.ifBlank {
+                    stringResource(R.string.partition_unknown)
+                },
+            )
+            InfoRow(
+                stringResource(R.string.partition_ak3_devices),
+                staged.info.devices.takeIf(List<String>::isNotEmpty)
+                    ?.joinToString()
+                    ?: stringResource(R.string.partition_ak3_not_declared),
+            )
+            InfoRow(
+                stringResource(R.string.partition_info_slot),
+                selectedSlot ?: "/",
+            )
+            staged.info.packageSlotPolicy?.let { policy ->
                 InfoRow(
-                    stringResource(R.string.partition_ak3_package),
-                    staged.displayName,
+                    stringResource(R.string.partition_ak3_package_slot_policy),
+                    policy,
                 )
-                InfoRow(
-                    stringResource(R.string.partition_image_size),
-                    formatSize(staged.size),
-                )
-                InfoRow(
-                    stringResource(R.string.partition_ak3_kernel),
-                    staged.info.kernelName.ifBlank {
-                        stringResource(R.string.partition_unknown)
-                    },
-                )
-                InfoRow(
-                    stringResource(R.string.partition_ak3_devices),
-                    staged.info.devices.takeIf(List<String>::isNotEmpty)
-                        ?.joinToString()
-                        ?: stringResource(R.string.partition_ak3_not_declared),
-                )
-                InfoRow(
-                    stringResource(R.string.partition_info_slot),
-                    selectedSlot ?: "/",
-                )
-                staged.info.packageSlotPolicy?.let { policy ->
-                    InfoRow(
-                        stringResource(R.string.partition_ak3_package_slot_policy),
-                        policy,
-                    )
-                }
-                Ak3MkbootfsOption(
-                    checked = useMkbootfs,
-                    enabled = enabled,
-                    onCheckedChange = { useMkbootfs = it },
-                )
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.partition_ak3_trust_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(useMkbootfs) },
+            Ak3MkbootfsOption(
+                checked = useMkbootfs,
                 enabled = enabled,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
+                onCheckedChange = { useMkbootfs = it },
+            )
+            YukiCard(
+                variant = YukiCardVariant.Tonal,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                contentPadding = PaddingValues(12.dp),
             ) {
-                Text(stringResource(R.string.partition_ak3_flash_now))
+                Text(
+                    text = stringResource(R.string.partition_ak3_trust_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = enabled) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -1874,43 +1792,15 @@ private fun Ak3MkbootfsOption(
     val title = stringResource(R.string.partition_ak3_use_mkbootfs)
     val summary = stringResource(R.string.partition_ak3_use_mkbootfs_summary)
 
-    Card(
-        onClick = { onCheckedChange(!checked) },
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = ExpressiveListGroupMinHeight)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Normal,
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            YukiSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
-            )
-        }
+    YukiSection {
+        YukiSwitchItem(
+            title = title,
+            summary = summary,
+            checked = checked,
+            enabled = enabled,
+            position = YukiItemPosition.Only,
+            onCheckedChange = onCheckedChange,
+        )
     }
 }
 
@@ -1918,12 +1808,9 @@ private fun Ak3MkbootfsOption(
 private fun PartitionSurfaceCard(
     content: @Composable () -> Unit,
 ) {
-    Card(
+    YukiCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp
-        ),
+        variant = YukiCardVariant.Filled,
         shape = partitionCardShape(),
     ) {
         content()
@@ -1931,7 +1818,7 @@ private fun PartitionSurfaceCard(
 }
 
 @Composable
-private fun partitionCardShape() = MaterialTheme.shapes.extraLarge
+private fun partitionCardShape() = YukiShapes.card()
 
 private fun Set<String>.toggle(value: String): Set<String> {
     return if (value in this) this - value else this + value

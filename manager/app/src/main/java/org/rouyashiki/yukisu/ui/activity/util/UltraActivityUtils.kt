@@ -2,16 +2,9 @@ package org.rouyashiki.yukisu.ui.activity.util
 
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.runtime.Composable
 import androidx.lifecycle.LifecycleCoroutineScope
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.MainActivity
 import org.rouyashiki.yukisu.ui.util.*
 import kotlinx.coroutines.Dispatchers
@@ -33,23 +26,6 @@ import com.ramcosta.composedestinations.generated.destinations.FlashScreenDestin
 import org.rouyashiki.yukisu.ui.screen.FlashIt
 import kotlinx.coroutines.withContext
 import androidx.core.content.edit
-
-object AnimatedBottomBar {
-    @Composable
-    fun AnimatedBottomBarWrapper(
-        showBottomBar: Boolean,
-        content: @Composable () -> Unit
-    ) {
-        val motion = LocalYukiMotion.current
-        AnimatedVisibility(
-            visible = showBottomBar,
-            enter = slideInVertically(motion.spatial(), initialOffsetY = { it }) + fadeIn(motion.effects()),
-            exit = slideOutVertically(motion.effects(), targetOffsetY = { it }) + fadeOut(motion.effects())
-        ) {
-            content()
-        }
-    }
-}
 
 object UltraActivityUtils {
 

@@ -1,43 +1,88 @@
 package org.rouyashiki.yukisu.ui.screen
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
-import android.content.Context
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.itos.coui.dialog.CouiDialogDefaults
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
-import org.rouyashiki.yukisu.ui.component.ConfirmResult
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig
-import org.rouyashiki.yukisu.ui.theme.getCardColors
-import org.rouyashiki.yukisu.ui.theme.getCardElevation
-import org.rouyashiki.yukisu.ui.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.ConfirmResult
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiFab
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.util.LocalSnackbarHost
+import org.rouyashiki.yukisu.ui.util.addUmountPath
+import org.rouyashiki.yukisu.ui.util.applyUmountConfigToKernel
+import org.rouyashiki.yukisu.ui.util.clearCustomUmountPaths
+import org.rouyashiki.yukisu.ui.util.listUmountPaths
+import org.rouyashiki.yukisu.ui.util.removeUmountPath
+import org.rouyashiki.yukisu.ui.util.saveUmountConfig
 
 private val SPACING_SMALL = 3.dp
 private val SPACING_MEDIUM = 8.dp
@@ -52,9 +97,10 @@ data class UmountPathEntry(
 @Destination<RootGraph>
 @Composable
 fun UmountManagerScreen(navigator: DestinationsNavigator) {
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val listState = rememberLazyListState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
+    val overscroll = rememberYukiLazyOverscroll()
     val snackBarHost = LocalSnackbarHost.current
-    val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val confirmDialog = rememberConfirmDialog()
@@ -79,49 +125,87 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
         loadPaths()
     }
 
-    Scaffold(
+    AddUmountPathDialog(
+        visible = showAddDialog,
+        onDismiss = { showAddDialog = false },
+        onConfirm = { path, flags ->
+            showAddDialog = false
+
+            scope.launch(Dispatchers.IO) {
+                val success = addUmountPath(path, flags)
+                withContext(Dispatchers.Main) {
+                    if (success) {
+                        saveUmountConfig()
+                        snackBarHost.showSnackbar(
+                            resources.getString(R.string.umount_path_added)
+                        )
+                        loadPaths()
+                    } else {
+                        snackBarHost.showSnackbar(
+                            resources.getString(R.string.operation_failed)
+                        )
+                    }
+                }
+            }
+        }
+    )
+
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            UmountManagerTopBar(
-                onBack = { navigator.navigateUp() },
-                onRefresh = { loadPaths() },
-                scrollBehavior = scrollBehavior
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.umount_path_manager),
+                navigationIcon = { YukiTopBarBackButton(onBack = { navigator.navigateUp() }) },
+                actions = {
+                    YukiTopBarIconButton(
+                        onClick = { loadPaths() },
+                        icon = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.refresh),
+                    )
+                },
+                scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddDialog = true }
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
+            YukiFab(onClick = { showAddDialog = true }) {
+                YukiIcon(
+                    Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.add_umount_path),
+                    tint = Color.White,
+                )
             }
-        }
+        },
+        contentWindowInsets = WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        ),
     ) { paddingValues ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
         Column(
             modifier = Modifier
-                .padding(paddingValues)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .fillMaxSize()
+                .padding(contentPadding)
+                .consumeWindowInsets(paddingValues)
         ) {
-            Card(
+            YukiCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(SPACING_LARGE),
-                colors = getCardColors(MaterialTheme.colorScheme.primaryContainer),
-                elevation = getCardElevation()
+                variant = YukiCardVariant.Tonal,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                contentPadding = PaddingValues(SPACING_LARGE),
             ) {
-                Column(
-                    modifier = Modifier.padding(SPACING_LARGE)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(SPACING_MEDIUM))
-                    Text(
-                        text = stringResource(R.string.umount_path_restart_notice),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                YukiIcon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = LocalContentColor.current,
+                )
+                Spacer(modifier = Modifier.height(SPACING_MEDIUM))
+                Text(
+                    text = stringResource(R.string.umount_path_restart_notice),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalContentColor.current,
+                )
             }
 
             if (isLoading) {
@@ -129,12 +213,19 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    YukiLoadingIndicator()
                 }
             } else {
                 LazyColumn(
+                    state = listState,
+                    overscrollEffect = overscroll,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = SPACING_LARGE, vertical = SPACING_MEDIUM),
+                    contentPadding = PaddingValues(
+                        start = SPACING_LARGE,
+                        end = SPACING_LARGE,
+                        top = SPACING_MEDIUM,
+                        bottom = 96.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
                 ) {
                     items(pathList, key = { it.path }) { entry ->
@@ -161,17 +252,16 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(SPACING_LARGE))
+                        Spacer(modifier = Modifier.height(SPACING_MEDIUM))
                     }
 
                     item {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = SPACING_LARGE),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
                         ) {
-                            Button(
+                            YukiButton(
+                                style = YukiButtonStyle.Destructive,
                                 onClick = {
                                     scope.launch {
                                         if (confirmDialog.awaitConfirm(
@@ -198,12 +288,13 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Filled.DeleteForever, contentDescription = null)
+                                YukiIcon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(SPACING_MEDIUM))
                                 Text(stringResource(R.string.clear_custom_paths))
                             }
 
-                            Button(
+                            YukiButton(
+                                style = YukiButtonStyle.Primary,
                                 onClick = {
                                     scope.launch(Dispatchers.IO) {
                                         val success = applyUmountConfigToKernel()
@@ -222,7 +313,7 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Filled.Check, contentDescription = null)
+                                YukiIcon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(SPACING_MEDIUM))
                                 Text(stringResource(R.string.apply_config))
                             }
@@ -231,74 +322,7 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
                 }
             }
         }
-
-        if (showAddDialog) {
-            AddUmountPathDialog(
-                onDismiss = { showAddDialog = false },
-                onConfirm = { path, flags ->
-                    showAddDialog = false
-
-                    scope.launch(Dispatchers.IO) {
-                        val success = addUmountPath(path, flags)
-                        withContext(Dispatchers.Main) {
-                            if (success) {
-                                saveUmountConfig()
-                                snackBarHost.showSnackbar(
-                                    resources.getString(R.string.umount_path_added)
-                                )
-                                loadPaths()
-                            } else {
-                                snackBarHost.showSnackbar(
-                                    resources.getString(R.string.operation_failed)
-                                )
-                            }
-                        }
-                    }
-                }
-            )
-        }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UmountManagerTopBar(
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior
-) {
-    val title: @Composable () -> Unit = {
-        Text(
-            text = stringResource(R.string.umount_path_manager),
-            fontWeight = FontWeight.Normal
-        )
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-        }
-    }
-    val actions: @Composable RowScope.() -> Unit = {
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
-        }
-    }
-    val colors = getTopAppBarColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        colors = colors,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior
-    )
 }
 
 @Composable
@@ -308,21 +332,18 @@ fun UmountPathCard(
 ) {
     val confirmDialog = rememberConfirmDialog()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val resources = LocalResources.current
 
-    Card(
+    YukiCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = getCardElevation()
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(SPACING_LARGE),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(SPACING_LARGE),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            YukiIcon(
                 imageVector = Icons.Filled.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -359,7 +380,7 @@ fun UmountPathCard(
                     }
                 }
             ) {
-                Icon(
+                YukiIcon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error
@@ -371,62 +392,56 @@ fun UmountPathCard(
 
 @Composable
 fun AddUmountPathDialog(
+    visible: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (String, Int) -> Unit
 ) {
     var path by rememberSaveable { mutableStateOf("") }
     var flags by rememberSaveable { mutableStateOf("0") }
 
-    YukiAlertDialog(
+    YukiDialog(
+        visible = visible,
+        title = stringResource(R.string.add_umount_path),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_umount_path)) },
-        text = {
-            Column {
-                YukiOutlinedTextField(
-                    value = path,
-                    onValueChange = { path = it },
-                    label = { Text(stringResource(R.string.mount_path)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(SPACING_MEDIUM))
-
-                YukiOutlinedTextField(
-                    value = flags,
-                    onValueChange = { flags = it },
-                    label = { Text(stringResource(R.string.umount_flags)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { Text(stringResource(R.string.umount_flags_hint)) }
-                )
-            }
+        confirmText = stringResource(android.R.string.ok),
+        confirmEnabled = path.isNotBlank(),
+        onConfirm = {
+            val flagsInt = flags.toIntOrNull() ?: 0
+            onConfirm(path, flagsInt)
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val flagsInt = flags.toIntOrNull() ?: 0
-                    onConfirm(path, flagsInt)
-                },
-                enabled = path.isNotBlank()
-            ) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
+        dismissText = stringResource(android.R.string.cancel),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding),
+        ) {
+            YukiTextField(
+                value = path,
+                onValueChange = { path = it },
+                title = stringResource(R.string.mount_path),
+                label = { Text(stringResource(R.string.mount_path)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+
+            Spacer(modifier = Modifier.height(SPACING_MEDIUM))
+
+            YukiTextField(
+                value = flags,
+                onValueChange = { flags = it },
+                title = stringResource(R.string.umount_flags),
+                label = { Text(stringResource(R.string.umount_flags)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                supportingText = { Text(stringResource(R.string.umount_flags_hint)) },
+            )
         }
-    )
+    }
 }
 
 private fun parseUmountPaths(output: String): List<UmountPathEntry> {
-    // ksud `umount list` prints a 2-line header from the kernel followed by
-    // "<path>\t<flags>" rows. ksud's own log lines may bleed onto stdout
-    // depending on how the shell wrapper merges stderr, so identify rows by
-    // content (absolute path + decimal flags) rather than by line index.
     return output.lineSequence()
         .map { it.trim() }
         .filter { it.isNotEmpty() }

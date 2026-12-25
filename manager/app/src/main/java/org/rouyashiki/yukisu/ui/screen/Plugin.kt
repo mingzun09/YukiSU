@@ -10,67 +10,52 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,29 +63,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.rouyashiki.yukisu.ui.component.YukiModalBottomSheet
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.AnimatedFab
-import org.rouyashiki.yukisu.ui.component.ConfirmResult
-import org.rouyashiki.yukisu.ui.component.SearchAppBar
-import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
-import org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox
-import org.rouyashiki.yukisu.ui.component.YukiSwitch
-import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
-import org.rouyashiki.yukisu.ui.component.rememberFabVisibilityState
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getElevatedCardColors
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getElevatedCardElevation
-import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
-import org.rouyashiki.yukisu.ui.util.PluginCommandResult
-import org.rouyashiki.yukisu.ui.util.copyPluginPackageTo
-import org.rouyashiki.yukisu.ui.viewmodel.PluginConfigChanges
-import org.rouyashiki.yukisu.ui.viewmodel.pluginConfigChanges
-import org.rouyashiki.yukisu.ui.viewmodel.PluginConfigField
-import org.rouyashiki.yukisu.ui.viewmodel.PluginInfo
-import org.rouyashiki.yukisu.ui.viewmodel.PluginQuickAction
-import org.rouyashiki.yukisu.ui.viewmodel.PluginViewModel
+import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.theme.CouiTheme
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.generated.destinations.PluginRepositoryScreenDestination
@@ -108,10 +74,50 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.AnimatedFab
+import org.rouyashiki.yukisu.ui.component.ConfirmResult
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox
+import org.rouyashiki.yukisu.ui.component.YukiSwitch
+import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
+import org.rouyashiki.yukisu.ui.component.rememberFabVisibilityState
+import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
+import org.rouyashiki.yukisu.ui.kit.YukiBottomSheet
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiDropdownMenu
+import org.rouyashiki.yukisu.ui.kit.YukiFab
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiMenuItem
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSearchTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
+import org.rouyashiki.yukisu.ui.util.PluginCommandResult
+import org.rouyashiki.yukisu.ui.util.copyPluginPackageTo
+import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
+import org.rouyashiki.yukisu.ui.viewmodel.PluginConfigChanges
+import org.rouyashiki.yukisu.ui.viewmodel.PluginConfigField
+import org.rouyashiki.yukisu.ui.viewmodel.PluginInfo
+import org.rouyashiki.yukisu.ui.viewmodel.PluginQuickAction
+import org.rouyashiki.yukisu.ui.viewmodel.PluginViewModel
+import org.rouyashiki.yukisu.ui.viewmodel.pluginConfigChanges
 import java.io.File
 import java.util.Locale
 
 private const val TAG = "PluginScreen"
+
 private data class PluginLogState(
     val id: String,
     val name: String,
@@ -130,11 +136,12 @@ fun PluginScreen(navigator: DestinationsNavigator) {
     val snackBarHost = rememberSnackbarController()
     val confirmDialog = rememberConfirmDialog()
     val listState = rememberLazyListState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
     val fabVisible by rememberFabVisibilityState(listState)
     val pendingPluginOperations = remember { mutableStateMapOf<String, Boolean>() }
 
     var searchQuery by remember { mutableStateOf("") }
-    var showSortSheet by remember { mutableStateOf(false) }
+    val showSortSheet = remember { mutableStateOf(false) }
     var enabledFirst by remember { mutableStateOf(true) }
     var isInstalling by remember { mutableStateOf(false) }
     var isLoadingConfig by remember { mutableStateOf(false) }
@@ -248,49 +255,46 @@ fun PluginScreen(navigator: DestinationsNavigator) {
             }
     }
 
-    Scaffold(
+    val tabBottomPadding = LocalTabBottomPadding.current
+
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            SearchAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.plugin),
-                        fontWeight = FontWeight.Normal,
-                    )
-                },
+            YukiSearchTopAppBar(
+                title = stringResource(R.string.plugin),
                 searchText = searchQuery,
                 onSearchTextChange = { searchQuery = it },
                 onClearClick = { searchQuery = "" },
-                dropdownContent = {
-                    IconButton(onClick = { navigator.navigate(PluginRepositoryScreenDestination) }) {
-                        YukiIcon(
-                            imageVector = Icons.Outlined.Inventory2,
-                            contentDescription = stringResource(R.string.plugin_repositories),
-                        )
-                    }
-                    IconButton(onClick = { showSortSheet = true }) {
-                        YukiIcon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.plugin_sort_options),
-                        )
-                    }
+                actions = {
+                    YukiTopBarIconButton(
+                        onClick = { navigator.navigate(PluginRepositoryScreenDestination) },
+                        icon = CouiIcons.Filled.CloudData,
+                        contentDescription = stringResource(R.string.plugin_repositories),
+                    )
+                    YukiTopBarIconButton(
+                        onClick = { showSortSheet.value = true },
+                        icon = CouiIcons.Filled.More,
+                        contentDescription = stringResource(R.string.plugin_sort_options),
+                    )
                 },
+                scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
-            AnimatedFab(visible = fabVisible && !isInstalling) {
-                FloatingActionButton(
-                    shape = CircleShape,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    onClick = { installLauncher.launch("application/zip") },
-                ) {
-                    YukiIcon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.plugin_install),
-                    )
+            Box(modifier = Modifier.padding(bottom = tabBottomPadding)) {
+                AnimatedFab(visible = fabVisible && !isInstalling) {
+                    YukiFab(onClick = { installLauncher.launch("application/zip") }) {
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.Add,
+                            contentDescription = stringResource(R.string.plugin_install),
+                            modifier = Modifier.size(24.dp),
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
         },
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         snackbarHost = { SnackbarHost(snackBarHost.hostState) },
     ) { padding ->
         when {
@@ -299,7 +303,7 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                     modifier = Modifier.fillMaxSize().padding(padding),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    YukiLoadingIndicator()
                 }
             }
 
@@ -318,21 +322,25 @@ fun PluginScreen(navigator: DestinationsNavigator) {
             }
 
             else -> {
+                val overscroll = rememberYukiLazyOverscroll()
                 YukiPullToRefreshBox(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier.fillMaxSize(),
                     onRefresh = viewModel::fetchPlugins,
                     isRefreshing = viewModel.isRefreshing,
                 ) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        overscrollEffect = overscroll,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .consumeWindowInsets(padding),
                         contentPadding = PaddingValues(
                             start = 16.dp,
-                            top = 12.dp,
+                            top = padding.calculateTopPadding() + 12.dp,
                             end = 16.dp,
-                            bottom = 96.dp,
+                            bottom = padding.calculateBottomPadding() + tabBottomPadding + 96.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(filteredPlugins, key = { it.id }) { plugin ->
                             PluginCard(
@@ -400,9 +408,7 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                                             try {
                                                 val values = viewModel.loadConfigValues(plugin)
                                                 if (values == null) {
-                                                    postSnackbar(
-                                                        resources.getString(R.string.plugin_config_load_failed)
-                                                    )
+                                                    postSnackbar(resources.getString(R.string.plugin_config_load_failed))
                                                 } else {
                                                     configValues = values
                                                     configPlugin = plugin
@@ -425,9 +431,7 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                                                 },
                                             )
                                         } else {
-                                            postSnackbar(
-                                                resources.getString(R.string.plugin_log_load_failed)
-                                            )
+                                            postSnackbar(resources.getString(R.string.plugin_log_load_failed))
                                         }
                                     }
                                 },
@@ -436,12 +440,9 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                                         val success = viewModel.clearLog(plugin.id)
                                         postSnackbar(
                                             resources.getString(
-                                                if (success) {
-                                                    R.string.plugin_log_cleared
-                                                } else {
-                                                    R.string.plugin_log_clear_failed
-                                                }
-                                            )
+                                                if (success) R.string.plugin_log_cleared
+                                                else R.string.plugin_log_clear_failed,
+                                            ),
                                         )
                                     }
                                 },
@@ -452,10 +453,7 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                                                 val displayName = plugin.name.ifBlank { plugin.id }
                                                 val confirmation = confirmDialog.awaitConfirm(
                                                     title = resources.getString(R.string.plugin_uninstall_title),
-                                                    content = resources.getString(
-                                                        R.string.plugin_uninstall_confirm,
-                                                        displayName,
-                                                    ),
+                                                    content = resources.getString(R.string.plugin_uninstall_confirm, displayName),
                                                     confirm = resources.getString(R.string.plugin_uninstall),
                                                     dismiss = resources.getString(R.string.cancel),
                                                 )
@@ -464,12 +462,9 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                                                 val success = viewModel.removePlugin(plugin.id)
                                                 postSnackbar(
                                                     resources.getString(
-                                                        if (success) {
-                                                            R.string.plugin_uninstall_success
-                                                        } else {
-                                                            R.string.plugin_uninstall_failed
-                                                        }
-                                                    )
+                                                        if (success) R.string.plugin_uninstall_success
+                                                        else R.string.plugin_uninstall_failed,
+                                                    ),
                                                 )
                                             } finally {
                                                 finishPluginOperation(plugin.id)
@@ -485,32 +480,29 @@ fun PluginScreen(navigator: DestinationsNavigator) {
         }
     }
 
-    if (showSortSheet) {
-        YukiModalBottomSheet(onDismissRequest = { showSortSheet = false }) {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.plugin_sort_options),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.plugin_enabled_first))
-                    YukiSwitch(
-                        checked = enabledFirst,
-                        onCheckedChange = { enabledFirst = it },
-                    )
-                }
-                Spacer(Modifier.height(24.dp))
-            }
+    // Persistent BottomSheet for sort options
+    YukiBottomSheet(
+        visible = showSortSheet,
+        title = stringResource(R.string.plugin_sort_options),
+        trailingActionLabel = stringResource(android.R.string.ok),
+    ) {
+        YukiSection {
+            YukiSwitchItem(
+                title = stringResource(R.string.plugin_enabled_first),
+                checked = enabledFirst,
+                position = YukiItemPosition.Only,
+                onCheckedChange = { enabledFirst = it },
+            )
         }
+        Spacer(Modifier.height(16.dp))
     }
 
-    configPlugin?.let { plugin ->
+    // Persistent Config Dialog
+    var lastConfigPlugin by remember { mutableStateOf<PluginInfo?>(null) }
+    if (configPlugin != null) lastConfigPlugin = configPlugin
+    lastConfigPlugin?.let { plugin ->
         PluginConfigDialog(
+            visible = configPlugin != null,
             plugin = plugin,
             initial = configValues,
             revision = configRevision,
@@ -543,7 +535,9 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                                     result.failedKeys.joinToString(", "),
                                 ) + if (result.reloadedValues == null) {
                                     "\n" + resources.getString(R.string.plugin_config_load_failed)
-                                } else ""
+                                } else {
+                                    ""
+                                }
                             }
                             postSnackbar(message)
                         } finally {
@@ -555,13 +549,15 @@ fun PluginScreen(navigator: DestinationsNavigator) {
         )
     }
 
-    logState?.let { state ->
+    // Persistent Log Dialog
+    var lastLogState by remember { mutableStateOf<PluginLogState?>(null) }
+    if (logState != null) lastLogState = logState
+    lastLogState?.let { state ->
         PluginLogDialog(
+            visible = logState != null,
             state = state,
             isClearing = isClearingLog,
-            onDismiss = {
-                if (!isClearingLog) logState = null
-            },
+            onDismiss = { if (!isClearingLog) logState = null },
             onClear = {
                 if (!isClearingLog) {
                     isClearingLog = true
@@ -571,12 +567,9 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                             if (success) logState = null
                             postSnackbar(
                                 resources.getString(
-                                    if (success) {
-                                        R.string.plugin_log_cleared
-                                    } else {
-                                        R.string.plugin_log_clear_failed
-                                    }
-                                )
+                                    if (success) R.string.plugin_log_cleared
+                                    else R.string.plugin_log_clear_failed,
+                                ),
                             )
                         } finally {
                             isClearingLog = false
@@ -587,6 +580,8 @@ fun PluginScreen(navigator: DestinationsNavigator) {
         )
     }
 }
+
+private enum class PluginOverflowAction { RunAction, ViewLog, ClearLog, Uninstall }
 
 @Composable
 private fun PluginCard(
@@ -607,187 +602,185 @@ private fun PluginCard(
         if (plugin.hasManifest) "" else stringResource(R.string.plugin_invalid_manifest)
     }
     val canRunActions = plugin.enabled && plugin.hasManifest && plugin.error.isBlank()
-    val version = plugin.version.takeIf { it.isNotBlank() }?.let {
-        stringResource(R.string.plugin_version, it)
-    }
-    val author = plugin.author.takeIf { it.isNotBlank() }?.let {
-        stringResource(R.string.plugin_author, it)
-    }
-    val metadata = listOfNotNull(version, author, plugin.license.takeIf { it.isNotBlank() })
-        .joinToString(" · ")
+    val version = plugin.version.takeIf { it.isNotBlank() }?.let { stringResource(R.string.plugin_version, it) }
+    val author = plugin.author.takeIf { it.isNotBlank() }?.let { stringResource(R.string.plugin_author, it) }
+    val metadata = listOfNotNull(version, author, plugin.license.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val accent = CouiTheme.colorScheme.accentOnSurface
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = getElevatedCardColors(),
-        elevation = getElevatedCardElevation(),
-        shape = RoundedCornerShape(20.dp),
+    YukiCard(
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                YukiIcon(
-                    imageVector = Icons.Outlined.Extension,
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    tint = MaterialTheme.colorScheme.primary,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CouiIcon(
+                imageVector = CouiIcons.Filled.WandSpark,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = accent,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = plugin.name.ifBlank { plugin.id },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CouiTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+                if (metadata.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = plugin.name.ifBlank { plugin.id },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        text = metadata,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CouiTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (metadata.isNotBlank()) {
-                        Spacer(Modifier.height(2.dp))
+                }
+            }
+            Box {
+                IconButton(onClick = { showMenu = true }, enabled = !operationInProgress) {
+                    CouiIcon(
+                        imageVector = CouiIcons.Filled.More,
+                        contentDescription = stringResource(R.string.plugin_more_options),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                val entries = buildList {
+                    if (plugin.hasAction || plugin.actionUnknown) {
+                        add(
+                            YukiMenuEntry(
+                                value = PluginOverflowAction.RunAction,
+                                title = stringResource(R.string.plugin_action),
+                                icon = Icons.Outlined.PlayArrow,
+                                enabled = canRunActions && !operationInProgress,
+                            ),
+                        )
+                    }
+                    add(
+                        YukiMenuEntry(
+                            value = PluginOverflowAction.ViewLog,
+                            title = stringResource(R.string.plugin_log_view),
+                            icon = CouiIcons.Filled.BookOpen,
+                        ),
+                    )
+                    add(
+                        YukiMenuEntry(
+                            value = PluginOverflowAction.ClearLog,
+                            title = stringResource(R.string.plugin_log_clear),
+                            icon = CouiIcons.Filled.Delete,
+                        ),
+                    )
+                    add(
+                        YukiMenuEntry(
+                            value = PluginOverflowAction.Uninstall,
+                            title = stringResource(R.string.plugin_uninstall),
+                            icon = CouiIcons.Filled.Delete,
+                            dividerBefore = true,
+                        ),
+                    )
+                }
+                YukiDropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    items = entries,
+                    onItemClick = { clicked ->
+                        showMenu = false
+                        when (clicked.value) {
+                            PluginOverflowAction.RunAction -> onAction()
+                            PluginOverflowAction.ViewLog -> onViewLog()
+                            PluginOverflowAction.ClearLog -> onClearLog()
+                            PluginOverflowAction.Uninstall -> onUninstall()
+                        }
+                    },
+                )
+            }
+            YukiSwitch(
+                modifier = Modifier.semantics { contentDescription = plugin.name.ifBlank { plugin.id } },
+                checked = plugin.enabled,
+                onCheckedChange = onToggle,
+                enabled = !operationInProgress,
+                loading = operationInProgress,
+            )
+        }
+
+        if (description.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = CouiTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (manifestError.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CouiIcon(
+                    imageVector = CouiIcons.Filled.Info,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = LocalYukiExtendedColors.current.danger,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.plugin_error, manifestError),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalYukiExtendedColors.current.danger,
+                )
+            }
+        }
+
+        if (plugin.depends.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.plugin_dependencies, plugin.depends.joinToString(", ")),
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+            )
+        }
+
+        if (plugin.quickAction != null || plugin.config.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                plugin.quickAction?.let { quickAction ->
+                    YukiButton(
+                        onClick = onQuickAction,
+                        modifier = Modifier.weight(1f),
+                        enabled = canRunActions && !operationInProgress,
+                        style = YukiButtonStyle.Tonal,
+                    ) {
+                        YukiIcon(
+                            imageVector = Icons.Outlined.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            text = metadata,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = quickActionLabel(quickAction, locale),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Box {
-                    IconButton(onClick = { showMenu = true }, enabled = !operationInProgress) {
-                        YukiIcon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.plugin_more_options),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        if (plugin.hasAction || plugin.actionUnknown) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.plugin_action)) },
-                                leadingIcon = {
-                                    YukiIcon(Icons.Outlined.PlayArrow, contentDescription = null)
-                                },
-                                enabled = canRunActions && !operationInProgress,
-                                onClick = {
-                                    showMenu = false
-                                    onAction()
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.plugin_log_view)) },
-                            leadingIcon = { YukiIcon(Icons.Outlined.Description, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                onViewLog()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.plugin_log_clear)) },
-                            leadingIcon = { YukiIcon(Icons.Filled.DeleteSweep, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                onClearLog()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.plugin_uninstall)) },
-                            leadingIcon = { YukiIcon(Icons.Outlined.Delete, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                onUninstall()
-                            },
-                        )
-                    }
-                }
-                YukiSwitch(
-                    modifier = Modifier.semantics { contentDescription = plugin.name.ifBlank { plugin.id } },
-                    checked = plugin.enabled,
-                    onCheckedChange = onToggle,
-                    enabled = !operationInProgress,
-                )
-            }
-
-            if (description.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (manifestError.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    YukiIcon(
-                        imageVector = Icons.Outlined.Warning,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.plugin_error, manifestError),
+                if (plugin.config.isNotEmpty()) {
+                    YukiButton(
+                        onClick = onConfig,
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-
-            if (plugin.depends.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(
-                        R.string.plugin_dependencies,
-                        plugin.depends.joinToString(", "),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-
-            if (plugin.quickAction != null || plugin.config.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plugin.quickAction?.let { quickAction ->
-                        FilledTonalButton(
-                            onClick = onQuickAction,
-                            modifier = Modifier.weight(1f),
-                            enabled = canRunActions && !operationInProgress,
-                            contentPadding = ButtonDefaults.ContentPadding,
-                        ) {
-                            YukiIcon(
-                                imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = quickActionLabel(quickAction, locale),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (plugin.config.isNotEmpty()) {
-                        FilledTonalButton(
-                            onClick = onConfig,
-                            modifier = Modifier.weight(1f),
-                            enabled = !operationInProgress,
-                            contentPadding = ButtonDefaults.ContentPadding,
-                        ) {
-                            YukiIcon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.plugin_config))
-                        }
+                        enabled = !operationInProgress,
+                        style = YukiButtonStyle.Secondary,
+                    ) {
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.Setting,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.plugin_config))
                     }
                 }
             }
@@ -806,37 +799,37 @@ private fun PluginEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        YukiIcon(
-            imageVector = if (loadFailed) Icons.Outlined.Warning else Icons.Outlined.Extension,
+        CouiIcon(
+            imageVector = if (loadFailed) CouiIcons.Filled.Info else CouiIcons.Filled.WandSpark,
             contentDescription = null,
-            modifier = Modifier.size(56.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(60.dp),
+            tint = CouiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             text = stringResource(
                 when {
                     loadFailed -> R.string.plugin_load_failed
                     noSearchResults -> R.string.plugin_no_results
                     else -> R.string.plugin_empty
-                }
+                },
             ),
             style = MaterialTheme.typography.titleMedium,
+            color = CouiTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
         if (!loadFailed && !noSearchResults) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.plugin_empty_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                color = CouiTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PluginConfigDialog(
     plugin: PluginInfo,
@@ -846,181 +839,147 @@ internal fun PluginConfigDialog(
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (PluginConfigChanges) -> Unit,
+    visible: Boolean = true,
 ) {
     val values = remember(plugin.id, initial, revision) {
         mutableStateMapOf<String, String>().apply { putAll(initial) }
     }
     val resets = remember(plugin.id, initial, revision) { mutableStateMapOf<String, Boolean>() }
 
-    AlertDialog(
+    YukiDialog(
+        visible = visible,
+        title = stringResource(R.string.plugin_config_title, plugin.name.ifBlank { plugin.id }),
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    R.string.plugin_config_title,
-                    plugin.name.ifBlank { plugin.id },
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                plugin.config.forEach { field ->
-                    when (field.type) {
-                        "bool" -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = configFieldLabel(field, locale),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                YukiSwitch(
-                                    checked = (values[field.key] ?: field.default) == "true",
-                                    onCheckedChange = {
-                                        resets.remove(field.key)
-                                        values[field.key] = if (it) "true" else "false"
-                                    },
-                                    enabled = !isSaving,
-                                )
-                            }
-                        }
-
-                        "select" -> {
-                            var expanded by remember(field.key) { mutableStateOf(false) }
+        confirmText = stringResource(R.string.plugin_save),
+        confirmEnabled = !isSaving,
+        onConfirm = { onSave(pluginConfigChanges(initial, values, resets.keys)) },
+        dismissText = stringResource(R.string.cancel),
+        onDismissAction = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            plugin.config.forEach { field ->
+                val label = configFieldLabel(field, locale)
+                when (field.type) {
+                    "bool" -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = configFieldLabel(field, locale),
-                                style = MaterialTheme.typography.labelMedium,
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
                             )
-                            ExposedDropdownMenuBox(
-                                expanded = expanded,
-                                onExpandedChange = { if (!isSaving) expanded = it },
-                            ) {
-                                YukiOutlinedTextField(
-                                    value = values[field.key] ?: field.default,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    enabled = !isSaving,
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().menuAnchor(
-                                        type = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                                        enabled = !isSaving,
-                                    ),
-                                    trailingIcon = {
-                                        YukiExpandArrow(expanded = expanded)
-                                    },
-                                )
-                                DropdownMenu(
-                                    expanded = expanded,
-                                    onDismissRequest = { expanded = false },
-                                ) {
-                                    field.options.forEach { option ->
-                                        DropdownMenuItem(
-                                            text = { Text(option) },
-                                            onClick = {
-                                                resets.remove(field.key)
-                                                values[field.key] = option
-                                                expanded = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        else -> {
-                            Text(
-                                text = configFieldLabel(field, locale),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                            YukiOutlinedTextField(
-                                value = values[field.key] ?: field.default,
-                                onValueChange = {
+                            YukiSwitch(
+                                checked = (values[field.key] ?: field.default) == "true",
+                                onCheckedChange = {
                                     resets.remove(field.key)
-                                    values[field.key] = it
+                                    values[field.key] = if (it) "true" else "false"
                                 },
                                 enabled = !isSaving,
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                keyboardOptions = if (field.type == "number") {
-                                    KeyboardOptions(keyboardType = KeyboardType.Number)
-                                } else {
-                                    KeyboardOptions.Default
-                                },
                             )
                         }
                     }
-                    TextButton(
-                        enabled = !isSaving,
-                        modifier = Modifier.semantics {
-                            contentDescription = configFieldLabel(field, locale)
-                        },
-                        onClick = {
-                            values.remove(field.key)
-                            resets[field.key] = true
-                        },
-                    ) {
-                        Text(stringResource(R.string.plugin_config_restore_default))
+
+                    "select" -> {
+                        val current = values[field.key] ?: field.default
+                        YukiMenuItem(
+                            title = label,
+                            entries = field.options.map { option ->
+                                YukiMenuEntry(
+                                    value = option,
+                                    title = option,
+                                    selected = option == current,
+                                )
+                            },
+                            selectedLabel = current,
+                            enabled = !isSaving,
+                            position = YukiItemPosition.Only,
+                            onSelect = { option ->
+                                resets.remove(field.key)
+                                values[field.key] = option
+                            },
+                        )
+                    }
+
+                    else -> {
+                        YukiTextField(
+                            value = values[field.key] ?: field.default,
+                            onValueChange = {
+                                resets.remove(field.key)
+                                values[field.key] = it
+                            },
+                            title = label,
+                            enabled = !isSaving,
+                            singleLine = true,
+                            underlinedInCoui = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = if (field.type == "number") {
+                                KeyboardOptions(keyboardType = KeyboardType.Number)
+                            } else {
+                                KeyboardOptions.Default
+                            },
+                        )
                     }
                 }
+                TextButton(
+                    enabled = !isSaving,
+                    modifier = Modifier.semantics { contentDescription = label },
+                    onClick = {
+                        values.remove(field.key)
+                        resets[field.key] = true
+                    },
+                ) {
+                    Text(stringResource(R.string.plugin_config_restore_default))
+                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !isSaving,
-                onClick = {
-                    onSave(pluginConfigChanges(initial, values, resets.keys))
-                },
-            ) {
-                Text(stringResource(R.string.plugin_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
 private fun PluginLogDialog(
+    visible: Boolean,
     state: PluginLogState,
     isClearing: Boolean,
     onDismiss: () -> Unit,
     onClear: () -> Unit,
 ) {
-    AlertDialog(
+    YukiDialog(
+        visible = visible,
+        title = stringResource(R.string.plugin_log_title, state.name),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.plugin_log_title, state.name)) },
-        text = {
-            Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                SelectionContainer {
-                    Text(
-                        text = state.output,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
+        confirmText = stringResource(R.string.plugin_log_clear),
+        confirmEnabled = !isClearing,
+        destructive = true,
+        onConfirm = onClear,
+        dismissText = stringResource(R.string.close),
+        onDismissAction = onDismiss,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            SelectionContainer {
+                Text(
+                    text = state.output,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onClear, enabled = !isClearing) {
-                Text(stringResource(R.string.plugin_log_clear))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isClearing) {
-                Text(stringResource(R.string.close))
-            }
-        },
-    )
+        }
+    }
 }
 
 private fun quickActionLabel(action: PluginQuickAction, locale: Locale): String =
@@ -1062,10 +1021,13 @@ internal fun localizedText(
         } else {
             listOf("hans", "cn", "sg")
         }
-        languageVariants.entries.firstOrNull { entry ->
-            markers.any { marker -> entry.key.contains(marker) }
+        languageVariants.entries.firstOrNull { (key, _) ->
+            key.split('-').any { it in markers }
         }?.let { return it.value }
     }
+    languageVariants.values.firstOrNull()?.let { return it }
 
-    return languageVariants.values.firstOrNull() ?: fallback
+    return normalized["en"]
+        ?: normalized.entries.firstOrNull { (key, _) -> key.startsWith("en-") }?.value
+        ?: fallback
 }

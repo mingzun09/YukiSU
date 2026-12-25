@@ -2,7 +2,6 @@ package org.rouyashiki.yukisu.ui.component
 
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
 import org.rouyashiki.yukisu.ui.motion.MotionRole
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
 import kotlin.test.Test
@@ -12,31 +11,23 @@ import kotlin.test.assertTrue
 
 class FabCollapseBoundaryTest {
     @Test
-    fun closingFabPositionAndScaleStayHiddenWhileTheirSpringsKeepRebounding() {
-        listOf(MotionPreset.QBouncy).forEach { preset ->
-            listOf(MotionRole.Fab, MotionRole.Scale).forEach { role ->
-                val animation = TargetBasedAnimation(
-                    animationSpec = YukiMotion(preset).spatial<Float>(role, expanding = false),
-                    typeConverter = Float.VectorConverter,
-                    initialValue = 1f,
-                    targetValue = 0f,
-                )
-                val times = (0L..animation.durationNanos step 2_000_000L).toList() + animation.durationNanos
-                val samples = times.distinct().map(animation::getValueFromNanos)
-                val firstCrossing = samples.indexOfFirst { it <= 0f }
-                assertTrue(firstCrossing > 0, "$preset $role must reach the closing boundary")
-                assertTrue(
-                    samples.drop(firstCrossing + 1).any { it > 0.01f },
-                    "$preset $role must physically rebound to exercise the disappearance guard",
-                )
-
-                val boundary = FabCollapseBoundary()
-                val rendered = samples.map { boundary.fraction(expanded = false, progress = it) }
-                assertEquals(1f, rendered.first())
-                assertEquals(samples.take(firstCrossing), rendered.take(firstCrossing))
-                assertTrue(rendered.drop(firstCrossing).all { it == 0f }, "$preset $role reappeared")
-                assertTrue(boundary.closed)
-            }
+    fun closingFabPositionAndScaleReachZeroAndStayClosed() {
+        val motion = YukiMotion(enabled = true)
+        listOf(MotionRole.Fab, MotionRole.Scale).forEach { role ->
+            val animation = TargetBasedAnimation(
+                animationSpec = motion.spatial<Float>(role, expanding = false),
+                typeConverter = Float.VectorConverter,
+                initialValue = 1f,
+                targetValue = 0f,
+            )
+            val times = (0L..animation.durationNanos step 2_000_000L).toList() + animation.durationNanos
+            val samples = times.distinct().map(animation::getValueFromNanos)
+            val boundary = FabCollapseBoundary()
+            val rendered = samples.map { boundary.fraction(expanded = false, progress = it) }
+            assertEquals(1f, rendered.first())
+            assertEquals(0f, rendered.last())
+            assertTrue(rendered.all { it in 0f..1f })
+            assertTrue(boundary.closed)
         }
     }
 
@@ -51,8 +42,8 @@ class FabCollapseBoundaryTest {
     }
 
     @Test
-    fun offSpatialTargetsPassThroughTheRealBoundaryWithoutAnIntermediateFrame() {
-        val motion = YukiMotion(MotionPreset.Off)
+    fun disabledMotionTargetsPassThroughTheRealBoundaryWithoutAnIntermediateFrame() {
+        val motion = YukiMotion(enabled = false)
         listOf(MotionRole.Fab, MotionRole.Scale).forEach { role ->
             listOf(false, true).forEach { expanded ->
                 val target = if (expanded) 1f else 0f

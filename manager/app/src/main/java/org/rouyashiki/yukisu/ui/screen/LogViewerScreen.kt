@@ -1,49 +1,111 @@
 package org.rouyashiki.yukisu.ui.screen
 
-import org.rouyashiki.yukisu.ui.motion.yukiExpansionSemantics
-import org.rouyashiki.yukisu.ui.motion.yukiAnimateContentSize
-import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
-import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
 import android.content.Context
+import android.os.Process.myUid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.*
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig
-import org.rouyashiki.yukisu.ui.theme.getCardColors
-import org.rouyashiki.yukisu.ui.theme.getCardElevation
-import org.rouyashiki.yukisu.ui.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.os.Process.myUid
-import androidx.core.content.edit
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.ConfirmResult
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
+import org.rouyashiki.yukisu.ui.component.rememberLoadingDialog
+import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiBottomSheet
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiChipTabOption
+import org.rouyashiki.yukisu.ui.kit.YukiChipTabRow
+import org.rouyashiki.yukisu.ui.kit.YukiCompactTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiMenuItem
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
+import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
+import org.rouyashiki.yukisu.ui.motion.yukiAnimateContentSize
+import org.rouyashiki.yukisu.ui.motion.yukiExpansionSemantics
+import org.rouyashiki.yukisu.ui.util.LocalSnackbarHost
+import org.rouyashiki.yukisu.ui.util.getRootShell
+import org.rouyashiki.yukisu.ui.util.runCmd
+import org.rouyashiki.yukisu.ui.util.shellArg
 
 private val SPACING_SMALL = 4.dp
 private val SPACING_MEDIUM = 8.dp
@@ -71,7 +133,7 @@ data class LogPageInfo(
     val totalPages: Int = 0,
     val totalLogs: Int = 0,
     val hasMore: Boolean = false,
-    val currentFileName: String = ""
+    val currentFileName: String = "",
 )
 
 enum class LogType(val displayName: String, val color: Color) {
@@ -80,7 +142,7 @@ enum class LogType(val displayName: String, val color: Color) {
     IOCTL_GRANT_ROOT("IOCTL_GRANT_ROOT", Color(0xFF8BC34A)),
     DAEMON_EVENT("DAEMON_EVENT", Color(0xFF795548)),
     DROPPED("DROPPED", Color(0xFFE53935)),
-    UNKNOWN("UNKNOWN", Color(0xFF757575))
+    UNKNOWN("UNKNOWN", Color(0xFF757575)),
 }
 
 enum class LogExclType(val displayName: String, val color: Color) {
@@ -115,7 +177,6 @@ private fun loadExcludedSubTypes(context: Context): Set<LogExclType> {
 @Destination<RootGraph>
 @Composable
 fun LogViewerScreen(navigator: DestinationsNavigator) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val snackBarHost = LocalSnackbarHost.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -143,16 +204,15 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
     }
 
     val filteredEntries = remember(
-        logEntries, filterType, searchQuery, excludedSubTypes
+        logEntries, filterType, searchQuery, excludedSubTypes,
     ) {
         logEntries.filter { entry ->
             val matchesSearch = searchQuery.isEmpty() ||
-                    entry.comm.contains(searchQuery, ignoreCase = true) ||
-                    entry.details.contains(searchQuery, ignoreCase = true) ||
-                    entry.uid.contains(searchQuery, ignoreCase = true) ||
-                    entry.rawLine.contains(searchQuery, ignoreCase = true)
+                entry.comm.contains(searchQuery, ignoreCase = true) ||
+                entry.details.contains(searchQuery, ignoreCase = true) ||
+                entry.uid.contains(searchQuery, ignoreCase = true) ||
+                entry.rawLine.contains(searchQuery, ignoreCase = true)
 
-            // 排除本应用
             if (
                 LogExclType.CURRENT_APP in excludedSubTypes &&
                 (entry.uid == currentUid || entry.isCurrentManagerCommand)
@@ -164,7 +224,6 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
                 return@filter false
             }
 
-            // 普通类型筛选
             val matchesFilter = filterType == null || entry.type == filterType
             matchesFilter && matchesSearch
         }
@@ -181,21 +240,21 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
             R.string.log_viewer_clear_logs
         } else {
             R.string.log_viewer_delete_log
-        }
+        },
     )
     val currentManageConfirmMessage = stringResource(
         if (currentCleanAction == SulogLogSourceCleanAction.Clear) {
             R.string.log_viewer_clear_logs_confirm
         } else {
             R.string.log_viewer_delete_log_confirm
-        }
+        },
     )
     val currentManageSuccessMessage = stringResource(
         if (currentCleanAction == SulogLogSourceCleanAction.Clear) {
             R.string.log_viewer_logs_cleared
         } else {
             R.string.log_viewer_log_deleted
-        }
+        },
     )
 
     val loadingDialog = rememberLoadingDialog()
@@ -212,7 +271,7 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
                     forceRefresh,
                     lastLogFileHash,
                     currentLogPath,
-                    activeLogPath
+                    activeLogPath,
                 ) { entries, newPageInfo, newHash, newPath, newSources, newActivePath ->
                     logEntries = if (page == 0 || forceRefresh) {
                         entries
@@ -259,10 +318,9 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
         loadPage(0, true)
     }
 
-    Scaffold(
+    YukiPageScaffold(
         topBar = {
             LogViewerTopBar(
-                scrollBehavior = scrollBehavior,
                 onBackClick = { navigator.navigateUp() },
                 showSearchBar = showSearchBar,
                 searchQuery = searchQuery,
@@ -276,7 +334,7 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
                         if (currentLogPath.isBlank()) return@launch
                         val result = confirmDialog.awaitConfirm(
                             title = currentManageTitle,
-                            content = currentManageConfirmMessage
+                            content = currentManageConfirmMessage,
                         )
                         if (result == ConfirmResult.Confirmed) {
                             loadingDialog.withLoading {
@@ -289,15 +347,17 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
                             snackBarHost.showSnackbar(currentManageSuccessMessage)
                         }
                     }
-                }
+                },
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        imeAvoidance = true,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { paddingValues ->
         Column(
             modifier = Modifier
+                .fillMaxSize()
                 .padding(paddingValues)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .consumeWindowInsets(paddingValues),
         ) {
             LogControlPanel(
                 filterType = filterType,
@@ -313,29 +373,30 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
                 },
                 excludedSubTypes = excludedSubTypes,
                 onExcludeToggle = { excl ->
-                    excludedSubTypes = if (excl in excludedSubTypes)
+                    excludedSubTypes = if (excl in excludedSubTypes) {
                         excludedSubTypes - excl
-                    else
+                    } else {
                         excludedSubTypes + excl
-                }
+                    }
+                },
             )
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f),
             ) {
                 if (isLoading && logEntries.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        YukiLoadingIndicator()
                     }
                 } else if (filteredEntries.isEmpty()) {
                     EmptyLogState(
                         hasLogs = logEntries.isNotEmpty(),
-                        onRefresh = onManualRefresh
+                        onRefresh = onManualRefresh,
                     )
                 } else {
                     LogList(
@@ -343,7 +404,7 @@ fun LogViewerScreen(navigator: DestinationsNavigator) {
                         pageInfo = pageInfo,
                         isLoading = isLoading,
                         onLoadMore = loadNextPage,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -363,15 +424,10 @@ private fun LogControlPanel(
     currentLogPath: String,
     onLogSourceSelected: (String) -> Unit,
     excludedSubTypes: Set<LogExclType>,
-    onExcludeToggle: (LogExclType) -> Unit
+    onExcludeToggle: (LogExclType) -> Unit,
 ) {
-    var fileSelectorExpanded by rememberSaveable { mutableStateOf(false) }
-    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    val showFilterSheet = rememberSaveable { mutableStateOf(false) }
     var controlsExpanded by rememberSaveable { mutableStateOf(false) }
-    val fileSelectorVisible = fileSelectorExpanded && controlsExpanded && logSources.isNotEmpty()
-    LaunchedEffect(controlsExpanded, logSources.isEmpty()) {
-        if (!controlsExpanded || logSources.isEmpty()) fileSelectorExpanded = false
-    }
     val selectedSource = remember(logSources, currentLogPath) {
         resolveSelectedSulogSource(logSources, currentLogPath, currentLogPath)
     }
@@ -392,8 +448,8 @@ private fun LogControlPanel(
                 stringResource(
                     R.string.log_viewer_page_info_compact,
                     pageInfo.currentPage + 1,
-                    pageInfo.totalPages
-                )
+                    pageInfo.totalPages,
+                ),
             )
         }
         if (logSources.isNotEmpty()) {
@@ -404,21 +460,18 @@ private fun LogControlPanel(
         }
     }
 
-    Card(
+    YukiCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SPACING_LARGE, vertical = SPACING_MEDIUM),
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = getCardElevation()
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(SPACING_LARGE),
     ) {
-        Column(
-            modifier = Modifier.padding(SPACING_LARGE),
-            verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
+                horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
             ) {
                 Column(
                     modifier = Modifier
@@ -426,29 +479,29 @@ private fun LogControlPanel(
                         .heightIn(min = 48.dp)
                         .yukiExpansionSemantics(controlsExpanded)
                         .clickable { controlsExpanded = !controlsExpanded },
-                    verticalArrangement = Arrangement.spacedBy(SPACING_SMALL)
+                    verticalArrangement = Arrangement.spacedBy(SPACING_SMALL),
                 ) {
                     Text(
                         text = selectedSourceLabel,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = summaryParts.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(SPACING_SMALL),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilledTonalIconButton(onClick = { showFilterSheet = true }) {
+                    FilledTonalIconButton(onClick = { showFilterSheet.value = true }) {
                         BadgedBox(
                             badge = {
                                 if (activeFilterCount > 0) {
@@ -456,11 +509,11 @@ private fun LogControlPanel(
                                         Text(if (activeFilterCount > 9) "9+" else activeFilterCount.toString())
                                     }
                                 }
-                            }
+                            },
                         ) {
-                            Icon(
+                            YukiIcon(
                                 imageVector = Icons.Filled.Tune,
-                                contentDescription = stringResource(R.string.log_viewer_filters)
+                                contentDescription = stringResource(R.string.log_viewer_filters),
                             )
                         }
                     }
@@ -476,8 +529,8 @@ private fun LogControlPanel(
                                     R.string.collapse_menu
                                 } else {
                                     R.string.expand_menu
-                                }
-                            )
+                                },
+                            ),
                         )
                     }
                 }
@@ -488,129 +541,68 @@ private fun LogControlPanel(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
+                    verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
                 ) {
-                    ExposedDropdownMenuBox(
-                        modifier = Modifier.fillMaxWidth(),
-                        expanded = fileSelectorVisible,
-                        onExpandedChange = {
-                            if (controlsExpanded && logSources.isNotEmpty()) {
-                                fileSelectorExpanded = it
-                            }
+                    if (logSources.isNotEmpty()) {
+                        val latestSuffix = stringResource(R.string.log_viewer_latest_file)
+                        val entries = logSources.mapIndexed { index, source ->
+                            YukiMenuEntry(
+                                value = source.path,
+                                title = if (index == 0) {
+                                    "${source.displayName} ($latestSuffix)"
+                                } else {
+                                    source.displayName
+                                },
+                                selected = source.path == currentLogPath,
+                            )
                         }
-                    ) {
-                        YukiOutlinedTextField(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                            readOnly = true,
-                            singleLine = true,
-                            value = selectedSourceLabel,
-                            onValueChange = {},
+                        YukiMenuItem(
+                            title = stringResource(R.string.log_viewer_select_file),
+                            entries = entries,
+                            selectedLabel = selectedSourceLabel,
                             enabled = logSources.isNotEmpty(),
-                            label = { Text(stringResource(R.string.log_viewer_select_file)) },
-                            trailingIcon = {
-                                YukiExpandArrow(expanded = fileSelectorVisible)
-                            }
+                            position = YukiItemPosition.Only,
+                            onSelect = onLogSourceSelected,
                         )
-                        ExposedDropdownMenu(
-                            expanded = fileSelectorVisible,
-                            onDismissRequest = { fileSelectorExpanded = false },
-                            modifier = Modifier.clickHapticFeedback(),
-                        ) {
-                            logSources.forEachIndexed { index, source ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (index == 0) {
-                                                "${source.displayName} (${stringResource(R.string.log_viewer_latest_file)})"
-                                            } else {
-                                                source.displayName
-                                            }
-                                        )
-                                    },
-                                    onClick = {
-                                        fileSelectorExpanded = false
-                                        onLogSourceSelected(source.path)
-                                    }
-                                )
-                            }
-                        }
                     }
 
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
-                        verticalArrangement = Arrangement.spacedBy(SPACING_SMALL)
+                        verticalArrangement = Arrangement.spacedBy(SPACING_SMALL),
                     ) {
-                        AssistChip(
-                            onClick = { showFilterSheet = true },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        R.string.log_viewer_filter_summary,
-                                        filterType?.displayName
-                                            ?: stringResource(R.string.log_viewer_all_types)
-                                    )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.FilterList,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        YukiBadge(
+                            text = stringResource(
+                                R.string.log_viewer_filter_summary,
+                                filterType?.displayName ?: stringResource(R.string.log_viewer_all_types),
+                            ),
                         )
 
                         if (excludedLabels.isNotEmpty()) {
-                            AssistChip(
-                                onClick = { showFilterSheet = true },
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            R.string.log_viewer_exclude_summary,
-                                            excludedLabels.joinToString()
-                                        )
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Block,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                            YukiBadge(
+                                text = stringResource(
+                                    R.string.log_viewer_exclude_summary,
+                                    excludedLabels.joinToString(),
+                                ),
                             )
                         }
 
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(stringResource(R.string.log_viewer_showing_entries, logCount, totalCount))
-                            }
+                        YukiBadge(
+                            text = stringResource(R.string.log_viewer_showing_entries, logCount, totalCount),
                         )
 
                         if (pageInfo.totalPages > 0) {
-                            AssistChip(
-                                onClick = {},
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            R.string.log_viewer_page_info_compact,
-                                            pageInfo.currentPage + 1,
-                                            pageInfo.totalPages
-                                        )
-                                    )
-                                }
+                            YukiBadge(
+                                text = stringResource(
+                                    R.string.log_viewer_page_info_compact,
+                                    pageInfo.currentPage + 1,
+                                    pageInfo.totalPages,
+                                ),
                             )
                         }
 
                         if (logSources.isNotEmpty()) {
-                            AssistChip(
-                                onClick = {},
-                                label = {
-                                    Text(stringResource(R.string.log_viewer_file_count, logSources.size))
-                                }
+                            YukiBadge(
+                                text = stringResource(R.string.log_viewer_file_count, logSources.size),
                             )
                         }
                     }
@@ -621,110 +613,97 @@ private fun LogControlPanel(
                 Text(
                     text = stringResource(R.string.log_viewer_too_many_logs, MAX_TOTAL_LOGS),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
     }
 
-    if (showFilterSheet) {
-        LogFilterBottomSheet(
-            filterType = filterType,
-            onFilterTypeSelected = onFilterTypeSelected,
-            excludedSubTypes = excludedSubTypes,
-            onExcludeToggle = onExcludeToggle,
-            onDismiss = { showFilterSheet = false }
-        )
-    }
+    LogFilterBottomSheet(
+        visible = showFilterSheet,
+        filterType = filterType,
+        onFilterTypeSelected = onFilterTypeSelected,
+        excludedSubTypes = excludedSubTypes,
+        onExcludeToggle = onExcludeToggle,
+    )
 }
+
+private const val LOG_FILTER_ALL_KEY = "__ALL__"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LogFilterBottomSheet(
+    visible: MutableState<Boolean>,
     filterType: LogType?,
     onFilterTypeSelected: (LogType?) -> Unit,
     excludedSubTypes: Set<LogExclType>,
     onExcludeToggle: (LogExclType) -> Unit,
-    onDismiss: () -> Unit
 ) {
-    YukiModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.clickHapticFeedback(),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val allLabel = stringResource(R.string.log_viewer_all_types)
+    val typeOptions = buildList {
+        add(YukiChipTabOption(key = LOG_FILTER_ALL_KEY, label = allLabel))
+        LogType.entries.forEach { type ->
+            add(
+                YukiChipTabOption(
+                    key = type.name,
+                    label = type.displayName,
+                    icon = {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(type.color, RoundedCornerShape(4.dp)),
+                        )
+                    },
+                ),
+            )
+        }
+    }
+
+    YukiBottomSheet(
+        visible = visible,
+        title = stringResource(R.string.log_viewer_filter_options),
+        scrollableContent = true,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = SPACING_LARGE),
-            verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
         ) {
-            Text(
-                text = stringResource(R.string.log_viewer_filter_options),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-
             Text(
                 text = stringResource(R.string.log_viewer_filter_type),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = SPACING_LARGE),
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
-                verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
-            ) {
-                FilterChip(
-                    onClick = { onFilterTypeSelected(null) },
-                    label = { Text(stringResource(R.string.log_viewer_all_types)) },
-                    selected = filterType == null
-                )
-                LogType.entries.forEach { type ->
-                    FilterChip(
-                        onClick = { onFilterTypeSelected(if (filterType == type) null else type) },
-                        label = { Text(type.displayName) },
-                        selected = filterType == type,
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(type.color, RoundedCornerShape(4.dp))
-                            )
-                        }
-                    )
-                }
-            }
+            YukiChipTabRow(
+                items = typeOptions,
+                selectedKey = filterType?.name ?: LOG_FILTER_ALL_KEY,
+                onSelect = { key ->
+                    if (key == LOG_FILTER_ALL_KEY) {
+                        onFilterTypeSelected(null)
+                    } else {
+                        val chosen = LogType.entries.firstOrNull { it.name == key }
+                        onFilterTypeSelected(if (filterType == chosen) null else chosen)
+                    }
+                },
+            )
 
-            Text(
-                text = stringResource(R.string.log_viewer_exclude_subtypes),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
-                verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
-            ) {
-                LogExclType.entries.forEach { excl ->
+            YukiSection(title = stringResource(R.string.log_viewer_exclude_subtypes)) {
+                LogExclType.entries.forEachIndexed { index, excl ->
+                    if (index > 0) YukiSectionDivider()
                     val label = when (excl) {
                         LogExclType.CURRENT_APP -> stringResource(R.string.log_viewer_exclude_current_app)
                         LogExclType.LOG_VIEWER_SELF_REFRESH -> stringResource(R.string.log_viewer_exclude_viewer_refresh)
                     }
-
-                    FilterChip(
-                        onClick = { onExcludeToggle(excl) },
-                        label = { Text(label) },
-                        selected = excl in excludedSubTypes,
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(excl.color, RoundedCornerShape(4.dp))
-                            )
-                        }
+                    YukiSwitchItem(
+                        title = label,
+                        checked = excl in excludedSubTypes,
+                        position = YukiItemPosition.of(index, LogExclType.entries.size),
+                        onCheckedChange = { onExcludeToggle(excl) },
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(SPACING_LARGE))
         }
     }
 }
@@ -735,15 +714,17 @@ private fun LogList(
     pageInfo: LogPageInfo,
     isLoading: Boolean,
     onLoadMore: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val overscroll = rememberYukiLazyOverscroll()
 
     LazyColumn(
         state = listState,
+        overscrollEffect = overscroll,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = SPACING_LARGE, vertical = SPACING_MEDIUM),
-        verticalArrangement = Arrangement.spacedBy(SPACING_SMALL)
+        verticalArrangement = Arrangement.spacedBy(SPACING_SMALL),
     ) {
         items(entries) { entry ->
             LogEntryCard(entry = entry)
@@ -755,21 +736,20 @@ private fun LogList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(SPACING_LARGE),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp)
-                        )
+                        YukiLoadingIndicator(size = 24.dp)
                     } else {
-                        Button(
+                        YukiButton(
                             onClick = onLoadMore,
-                            modifier = Modifier.fillMaxWidth()
+                            style = YukiButtonStyle.Tonal,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
+                            YukiIcon(
                                 imageVector = Icons.Filled.ExpandMore,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(SPACING_MEDIUM))
                             Text(stringResource(R.string.log_viewer_load_more))
@@ -783,12 +763,12 @@ private fun LogList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(SPACING_LARGE),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.log_viewer_all_logs_loaded),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -800,100 +780,96 @@ private fun LogList(
 private fun LogEntryCard(entry: LogEntry) {
     var expanded by remember { mutableStateOf(false) }
 
-    Card(
+    YukiCard(
         modifier = Modifier
             .fillMaxWidth()
             .yukiAnimateContentSize()
-            .yukiExpansionSemantics(expanded)
-            .clickable { expanded = !expanded },
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .yukiExpansionSemantics(expanded),
+        variant = YukiCardVariant.Filled,
+        onClick = { expanded = !expanded },
+        contentPadding = PaddingValues(12.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(SPACING_MEDIUM)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .background(entry.type.color, RoundedCornerShape(6.dp))
-                    )
-                    Text(
-                        text = entry.type.displayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .background(entry.type.color, RoundedCornerShape(5.dp)),
+                )
                 Text(
-                    text = entry.timestamp,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = entry.type.displayName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
                 )
             }
-
-            Spacer(modifier = Modifier.height(SPACING_SMALL))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "UID: ${entry.uid}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "PID: ${entry.pid}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             Text(
-                text = entry.comm,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = if (expanded) Int.MAX_VALUE else 1,
-                overflow = TextOverflow.Ellipsis
+                text = entry.timestamp,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
 
-            if (entry.details.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(SPACING_SMALL))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "UID: ${entry.uid}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "PID: ${entry.pid}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Text(
+            text = entry.comm,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = if (expanded) Int.MAX_VALUE else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        if (entry.details.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(SPACING_SMALL))
+            Text(
+                text = entry.details,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (expanded) {
+            Column {
+                Spacer(modifier = Modifier.height(SPACING_MEDIUM))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(SPACING_MEDIUM))
+                Text(
+                    text = stringResource(R.string.log_viewer_raw_log),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 Spacer(modifier = Modifier.height(SPACING_SMALL))
                 Text(
-                    text = entry.details,
+                    text = entry.rawLine,
                     style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis
                 )
-            }
-
-            if (expanded) {
-                Column {
-                    Spacer(modifier = Modifier.height(SPACING_MEDIUM))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(SPACING_MEDIUM))
-                    Text(
-                        text = stringResource(R.string.log_viewer_raw_log),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(SPACING_SMALL))
-                    Text(
-                        text = entry.rawLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }
@@ -902,35 +878,35 @@ private fun LogEntryCard(entry: LogEntry) {
 @Composable
 private fun EmptyLogState(
     hasLogs: Boolean,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
 ) {
     Box(
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(SPACING_LARGE)
+            verticalArrangement = Arrangement.spacedBy(SPACING_LARGE),
         ) {
-            Icon(
+            YukiIcon(
                 imageVector = if (hasLogs) Icons.Filled.FilterList else Icons.Filled.Description,
                 contentDescription = null,
                 modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = stringResource(
                     if (hasLogs) R.string.log_viewer_no_matching_logs
-                    else R.string.log_viewer_no_logs
+                    else R.string.log_viewer_no_logs,
                 ),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onRefresh) {
-                Icon(
+            YukiButton(onClick = onRefresh, style = YukiButtonStyle.Primary) {
+                YukiIcon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(SPACING_MEDIUM))
                 Text(stringResource(R.string.log_viewer_refresh))
@@ -942,7 +918,6 @@ private fun EmptyLogState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LogViewerTopBar(
-    scrollBehavior: TopAppBarScrollBehavior? = null,
     onBackClick: () -> Unit,
     showSearchBar: Boolean,
     searchQuery: String,
@@ -951,86 +926,70 @@ private fun LogViewerTopBar(
     onRefresh: () -> Unit,
     canManageLogs: Boolean,
     manageLogsTitle: String,
-    onClearLogs: () -> Unit
+    onClearLogs: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = if (CardConfig.isCustomBackgroundEnabled) {
-        colorScheme.surfaceContainerLow
-    } else {
-        colorScheme.background
-    }
-
     Column {
-        TopAppBar(
+        YukiCompactTopAppBar(
             title = {
                 Text(
                     text = stringResource(R.string.log_viewer_title),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
                 )
             },
             navigationIcon = {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.log_viewer_back)
-                    )
-                }
+                YukiTopBarBackButton(
+                    onBack = onBackClick,
+                    contentDescription = stringResource(R.string.log_viewer_back),
+                )
             },
             actions = {
-                IconButton(onClick = onSearchToggle) {
-                    Icon(
-                        imageVector = if (showSearchBar) Icons.Filled.SearchOff else Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.log_viewer_search)
-                    )
-                }
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.log_viewer_refresh)
-                    )
-                }
-                IconButton(onClick = onClearLogs, enabled = canManageLogs) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteSweep,
-                        contentDescription = manageLogsTitle
-                    )
-                }
+                YukiTopBarIconButton(
+                    onClick = onSearchToggle,
+                    icon = if (showSearchBar) Icons.Filled.SearchOff else Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.log_viewer_search),
+                )
+                YukiTopBarIconButton(
+                    onClick = onRefresh,
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.log_viewer_refresh),
+                )
+                YukiTopBarIconButton(
+                    onClick = onClearLogs,
+                    enabled = canManageLogs,
+                    icon = Icons.Filled.DeleteSweep,
+                    contentDescription = manageLogsTitle,
+                )
             },
-            colors = getTopAppBarColors(
-                containerColor = cardColor,
-                scrolledContainerColor = cardColor
-            ),
             windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            scrollBehavior = scrollBehavior
         )
 
         YukiExpandableContent(
             visible = showSearchBar,
         ) {
-            YukiOutlinedTextField(
+            YukiTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = SPACING_LARGE, vertical = SPACING_MEDIUM),
-                placeholder = { Text(stringResource(R.string.log_viewer_search_placeholder)) },
+                placeholder = stringResource(R.string.log_viewer_search_placeholder),
                 leadingIcon = {
-                    Icon(
+                    YukiIcon(
                         imageVector = Icons.Filled.Search,
-                        contentDescription = null
+                        contentDescription = null,
                     )
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(
+                            YukiIcon(
                                 imageVector = Icons.Filled.Clear,
-                                contentDescription = stringResource(R.string.log_viewer_clear_search)
+                                contentDescription = stringResource(R.string.log_viewer_clear_search),
                             )
                         }
                     }
                 },
-                singleLine = true
+                singleLine = true,
             )
         }
     }
@@ -1062,7 +1021,7 @@ private suspend fun loadLogsWithPagination(
     lastHash: String,
     preferredPath: String,
     previousActivePath: String,
-    onLoaded: (List<LogEntry>, LogPageInfo, String, String, List<SulogLogSource>, String) -> Unit
+    onLoaded: (List<LogEntry>, LogPageInfo, String, String, List<SulogLogSource>, String) -> Unit,
 ) {
     withContext(Dispatchers.IO) {
         try {
@@ -1090,7 +1049,7 @@ private suspend fun loadLogsWithPagination(
                         currentHash,
                         source.path,
                         sources,
-                        activePath
+                        activePath,
                     )
                 }
                 return@withContext
@@ -1107,7 +1066,7 @@ private suspend fun loadLogsWithPagination(
                         currentHash,
                         source.path,
                         sources,
-                        activePath
+                        activePath,
                     )
                 }
                 return@withContext
@@ -1131,12 +1090,12 @@ private suspend fun loadLogsWithPagination(
                             totalPages = totalPages,
                             totalLogs = effectiveTotal,
                             hasMore = false,
-                            currentFileName = source.name
+                            currentFileName = source.name,
                         ),
                         currentHash,
                         source.path,
                         sources,
-                        activePath
+                        activePath,
                     )
                 }
                 return@withContext
@@ -1145,7 +1104,7 @@ private suspend fun loadLogsWithPagination(
             val result = runCmd(shell, "sed -n '${startLine},${endLine}p' $quotedPath 2>/dev/null || echo ''")
             val entries = parseLogEntries(
                 logContent = result,
-                useCurrentClockFallback = source.path == activePath
+                useCurrentClockFallback = source.path == activePath,
             )
 
             val hasMore = page < totalPages - 1
@@ -1154,7 +1113,7 @@ private suspend fun loadLogsWithPagination(
                 totalPages = totalPages,
                 totalLogs = effectiveTotal,
                 hasMore = hasMore,
-                currentFileName = source.name
+                currentFileName = source.name,
             )
 
             withContext(Dispatchers.Main) {

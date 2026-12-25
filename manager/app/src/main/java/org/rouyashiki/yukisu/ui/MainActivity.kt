@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import com.ramcosta.composedestinations.utils.rememberDestinationsNavigator
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.integrity.KsudIntegrity
+import org.rouyashiki.yukisu.ui.activity.component.LocalHideOtherInfo
 import org.rouyashiki.yukisu.ui.activity.component.ManagerScaffold
 import org.rouyashiki.yukisu.ui.activity.util.DataRefreshUtils
 import org.rouyashiki.yukisu.ui.activity.util.IntentDispatcher
@@ -56,6 +58,7 @@ import org.rouyashiki.yukisu.ui.component.InstallConfirmationDialog
 import org.rouyashiki.yukisu.ui.component.KasumiConflictDialog
 import org.rouyashiki.yukisu.ui.component.ZipFileDetector
 import org.rouyashiki.yukisu.ui.screen.BottomBarDestination
+import com.itos.coui.theme.CouiTheme
 import org.rouyashiki.yukisu.ui.theme.KernelSUTheme
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
 import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
@@ -85,8 +88,7 @@ import org.rouyashiki.yukisu.ui.screen.ramdisk.RamdiskExternalFiles
 import java.io.File
 
 class MainActivity : ComponentActivity() {
-    private lateinit var superUserViewModel: SuperUserViewModel
-    private lateinit var homeViewModel: HomeViewModel
+    private val superUserViewModel by viewModels<SuperUserViewModel>()
     internal val settingsStateFlow = MutableStateFlow(SettingsState())
     private val intentDispatcher by viewModels<IntentDispatcher>()
     private val moduleViewModel by viewModels<ModuleViewModel>()
@@ -118,8 +120,7 @@ class MainActivity : ComponentActivity() {
                 RamdiskExternalFiles(File(cacheDir, "ramdisk_external")).cleanExpired()
             }
             resetTaskDescriptionToAppName()
-            ThemeManager.loadMotionPreset(this)
-            ThemeManager.loadPageTransitionStyle(this)
+            ThemeManager.loadVisualEffects(this)
 
             // Note: ksud installation moved to KsuCli.refreshShells()
             // which is called after SuperKey authentication succeeds.
@@ -154,7 +155,7 @@ class MainActivity : ComponentActivity() {
                     val currentDestination = navController.currentBackStackEntryAsState().value?.destination
 
                     val bottomBarRoutes = remember {
-                        BottomBarDestination.entries.map { it.direction.route }.toSet()
+                        BottomBarDestination.entries.map { it.direction.route }
                     }
 
                     val navigator = navController.rememberDestinationsNavigator()
@@ -276,18 +277,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val settingsState by settingsStateFlow.collectAsState()
+                    val scaffoldSurfaceColor = CouiTheme.colorScheme.background
                     CompositionLocalProvider(
                         LocalUriHandler provides safeUriHandler,
                         LocalSnackbarHost provides snackBarHostState,
                         LocalNavigationLeaveGuard provides navigationLeaveGuard,
+                        LocalHideOtherInfo provides settingsState.isHideOtherInfo,
                     ) {
                         ManagerScaffold(
                             navController = navController,
                             showNavigation = currentDestination?.route in bottomBarRoutes,
-                            active = !predictiveBackEnabled,
-                            containerColor = if (predictiveBackEnabled) Color.Transparent else MaterialTheme.colorScheme.surface,
+                            containerColor = scaffoldSurfaceColor,
                             snackbarHost = {
-                                if (!predictiveBackEnabled) SnackbarHost(hostState = snackBarHostState.hostState)
+                                SnackbarHost(hostState = snackBarHostState.hostState)
                             },
                         ) { outerPadding ->
                             DestinationsNavHost(
@@ -296,19 +299,8 @@ class MainActivity : ComponentActivity() {
                                 navController = navController,
                                 engine = rememberPredictiveBackNavHostEngine(bottomBarRoutes, predictiveBackEnabled),
                             ) {
-                                predictiveBackSurfaces(NavGraphs.root) { route, contentModifier, content ->
-                                    val predictive = LocalPredictiveBackEnabled.current
-                                    ManagerScaffold(
-                                        navController = navController,
-                                        showNavigation = route in bottomBarRoutes,
-                                        active = predictive,
-                                        containerColor = if (predictive) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                        snackbarHost = {
-                                            if (predictive) SnackbarHost(hostState = snackBarHostState.hostState)
-                                        },
-                                    ) { innerPadding ->
-                                        Box(Modifier.fillMaxSize().padding(innerPadding).then(contentModifier)) { content() }
-                                    }
+                                predictiveBackSurfaces(NavGraphs.root) { _, contentModifier, content ->
+                                    Box(Modifier.fillMaxSize().then(contentModifier)) { content() }
                                 }
                             }
                         }
@@ -322,8 +314,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeViewModels() {
-        superUserViewModel = SuperUserViewModel()
-        homeViewModel = HomeViewModel()
         moduleViewModel.initializeCache(applicationContext)
 
         themeChangeObserver = ThemeUtils.registerThemeChangeObserver(this)

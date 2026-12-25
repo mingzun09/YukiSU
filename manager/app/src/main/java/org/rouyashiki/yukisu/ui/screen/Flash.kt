@@ -2,8 +2,18 @@ package org.rouyashiki.yukisu.ui.screen
 
 import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiIndeterminateProgress
+import org.rouyashiki.yukisu.ui.kit.YukiLinearProgress
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -54,9 +64,6 @@ import org.rouyashiki.yukisu.data.repository.ModuleRepositoryProvider
 import org.rouyashiki.yukisu.superkey.SuperKeyHelper
 import org.rouyashiki.yukisu.ui.component.KeyEventBlocker
 import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig.cardAlpha
 import org.rouyashiki.yukisu.ui.util.*
 import org.rouyashiki.yukisu.ui.util.module.ModuleUtils
 import org.rouyashiki.yukisu.ui.viewmodel.rememberModuleViewModel
@@ -152,7 +159,7 @@ fun FlashScreen(navigator: DestinationsNavigator, flashIt: FlashIt) {
     val snackBarHost = rememberSnackbarController()
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
     val viewModel = rememberModuleViewModel()
 
     val errorCodeString = stringResource(R.string.error_code)
@@ -160,41 +167,52 @@ fun FlashScreen(navigator: DestinationsNavigator, flashIt: FlashIt) {
     val logSavedString = stringResource(R.string.log_saved)
     val installingModuleString = stringResource(R.string.installing_module)
 
+    val uriHandler = LocalUriHandler.current
     val alertDialog = rememberCustomDialog { dismiss: () -> Unit ->
-        val uriHandler = LocalUriHandler.current
-        YukiAlertDialog(
-            onDismissRequest = { dismiss() },
-            icon = {
-                YukiIcon(Icons.Outlined.Info, contentDescription = null)
+        YukiDialog(
+            visible = true,
+            title = stringResource(R.string.warning_of_meta_module_title),
+            message = stringResource(R.string.warning_of_meta_module_summary),
+            confirmText = stringResource(id = android.R.string.ok),
+            onConfirm = dismiss,
+            dismissText = stringResource(id = R.string.learn_more),
+            onDismissAction = {
+                uriHandler.openUri("https://kernelsu.org/guide/metamodule.html")
+                dismiss()
             },
-            title = {
-                Row(modifier = Modifier
-                    .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Text(text = stringResource(R.string.warning_of_meta_module_title))
-                }
-            },
-            text = {
-                Text(text = stringResource(R.string.warning_of_meta_module_summary))
-            },
-            confirmButton = {
-                FilledTonalButton(onClick = { dismiss() }) {
-                    Text(text = stringResource(id = android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = {
-                        uriHandler.openUri("https://kernelsu.org/guide/metamodule.html")
-                }) {
-                    Text(text = stringResource(id = R.string.learn_more))
-                }
-            },
+            onDismissRequest = dismiss,
         )
     }
 
     // ????????
     val currentStatus = moduleInstallStatus.value
+
+    val flashCloudTitle = when (flashIt) {
+        is FlashIt.FlashBoot, is FlashIt.DownloadBoot, is FlashIt.FlashAk3 -> stringResource(R.string.install)
+        is FlashIt.FlashModuleUpdate -> stringResource(R.string.module_update)
+        else -> installingModuleString
+    }
+    val flashCloudOngoing = stringResource(R.string.flashing)
+    val flashCloudSuccess = stringResource(R.string.flash_success)
+    val flashCloudFailed = stringResource(R.string.flash_failed)
+    LaunchedEffect(flashingStatus, flashIt) {
+        val (subtitle, cloudStatus) = when (flashingStatus) {
+            FlashingStatus.FLASHING -> flashCloudOngoing to FluidCloudStatus.Ongoing
+            FlashingStatus.SUCCESS -> flashCloudSuccess to FluidCloudStatus.Success
+            FlashingStatus.FAILED -> flashCloudFailed to FluidCloudStatus.Failed
+        }
+        FluidCloudManager.updateFlash(
+            context = context,
+            title = flashCloudTitle,
+            subtitle = subtitle,
+            status = cloudStatus,
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            FluidCloudManager.cancelFlash(context)
+        }
+    }
 
     // ????
     LaunchedEffect(flashIt) {
@@ -466,7 +484,7 @@ fun FlashScreen(navigator: DestinationsNavigator, flashIt: FlashIt) {
         onBack()
     }
 
-    Scaffold(
+    YukiPageScaffold(
         topBar = {
             TopBar(
                 flashingStatus,
@@ -527,7 +545,6 @@ fun FlashScreen(navigator: DestinationsNavigator, flashIt: FlashIt) {
         },
         snackbarHost = { SnackbarHost(hostState = snackBarHost.hostState) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         KeyEventBlocker {
             it.key == Key.VolumeDown || it.key == Key.VolumeUp
@@ -572,7 +589,7 @@ fun FlashScreen(navigator: DestinationsNavigator, flashIt: FlashIt) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(scrollState)
+                    .yukiVerticalScroll(scrollState)
             ) {
                 val motion = LocalYukiMotion.current
                 LaunchedEffect(text, motion) {
@@ -691,42 +708,33 @@ fun ModuleInstallProgressBar(
 
 @Composable
 private fun FlashStatusProgressIndicator(status: FlashingStatus) {
+    val extendedColors = org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors.current
     val progressColor = when (status) {
-        FlashingStatus.FLASHING -> MaterialTheme.colorScheme.primary
-        FlashingStatus.SUCCESS -> MaterialTheme.colorScheme.tertiary
-        FlashingStatus.FAILED -> MaterialTheme.colorScheme.error
+        FlashingStatus.FLASHING -> com.itos.coui.theme.CouiTheme.colorScheme.controlAccent
+        FlashingStatus.SUCCESS -> extendedColors.success
+        FlashingStatus.FAILED -> extendedColors.danger
     }
 
     if (status == FlashingStatus.FLASHING) {
-        LinearWavyProgressIndicator(
+        YukiIndeterminateProgress(
             modifier = Modifier.fillMaxWidth(),
             color = progressColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
     } else {
-        LinearWavyProgressIndicator(
-            progress = { 1f },
+        YukiLinearProgress(
+            progress = 1f,
             modifier = Modifier.fillMaxWidth(),
             color = progressColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
     }
 }
 
 @Composable
 private fun FlashProgressSurface(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 16.dp,
-                vertical = ListItemDefaults.SegmentedGap / 2,
-            )
-            .clip(MaterialTheme.shapes.large)
-            .background(
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = cardAlpha)
-            )
-            .padding(16.dp),
+    YukiCard(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(16.dp),
         content = content,
     )
 }
@@ -738,74 +746,30 @@ private fun TopBar(
     moduleStatus: ModuleInstallStatus = ModuleInstallStatus(),
     onBack: () -> Unit,
     onSave: () -> Unit = {},
-    scrollBehavior: TopAppBarScrollBehavior? = null
+    scrollBehavior: YukiAppBarScrollBehavior? = null,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = colorScheme.surfaceContainerLow
-    val statusColor = when(status) {
-        FlashingStatus.FLASHING -> MaterialTheme.colorScheme.primary
-        FlashingStatus.SUCCESS -> MaterialTheme.colorScheme.tertiary
-        FlashingStatus.FAILED -> MaterialTheme.colorScheme.error
+    val baseTitle = stringResource(
+        when (status) {
+            FlashingStatus.FLASHING -> R.string.flashing
+            FlashingStatus.SUCCESS -> R.string.flash_success
+            FlashingStatus.FAILED -> R.string.flash_failed
+        },
+    )
+    val titleText = if (moduleStatus.failedModules.isNotEmpty()) {
+        "$baseTitle · ${stringResource(R.string.module_failed_count, moduleStatus.failedModules.size)}"
+    } else {
+        baseTitle
     }
-
-    val title: @Composable () -> Unit = {
-        Column {
-            Text(
-                text = stringResource(
-                    when (status) {
-                        FlashingStatus.FLASHING -> R.string.flashing
-                        FlashingStatus.SUCCESS -> R.string.flash_success
-                        FlashingStatus.FAILED -> R.string.flash_failed
-                    }
-                ),
-                fontWeight = FontWeight.Normal,
-                color = statusColor
-            )
-
-            if (moduleStatus.failedModules.isNotEmpty()) {
-                Text(
-                    text = stringResource(
-                        R.string.module_failed_count,
-                        moduleStatus.failedModules.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-    val actions: @Composable RowScope.() -> Unit = {
-        IconButton(onClick = onSave) {
-            YukiIcon(
-                imageVector = Icons.Filled.Save,
+    YukiCollapsibleTopAppBar(
+        title = titleText,
+        navigationIcon = { YukiTopBarBackButton(onBack = onBack) },
+        actions = {
+            YukiTopBarIconButton(
+                onClick = onSave,
+                icon = Icons.Filled.Save,
                 contentDescription = stringResource(id = R.string.save_log),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-    val colors = getTopAppBarColors(
-        containerColor = cardColor,
-        scrolledContainerColor = cardColor
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        colors = colors,
-        windowInsets = windowInsets,
+        },
         scrollBehavior = scrollBehavior,
     )
 }

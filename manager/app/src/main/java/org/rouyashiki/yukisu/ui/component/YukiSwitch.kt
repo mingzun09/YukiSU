@@ -1,14 +1,9 @@
 package org.rouyashiki.yukisu.ui.component
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.itos.coui.switch.Switch as CouiSwitch
 
 @Composable
 fun YukiSwitch(
@@ -16,20 +11,17 @@ fun YukiSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    interactionSource: MutableInteractionSource? = null
+    loading: Boolean = false,
+    onDragCheckedChange: ((Boolean) -> Unit)? = onCheckedChange,
+    interactionSource: MutableInteractionSource? = null,
 ) {
-    Switch(
+    CouiSwitch(
+        modifier = modifier,
         checked = checked,
         onCheckedChange = onCheckedChange,
-        modifier = modifier,
         enabled = enabled,
+        loading = loading,
+        onDragCheckedChange = onDragCheckedChange,
         interactionSource = interactionSource,
-        thumbContent = {
-            YukiIcon(
-                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
-                contentDescription = null,
-                modifier = Modifier.size(SwitchDefaults.IconSize)
-            )
-        }
     )
 }

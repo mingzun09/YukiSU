@@ -1,20 +1,44 @@
 package org.rouyashiki.yukisu.ui.screen.feature
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.DeveloperMode
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FrontHand
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.RemoveCircle
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,21 +47,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import org.rouyashiki.yukisu.Natives
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
-import org.rouyashiki.yukisu.ui.util.getFeatureStatus
-import org.rouyashiki.yukisu.ui.util.featureStatusReader
-import org.rouyashiki.yukisu.ui.util.getFeatureValueOrNull
-import org.rouyashiki.yukisu.ui.util.migrateFeatureDefaults
-import org.rouyashiki.yukisu.ui.util.restartAdbd
-import org.rouyashiki.yukisu.ui.util.setFeatureValue
-import org.rouyashiki.yukisu.ui.util.withNewRootShell
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -49,9 +59,27 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.rouyashiki.yukisu.Natives
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import org.rouyashiki.yukisu.ui.screen.SettingsItemPosition
 import org.rouyashiki.yukisu.ui.screen.SwitchItem
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.SettingsCard
+import org.rouyashiki.yukisu.ui.util.featureStatusReader
+import org.rouyashiki.yukisu.ui.util.getFeatureStatus
+import org.rouyashiki.yukisu.ui.util.getFeatureValueOrNull
+import org.rouyashiki.yukisu.ui.util.migrateFeatureDefaults
+import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
+import org.rouyashiki.yukisu.ui.util.restartAdbd
+import org.rouyashiki.yukisu.ui.util.setFeatureValue
+import org.rouyashiki.yukisu.ui.util.withNewRootShell
 
 internal data class FeatureReading(val value: Boolean?, val status: String)
 
@@ -224,7 +252,8 @@ internal fun FeatureControlPage(
     suCompatController: SuCompatController = defaultSuCompatController,
     readSuCompatValue: (Int) -> Boolean? = ::getFeatureValueOrNull,
 ) {
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val scrollState = rememberScrollState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHost = rememberSnackbarController()
@@ -239,12 +268,13 @@ internal fun FeatureControlPage(
             Result.failure(error)
         }
     }
-    Scaffold(
+    YukiPageScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            FeatureControlTopBar(
-                onBack = onBack,
-                scrollBehavior = scrollBehavior
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.feature_control),
+                navigationIcon = { YukiTopBarBackButton(onBack = onBack) },
+                scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost.hostState) },
@@ -252,10 +282,17 @@ internal fun FeatureControlPage(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         )
     ) { paddingValues ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
         if (loaded?.getOrNull() != true) {
-            Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .consumeWindowInsets(paddingValues),
+                contentAlignment = Alignment.Center,
+            ) {
                 when {
-                    loaded == null -> CircularProgressIndicator()
+                    loaded == null -> YukiLoadingIndicator()
                     loaded?.isFailure == true -> Text(stringResource(R.string.operation_failed))
                     else -> Text(stringResource(R.string.feature_status_unsupported_summary))
                 }
@@ -348,37 +385,29 @@ internal fun FeatureControlPage(
                 }
             }
 
-            if (showMagiskUmountWarning) {
-                YukiAlertDialog(
-                    onDismissRequest = { showMagiskUmountWarning = false },
-                    icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null) },
-                    title = { Text(stringResource(R.string.su_compat_magisk_title)) },
-                    text = {
-                        Text(
-                            stringResource(
-                                R.string.su_compat_magisk_umount_warning,
-                                stringResource(R.string.settings_umount_modules_default),
-                                stringResource(R.string.profile_umount_modules),
-                            )
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showMagiskUmountWarning = false }) {
-                            Text(stringResource(R.string.confirm))
-                        }
-                    },
-                )
-            }
+            YukiDialog(
+                visible = showMagiskUmountWarning,
+                title = stringResource(R.string.su_compat_magisk_title),
+                message = stringResource(
+                    R.string.su_compat_magisk_umount_warning,
+                    stringResource(R.string.settings_umount_modules_default),
+                    stringResource(R.string.profile_umount_modules),
+                ),
+                onDismissRequest = { showMagiskUmountWarning = false },
+                confirmText = stringResource(R.string.confirm),
+                onConfirm = { showMagiskUmountWarning = false },
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(contentPadding)
+                    .consumeWindowInsets(paddingValues)
+                    .yukiVerticalScroll(scrollState)
+                    .padding(horizontal = 0.dp)
                     .padding(top = 8.dp)
             ) {
-                SettingsCard(title = stringResource(R.string.kernelsu_features)) {
+                YukiSection(title = stringResource(R.string.kernelsu_features)) {
                     FeatureSwitchItem(
                         icon = Icons.Filled.Security,
                         title = stringResource(R.string.settings_selinux_hide),
@@ -396,6 +425,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Rounded.RemoveCircle,
@@ -412,6 +442,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.Visibility,
@@ -427,6 +458,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Rounded.EnhancedEncryption,
@@ -443,6 +475,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.DeveloperMode,
@@ -470,7 +503,9 @@ internal fun FeatureControlPage(
                     )
                 }
 
-                SettingsCard(title = stringResource(R.string.yukisu_features)) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                YukiSection(title = stringResource(R.string.yukisu_features)) {
                     FeatureSwitchItem(
                         icon = ImageVector.vectorResource(R.drawable.ic_mount_view_cleanup),
                         title = stringResource(R.string.settings_unshare_mnt),
@@ -487,6 +522,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.Shield,
@@ -503,6 +539,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.Layers,
@@ -530,6 +567,7 @@ internal fun FeatureControlPage(
                             )
                         },
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     SuCompatSelector(
                         selected = requestedSuCompat ?: suMode,
@@ -542,6 +580,7 @@ internal fun FeatureControlPage(
                             if (mode != suMode) updateSuCompat(mode = mode)
                         },
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     if (ksmSupported) {
                         SuPathSetting(
@@ -550,6 +589,7 @@ internal fun FeatureControlPage(
                             refreshKey = suPathRevision,
                             onSavingChange = { suPathSaving = it },
                         )
+                        YukiSectionDivider(hasLeadingIcon = true)
                     }
 
                     FeatureSwitchItem(
@@ -561,6 +601,7 @@ internal fun FeatureControlPage(
                             !kasumi.saving && !suPathSaving,
                         onChange = { enabled -> updateSuCompat(magisk = enabled) },
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.FrontHand,
@@ -576,6 +617,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.Extension,
@@ -604,6 +646,7 @@ internal fun FeatureControlPage(
                             )
                         }
                     )
+                    YukiSectionDivider(hasLeadingIcon = true)
 
                     FeatureSwitchItem(
                         icon = Icons.Filled.Lock,
@@ -644,7 +687,7 @@ internal fun FeatureControlPage(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -678,42 +721,5 @@ internal fun FeatureSwitchItem(
         loading = status == "loading" || (state.saving && state.checked == null),
         groupPosition = groupPosition,
         onCheckedChange = onChange
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FeatureControlTopBar(
-    onBack: () -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior
-) {
-    val title: @Composable () -> Unit = {
-        Text(
-            text = stringResource(R.string.feature_control),
-            fontWeight = FontWeight.Normal
-        )
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.back)
-            )
-        }
-    }
-    val colors = getTopAppBarColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        navigationIcon = navigationIcon,
-        colors = colors,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior
     )
 }

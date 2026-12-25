@@ -5,10 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -22,12 +21,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.rouyashiki.yukisu.ui.kit.YukiBottomSheet
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
+import org.rouyashiki.yukisu.ui.theme.KernelSUTheme
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -37,15 +36,16 @@ class YukiModalBottomSheetTest {
 
     @Test
     fun defaultSheetExpandsCompactContentFully() {
+        val visible = mutableStateOf(true)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val motion = YukiMotion(MotionPreset.Off)
-            CompositionLocalProvider(
-                LocalYukiMotion provides motion,
-                LocalAccessibilityManager provides null,
-            ) {
-                MaterialTheme(motionScheme = motion) {
-                    YukiModalBottomSheet(onDismissRequest = {}) {
+            val motion = YukiMotion(enabled = false)
+            KernelSUTheme(showBackground = false) {
+                CompositionLocalProvider(
+                    LocalYukiMotion provides motion,
+                    LocalAccessibilityManager provides null,
+                ) {
+                    YukiBottomSheet(visible = visible) {
                         Spacer(modifier = Modifier.height(140.dp))
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Text("Bottom Action")

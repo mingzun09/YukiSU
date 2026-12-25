@@ -1,23 +1,32 @@
 package org.rouyashiki.yukisu.ui.screen.scriptrun
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
-import org.rouyashiki.yukisu.ui.motion.yukiExpansionSemantics
-import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
-import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -27,6 +36,25 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.data.script.ScriptParam
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiMenuItem
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
+import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
+import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
+import org.rouyashiki.yukisu.ui.motion.yukiExpansionSemantics
 import org.rouyashiki.yukisu.ui.util.ShellHighlightColors
 import org.rouyashiki.yukisu.ui.util.rememberShellHighlight
 
@@ -34,23 +62,28 @@ import org.rouyashiki.yukisu.ui.util.rememberShellHighlight
 @Composable
 internal fun ScriptRunContent(state: ScriptRunUiState, actions: ScriptRunActions) {
     val context = LocalContext.current
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
-    Scaffold(
+    val scrollState = rememberScrollState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        imeAvoidance = true,
         topBar = {
-            val title: @Composable () -> Unit = { Text(stringResource(R.string.script_run_title)) }
-            val back: @Composable () -> Unit = {
-                IconButton(onClick = actions.onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-                }
-            }
-            YukiLargeTopAppBar(title = title, navigationIcon = back, scrollBehavior = scrollBehavior)
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.script_run_title),
+                navigationIcon = { YukiTopBarBackButton(onBack = actions.onBack) },
+                scrollBehavior = scrollBehavior,
+            )
         },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, padding)
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier
+                .fillMaxSize()
+                .yukiVerticalScroll(scrollState)
+                .padding(contentPadding)
+                .consumeWindowInsets(padding)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val prepared = state.prepared
@@ -60,12 +93,15 @@ internal fun ScriptRunContent(state: ScriptRunUiState, actions: ScriptRunActions
                     Text(state.error.orEmpty())
                 }
                 prepared == null -> {
-                    CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    YukiLoadingIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
                     Text(stringResource(R.string.script_preparing))
                 }
                 else -> {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    YukiCard(
+                        variant = YukiCardVariant.Filled,
+                        contentPadding = PaddingValues(16.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val manifest = prepared.manifest
                             Text(manifest.name, style = MaterialTheme.typography.titleLarge)
                             Text(scriptSubtitle(manifest.id, manifest.version, manifest.versionCode))
@@ -81,60 +117,81 @@ internal fun ScriptRunContent(state: ScriptRunUiState, actions: ScriptRunActions
                             val value = state.values[param.key] ?: param.defaultValue
                             val error = state.errors[param.key]
                             when (param) {
-                                is ScriptParam.Bool -> Row(
-                                    Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(param.label)
-                                        param.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                    }
-                                    Switch(checked = value == "true", onCheckedChange = { actions.onValueChange(param.key, it.toString()) })
+                                is ScriptParam.Bool -> YukiCard(variant = YukiCardVariant.Filled) {
+                                    YukiSwitchItem(
+                                        title = param.label,
+                                        summary = param.description,
+                                        checked = value == "true",
+                                        position = YukiItemPosition.Only,
+                                        onCheckedChange = { actions.onValueChange(param.key, it.toString()) },
+                                    )
                                 }
                                 is ScriptParam.Choice -> {
-                                    var expanded by rememberSaveable(param.key) { mutableStateOf(false) }
-                                    Column {
-                                        Text(param.label)
-                                        param.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                        Box {
-                                            OutlinedButton(onClick = { expanded = true }) {
-                                                Text(param.options.firstOrNull { it.value == value }?.let { it.label ?: it.value } ?: value)
-                                            }
-                                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                param.options.forEach { option ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(option.label ?: option.value) },
-                                                        onClick = { expanded = false; actions.onValueChange(param.key, option.value) },
-                                                    )
-                                                }
-                                            }
+                                    val selectedLabel = param.options.firstOrNull { it.value == value }
+                                        ?.let { it.label ?: it.value } ?: value
+                                    YukiCard(variant = YukiCardVariant.Filled) {
+                                        YukiMenuItem(
+                                            title = param.label,
+                                            subtitle = param.description,
+                                            selectedLabel = selectedLabel,
+                                            entries = param.options.map { option ->
+                                                YukiMenuEntry(
+                                                    value = option.value,
+                                                    title = option.label ?: option.value,
+                                                    selected = option.value == value,
+                                                )
+                                            },
+                                            position = YukiItemPosition.Only,
+                                            onSelect = { actions.onValueChange(param.key, it) },
+                                        )
+                                    }
+                                    error?.let { Text(paramErrorText(param, it), color = MaterialTheme.colorScheme.error) }
+                                }
+                                is ScriptParam.Text, is ScriptParam.Integer -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    YukiTextField(
+                                        value = value,
+                                        onValueChange = { actions.onValueChange(param.key, it) },
+                                        title = param.label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        isError = error != null,
+                                        supportingText = {
+                                            if (error != null) Text(paramErrorText(param, error))
+                                            else param.description?.let { Text(it) }
+                                        },
+                                        keyboardOptions = if (param is ScriptParam.Integer) {
+                                            KeyboardOptions(keyboardType = integerKeyboardType(param))
+                                        } else {
+                                            KeyboardOptions.Default
+                                        },
+                                    )
+                                    if (error != null) {
+                                        Text(
+                                            text = paramErrorText(param, error),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    } else {
+                                        param.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                                            Text(
+                                                text = desc,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
-                                        error?.let { Text(paramErrorText(param, it), color = MaterialTheme.colorScheme.error) }
                                     }
                                 }
-                                is ScriptParam.Text, is ScriptParam.Integer -> YukiOutlinedTextField(
-                                    value = value,
-                                    onValueChange = { actions.onValueChange(param.key, it) },
-                                    label = { Text(param.label) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    isError = error != null,
-                                    supportingText = {
-                                        if (error != null) Text(paramErrorText(param, error))
-                                        else param.description?.let { Text(it) }
-                                    },
-                                    keyboardOptions = if (param is ScriptParam.Integer) {
-                                        KeyboardOptions(keyboardType = integerKeyboardType(param))
-                                    } else KeyboardOptions.Default,
-                                )
                             }
                         }
                     }
                     var expanded by rememberSaveable { mutableStateOf(false) }
-                    OutlinedCard(
+                    YukiCard(
+                        variant = YukiCardVariant.Outlined,
                         onClick = { expanded = !expanded },
-                        modifier = Modifier.fillMaxWidth().yukiExpansionSemantics(expanded),
+                        modifier = Modifier.yukiExpansionSemantics(expanded),
+                        contentPadding = PaddingValues(16.dp),
                     ) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.script_source))
                                 if (prepared.actionSourceTruncated) Text(stringResource(R.string.script_source_truncated))
@@ -157,8 +214,13 @@ internal fun ScriptRunContent(state: ScriptRunUiState, actions: ScriptRunActions
                             )
                         }
                     }
-                    Button(onClick = actions.onRun, enabled = state.canRun, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.PlayArrow, null)
+                    YukiButton(
+                        onClick = actions.onRun,
+                        enabled = state.canRun,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = YukiButtonStyle.Primary,
+                    ) {
+                        YukiIcon(Icons.Filled.PlayArrow, null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.script_run))
                     }
@@ -166,7 +228,12 @@ internal fun ScriptRunContent(state: ScriptRunUiState, actions: ScriptRunActions
             }
             if (state.offerInstall && state.phase != ScriptRunPhase.PREPARING) {
                 Text(stringResource(R.string.script_local_notice))
-                OutlinedButton(onClick = actions.onInstallAsModule) { Text(stringResource(R.string.script_install_anyway)) }
+                YukiButton(
+                    onClick = actions.onInstallAsModule,
+                    style = YukiButtonStyle.Secondary,
+                ) {
+                    Text(stringResource(R.string.script_install_anyway))
+                }
             }
         }
     }

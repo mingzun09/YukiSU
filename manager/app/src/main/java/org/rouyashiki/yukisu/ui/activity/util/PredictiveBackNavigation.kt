@@ -1,14 +1,13 @@
 package org.rouyashiki.yukisu.ui.activity.util
 
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -18,36 +17,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalGraphicsContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.PageTransitionStyle
-import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
-import org.rouyashiki.yukisu.ui.theme.ThemeConfig
 import com.ramcosta.composedestinations.animations.NavHostAnimatedDestinationStyle
 import com.ramcosta.composedestinations.manualcomposablecalls.ManualComposableCallsBuilder
 import com.ramcosta.composedestinations.manualcomposablecalls.composable
@@ -57,22 +46,35 @@ import com.ramcosta.composedestinations.spec.Direction
 import com.ramcosta.composedestinations.spec.NavGraphSpec
 import com.ramcosta.composedestinations.spec.NavHostEngine
 import com.ramcosta.composedestinations.spec.TypedDestinationSpec
+import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
+import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
+import org.rouyashiki.yukisu.ui.theme.LocalYukiSurfaceStyle
+import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
 
-internal val LocalPredictiveBackEnabled = staticCompositionLocalOf { false }
+internal val LocalPredictiveBackEnabled = staticCompositionLocalOf { true }
 private val LocalBackGestureState = staticCompositionLocalOf<BackGestureState?> { null }
-private val LocalForwardEntries = staticCompositionLocalOf<MutableMap<String, ForwardPageMotion>?> { null }
-private val LocalNavigationBackdrop = staticCompositionLocalOf<NavigationBackdrop?> { null }
+private val LocalBottomBarRoutes = staticCompositionLocalOf<Set<String>> { emptySet() }
+
+private val COUI_NAVIGATION_TRANSLATION = 96.dp
+private val COUI_TAB_ENTER_TRANSLATION = 36.dp
+private val COUI_TAB_EXIT_TRANSLATION = 20.dp
 
 @Composable
-fun rememberPredictiveBackNavHostEngine(bottomBarRoutes: Set<String>, predictiveBackEnabled: Boolean): NavHostEngine {
+fun rememberPredictiveBackNavHostEngine(
+    bottomBarRoutes: Collection<String>,
+    predictiveBackEnabled: Boolean,
+): NavHostEngine {
     val delegate = rememberNavHostEngine()
     val enabled = rememberUpdatedState(predictiveBackEnabled)
-    return remember(delegate, bottomBarRoutes) { PredictiveBackNavHostEngine(delegate, bottomBarRoutes, enabled) }
+    val orderedRoutes = remember(bottomBarRoutes) { bottomBarRoutes.toList() }
+    return remember(delegate, orderedRoutes) {
+        PredictiveBackNavHostEngine(delegate, orderedRoutes, enabled)
+    }
 }
 
 private class PredictiveBackNavHostEngine(
     delegate: NavHostEngine,
-    private val bottomBarRoutes: Set<String>,
+    private val bottomBarRoutes: List<String>,
     private val predictiveBackEnabled: State<Boolean>,
 ) : NavHostEngine by delegate {
     @Composable
@@ -102,17 +104,31 @@ internal fun YukiNavigationHost(
     startDestination: String,
     modifier: Modifier = Modifier,
     route: String? = null,
-    bottomBarRoutes: Set<String> = emptySet(),
-    predictiveBackEnabled: Boolean,
-    pageTransitionStyle: PageTransitionStyle = ThemeConfig.pageTransitionStyle,
+    bottomBarRoutes: Collection<String> = emptyList(),
+    predictiveBackEnabled: Boolean = true,
     builder: NavGraphBuilder.() -> Unit,
 ) {
-    val motion by rememberUpdatedState(PageMotion(LocalYukiMotion.current, pageTransitionStyle))
-    val origins = remember { NavigationOriginTracker() }
-    val forwardEntries = remember(navController) { mutableMapOf<String, ForwardPageMotion>() }
-    val graphics = LocalGraphicsContext.current
-    val backdrop = remember(graphics, navController) { NavigationBackdrop(graphics) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val density = LocalDensity.current
+    val translationPx = with(density) { COUI_NAVIGATION_TRANSLATION.roundToPx() }
+    val tabEnterPx = with(density) { COUI_TAB_ENTER_TRANSLATION.roundToPx() }
+    val tabExitPx = with(density) { COUI_TAB_EXIT_TRANSLATION.roundToPx() }
+    val motion by rememberUpdatedState(
+        CouiPageMotion(
+            motion = LocalYukiMotion.current,
+            translationPx = translationPx,
+            tabEnterTranslationPx = tabEnterPx,
+            tabExitTranslationPx = tabExitPx,
+        ),
+    )
+    val routeOrder = remember(bottomBarRoutes) {
+        bottomBarRoutes.withIndex().associate { (idx, r) -> r to idx }
+    }
+    val bottomBarRouteSet = remember(bottomBarRoutes) { bottomBarRoutes.toSet() }
+    fun tabDirection(fromRoute: String?, toRoute: String?): Int {
+        val fromIdx = routeOrder[fromRoute] ?: return 0
+        val toIdx = routeOrder[toRoute] ?: return 0
+        return (toIdx - fromIdx).coerceIn(-1, 1)
+    }
     val gestures = remember(navController) {
         BackGestureState(
             currentEntryId = { navController.currentBackStackEntry?.id },
@@ -120,114 +136,71 @@ internal fun YukiNavigationHost(
         )
     }
     val dispatcherOwner = rememberGuardedNavigationDispatcher(navController, predictiveBackEnabled, gestures)
+
     LaunchedEffect(navController, gestures) {
         navController.visibleEntries.collect { entries ->
             val ids = entries.mapTo(mutableSetOf()) { it.id }
             gestures.retainVisibleEntries(ids)
-            forwardEntries.keys.retainAll(ids)
         }
     }
     DisposableEffect(gestures) { onDispose { gestures.clear() } }
-    DisposableEffect(backdrop, lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) backdrop.stop()
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            backdrop.dispose()
-        }
-    }
-    LaunchedEffect(backdrop, gestures) {
-        snapshotFlow { backdrop.entryFinished && gestures.session == null }.collect { covered ->
-            if (covered) backdrop.finishIfCovered(gestureActive = false)
-        }
-    }
-    DisposableEffect(navController, gestures, backdrop) {
-        var currentEntry = navController.currentBackStackEntry?.id
-        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
-            val nextEntry = controller.currentBackStackEntry?.id
-            backdrop.onDestinationChanged(nextEntry)
-            if (currentEntry != nextEntry) {
-                currentEntry?.let(gestures::freezeEntry)
-                currentEntry = nextEntry
-            }
-        }
-        navController.addOnDestinationChangedListener(listener)
-        onDispose { navController.removeOnDestinationChangedListener(listener) }
-    }
 
     CompositionLocalProvider(
         LocalPredictiveBackEnabled provides predictiveBackEnabled,
         LocalBackGestureState provides gestures,
-        LocalForwardEntries provides forwardEntries,
-        LocalNavigationBackdrop provides backdrop,
+        LocalBottomBarRoutes provides bottomBarRouteSet,
         LocalNavigationEventDispatcherOwner provides dispatcherOwner,
     ) {
-        // Forward entry motion hands ownership to this seekable host before any back gesture starts.
         androidx.navigation.compose.NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = modifier.fillMaxSize().observeNavigationTaps(origins)
-                .onSizeChanged(backdrop::resize)
-                .drawWithContent {
-                    backdrop.draw(this)
-                    drawContent()
-                },
+            modifier = modifier.fillMaxSize(),
             route = route,
             contentAlignment = Alignment.Center,
             enterTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) EnterTransition.None
-                else {
-                    val bottomBar = targetState.destination.route in bottomBarRoutes
-                    val origin = origins.originFor(initialState.id, targetState.id, SystemClock.uptimeMillis())
-                    if (initialState.id != targetState.id && motion.enabled) {
-                        val entryMotion = forwardEntries.getOrPut(targetState.id) {
-                            ForwardPageMotion(motion, origin, bottomBar)
-                        }
-                        backdrop.begin(initialState.id, targetState.id, entryMotion)
-                    }
+                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
                     EnterTransition.None
+                } else {
+                    val from = initialState.destination.route
+                    val to = targetState.destination.route
+                    val isTabSwitch = from in bottomBarRouteSet && to in bottomBarRouteSet
+                    if (isTabSwitch) motion.tabEnter(tabDirection(from, to)) else motion.pushEnter()
                 }
             },
             exitTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) ExitTransition.None
-                else ExitTransition.KeepUntilTransitionsFinished
+                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                    ExitTransition.None
+                } else {
+                    val from = initialState.destination.route
+                    val to = targetState.destination.route
+                    val isTabSwitch = from in bottomBarRouteSet && to in bottomBarRouteSet
+                    if (isTabSwitch) motion.tabExit(tabDirection(from, to)) else motion.pushExit()
+                }
             },
             popEnterTransition = {
-                forwardEntries.remove(targetState.id)
-                origins.originFor(initialState.id, targetState.id, SystemClock.uptimeMillis())
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) EnterTransition.None
-                else motion.popEnter()
+                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                    EnterTransition.None
+                } else {
+                    val from = initialState.destination.route
+                    val to = targetState.destination.route
+                    val isTabSwitch = from in bottomBarRouteSet && to in bottomBarRouteSet
+                    if (isTabSwitch) motion.tabEnter(tabDirection(from, to)) else motion.popEnter()
+                }
             },
             popExitTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) ExitTransition.None
-                else motion.popExit()
+                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                    ExitTransition.None
+                } else {
+                    val from = initialState.destination.route
+                    val to = targetState.destination.route
+                    val isTabSwitch = from in bottomBarRouteSet && to in bottomBarRouteSet
+                    if (isTabSwitch) motion.tabExit(tabDirection(from, to)) else motion.popExit()
+                }
             },
-            predictivePopEnterTransition = {
-                forwardEntries.remove(targetState.id)
-                EnterTransition.None
-            },
+            predictivePopEnterTransition = { EnterTransition.None },
             predictivePopExitTransition = { ExitTransition.None },
             builder = builder,
         )
-    }
-}
-
-private fun Modifier.observeNavigationTaps(origins: NavigationOriginTracker): Modifier = pointerInput(origins) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        var tap = true
-        do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (event.changes.any { it.id != down.id && it.pressed } ||
-                (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-            ) tap = false
-            if (change.changedToUpIgnoreConsumed() && tap) {
-                origins.recordTap(change.position.x, change.position.y, size.width, size.height, change.uptimeMillis)
-            }
-        } while (event.changes.any { it.pressed })
     }
 }
 
@@ -248,88 +221,138 @@ private fun <T> ManualComposableCallsBuilder.predictiveBackSurface(
     page: @Composable (route: String?, contentModifier: Modifier, content: @Composable () -> Unit) -> Unit,
 ) {
     composable(destination) {
-        YukiNavigationPage(navBackStackEntry.id) {
+        YukiNavigationPage(
+            entryId = navBackStackEntry.id,
+            route = navBackStackEntry.destination.route,
+        ) {
             page(navBackStackEntry.destination.route, Modifier) { with(destination) { Content() } }
         }
     }
 }
 
 @Composable
-internal fun AnimatedVisibilityScope.YukiNavigationPage(entryId: String, content: @Composable () -> Unit) {
+internal fun AnimatedVisibilityScope.YukiNavigationPage(
+    entryId: String,
+    route: String? = null,
+    content: @Composable () -> Unit,
+) {
     val gestures = LocalBackGestureState.current
     val session = gestures?.session?.takeIf { it.contains(entryId) }
     val outgoing = session?.outgoingId == entryId
-    val forwardEntries = LocalForwardEntries.current
-    val backdrop = LocalNavigationBackdrop.current
-    val pageLayer = remember(backdrop, entryId) { backdrop?.createPage(entryId) }
-    val entryMotion = remember(entryId) { forwardEntries?.remove(entryId) }
-    DisposableEffect(gestures, entryId, entryMotion) {
-        if (entryMotion != null) gestures?.registerEntry(entryId, entryMotion)
-        onDispose { if (entryMotion != null) gestures?.unregisterEntry(entryId, entryMotion) }
-    }
+    val bottomBarRoutes = LocalBottomBarRoutes.current
+    val isPrimaryTab = route != null && route in bottomBarRoutes
+    val visualEffects = LocalYukiVisualEffects.current
+    val surfaceStyle = LocalYukiSurfaceStyle.current
     val motionEnabled = LocalYukiMotion.current.enabled
-    LaunchedEffect(entryMotion, motionEnabled) {
-        if (motionEnabled) entryMotion?.animate() else entryMotion?.handOff()
-    }
+    val animationBlurActive = visualEffects.animationBlurEnabled && motionEnabled
+
     val progress = key(gestures?.progressKey(entryId)) {
         transition.animateFloat(
             transitionSpec = { if (session != null) predictiveBackSpec() else snap() },
-            label = "predictive page progress",
+            label = "couiPredictiveBackProgress",
         ) { state ->
-            if (session == null) 0f else if (outgoing) {
+            if (session == null) {
+                0f
+            } else if (outgoing) {
                 if (state == EnterExitState.PostExit) 1f else 0f
             } else {
                 if (state == EnterExitState.PreEnter) 0f else 1f
             }
         }
     }
+
+    // ColorOS 17 Animation Blur during non-gesture secondary transitions (always settles to 0f = null RenderEffect at rest)
+    val transitionBlurPx by transition.animateFloat(
+        transitionSpec = {
+            if (animationBlurActive && session == null && !isPrimaryTab) {
+                tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            } else {
+                snap()
+            }
+        },
+        label = "couiTransitionAnimationBlur",
+    ) { state ->
+        if (!animationBlurActive || session != null || isPrimaryTab) {
+            0f
+        } else {
+            when (state) {
+                EnterExitState.Visible -> 0f
+                EnterExitState.PreEnter -> 10f
+                EnterExitState.PostExit -> 12f
+            }
+        }
+    }
+
     LaunchedEffect(session, transition.currentState, transition.targetState, transition.isRunning) {
         if (transition.targetState == EnterExitState.Visible && !transition.isRunning &&
             transition.currentState != EnterExitState.PreEnter
         ) {
             gestures?.onPageSettled(entryId)
-            backdrop?.onPageSettled(entryId)
         }
     }
+
     val view = LocalView.current
     var screenShape by remember { mutableStateOf(ScreenShape()) }
-    fun transform(): PredictivePageTransform {
-        if (session != null) return predictivePageTransform(session, outgoing, progress.value)
-        val entry = entryMotion?.transform() ?: ForwardPageTransform()
-        return PredictivePageTransform(
-            scale = entry.scale,
-            offset = entry.offset,
-            offsetY = entry.offsetY,
-            alpha = entry.alpha,
-        )
-    }
+    var viewportHeightPx by remember { mutableFloatStateOf(2400f) }
+
     Box(
-        Modifier.fillMaxSize()
-            .onGloballyPositioned { screenShape = ScreenShape.fromInsets(view.rootWindowInsets) }
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                screenShape = ScreenShape.fromInsets(view.rootWindowInsets)
+                if (coords.size.height > 0) {
+                    viewportHeightPx = coords.size.height.toFloat()
+                }
+            }
             .graphicsLayer {
-                val current = transform()
-                if (pageLayer?.frozen == false) pageLayer.pose = current
-                scaleX = current.scale
-                scaleY = current.scale
-                translationX = size.width * current.offset
-                translationY = size.height * current.offsetY
-                alpha = current.alpha
-                shape = screenShape
-                clip = session != null || entryMotion?.finished == false ||
-                    transition.isRunning || transition.currentState != transition.targetState
-                shadowElevation = if (session != null && outgoing) 16.dp.toPx() * progress.value else 0f
+                if (session != null) {
+                    val current = predictivePageTransform(
+                        session = session,
+                        outgoing = outgoing,
+                        progress = progress.value,
+                        viewportHeightPx = viewportHeightPx,
+                        isDark = surfaceStyle.isDark,
+                        animationBlurEnabled = animationBlurActive,
+                    )
+                    scaleX = current.scale
+                    scaleY = current.scale
+                    translationX = size.width * current.offsetXFraction
+                    translationY = size.height * current.offsetYFraction
+                    alpha = current.alpha
+                    shape = screenShape
+                    clip = true
+                    shadowElevation = if (outgoing) 16.dp.toPx() * progress.value else 0f
+                    renderEffect = if (current.blurRadiusPx > 0.5f) {
+                        BlurEffect(null, current.blurRadiusPx, current.blurRadiusPx, TileMode.Clamp)
+                    } else {
+                        null
+                    }
+                } else {
+                    renderEffect = if (transitionBlurPx > 0.5f) {
+                        BlurEffect(null, transitionBlurPx, transitionBlurPx, TileMode.Clamp)
+                    } else {
+                        null
+                    }
+                }
             }
             .drawWithContent {
-                if (backdrop != null && pageLayer != null) {
-                    backdrop.record(pageLayer, this, screenShape.createOutline(size, layoutDirection, this))
-                } else drawContent()
-                val dim = if (session != null && !outgoing) {
-                    predictivePageTransform(session, outgoing = false, progress.value).dim
-                } else 0f
-                if (dim > 0f) drawRect(Color.Black, alpha = dim)
+                drawContent()
+                if (session != null && !outgoing) {
+                    val dim = predictivePageTransform(
+                        session = session,
+                        outgoing = false,
+                        progress = progress.value,
+                        viewportHeightPx = viewportHeightPx,
+                        isDark = surfaceStyle.isDark,
+                        animationBlurEnabled = false,
+                    ).dim
+                    if (dim > 0f) drawRect(Color.Black, alpha = dim)
+                }
             },
     ) {
-        if (LocalPredictiveBackEnabled.current) BackgroundLayer()
+        if (session != null || !isPrimaryTab) {
+            BackgroundLayer(surfaceStyle.isDark)
+        }
         content()
     }
 }

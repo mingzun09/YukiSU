@@ -1,18 +1,14 @@
 package org.rouyashiki.yukisu.ui.component
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,16 +22,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.itos.coui.dialog.CouiDialogDefaults
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.util.ModuleCompatConfig
 import org.rouyashiki.yukisu.ui.util.getModuleCompatSettings
 import org.rouyashiki.yukisu.ui.util.setModuleCompatSettings
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ModuleCompatDialog(onDismiss: () -> Unit) {
+fun ModuleCompatDialog(
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+) {
     var enabled by rememberSaveable { mutableStateOf(false) }
     var ksudCode by rememberSaveable { mutableStateOf("") }
     var kernelCode by rememberSaveable { mutableStateOf("") }
@@ -75,115 +81,112 @@ fun ModuleCompatDialog(onDismiss: () -> Unit) {
     val uapiValue = parseCode(uapi)
     val nameValid = ksudVersion.toByteArray(Charsets.UTF_8).size < 255 &&
         ksudVersion.none { it.code < 0x20 || it.code == 0x7f }
-    val fieldShape = MaterialTheme.shapes.medium
-    val buttonShapes = ButtonDefaults.shapes()
 
-    YukiAlertDialog(
+    YukiDialog(
+        visible = visible,
+        title = stringResource(R.string.module_compat_title),
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.module_compat_title)) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.module_compat_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (busy) CircularProgressIndicator()
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                SwitchItem(
-                    title = stringResource(R.string.module_compat_enable),
-                    checked = enabled,
-                    enabled = initialized && !busy,
-                    onCheckedChange = { enabled = it },
-                )
-                YukiOutlinedTextField(
-                    value = ksudCode,
-                    onValueChange = { ksudCode = it },
-                    label = { Text(stringResource(R.string.module_compat_ksud_code)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = fieldShape,
-                    enabled = initialized && !busy,
-                    singleLine = true,
-                    isError = ksudValue == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                YukiOutlinedTextField(
-                    value = kernelCode,
-                    onValueChange = { kernelCode = it },
-                    label = { Text(stringResource(R.string.module_compat_kernel_code)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = fieldShape,
-                    enabled = initialized && !busy,
-                    singleLine = true,
-                    isError = kernelValue == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                YukiOutlinedTextField(
-                    value = uapi,
-                    onValueChange = { uapi = it },
-                    label = { Text(stringResource(R.string.module_compat_uapi)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = fieldShape,
-                    enabled = initialized && !busy,
-                    singleLine = true,
-                    isError = uapiValue == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                YukiOutlinedTextField(
-                    value = ksudVersion,
-                    onValueChange = { ksudVersion = it },
-                    label = { Text(stringResource(R.string.module_compat_ksud_version)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = fieldShape,
-                    enabled = initialized && !busy,
-                    singleLine = true,
-                    isError = !nameValid,
-                )
-                FilledTonalButton(
-                    onClick = {
-                        actual?.let {
-                            ksudCode = it.ksudVersionCode.toString()
-                            kernelCode = it.kernelVersionCode.toString()
-                            uapi = it.uapiVersion.toString()
-                            ksudVersion = it.ksudVersion
-                        }
-                    },
-                    enabled = actual != null && !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = buttonShapes,
-                ) { Text(stringResource(R.string.module_compat_actual)) }
+        confirmText = stringResource(android.R.string.ok),
+        confirmEnabled = initialized && !busy && ksudValue != null && kernelValue != null && uapiValue != null && nameValid,
+        onConfirm = {
+            if (ksudValue != null && kernelValue != null && uapiValue != null) {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        setModuleCompatSettings(ModuleCompatConfig(enabled, ksudValue, kernelValue, uapiValue, ksudVersion))
+                        onDismiss()
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        error = e.message ?: e.javaClass.simpleName
+                    } finally {
+                        busy = false
+                    }
+                }
             }
         },
-        confirmButton = {
-            Button(
-                enabled = initialized && !busy && ksudValue != null && kernelValue != null && uapiValue != null && nameValid,
-                shapes = buttonShapes,
+        dismissText = stringResource(android.R.string.cancel),
+        onDismissAction = { if (!busy) onDismiss() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.module_compat_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (busy) YukiLoadingIndicator()
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            YukiSwitchItem(
+                title = stringResource(R.string.module_compat_enable),
+                checked = enabled,
+                enabled = initialized && !busy,
+                position = YukiItemPosition.Only,
+                onCheckedChange = { enabled = it },
+            )
+            YukiTextField(
+                value = ksudCode,
+                onValueChange = { ksudCode = it },
+                title = stringResource(R.string.module_compat_ksud_code),
+                underlinedInCoui = true,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = initialized && !busy,
+                singleLine = true,
+                isError = ksudValue == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            YukiTextField(
+                value = kernelCode,
+                onValueChange = { kernelCode = it },
+                title = stringResource(R.string.module_compat_kernel_code),
+                underlinedInCoui = true,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = initialized && !busy,
+                singleLine = true,
+                isError = kernelValue == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            YukiTextField(
+                value = uapi,
+                onValueChange = { uapi = it },
+                title = stringResource(R.string.module_compat_uapi),
+                underlinedInCoui = true,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = initialized && !busy,
+                singleLine = true,
+                isError = uapiValue == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            YukiTextField(
+                value = ksudVersion,
+                onValueChange = { ksudVersion = it },
+                title = stringResource(R.string.module_compat_ksud_version),
+                underlinedInCoui = true,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = initialized && !busy,
+                singleLine = true,
+                isError = !nameValid,
+            )
+            YukiButton(
                 onClick = {
-                    if (ksudValue != null && kernelValue != null && uapiValue != null) {
-                        busy = true
-                        error = null
-                        scope.launch {
-                            try {
-                                setModuleCompatSettings(ModuleCompatConfig(enabled, ksudValue, kernelValue, uapiValue, ksudVersion))
-                                onDismiss()
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                error = e.message ?: e.javaClass.simpleName
-                            } finally {
-                                busy = false
-                            }
-                        }
+                    actual?.let {
+                        ksudCode = it.ksudVersionCode.toString()
+                        kernelCode = it.kernelVersionCode.toString()
+                        uapi = it.uapiVersion.toString()
+                        ksudVersion = it.ksudVersion
                     }
                 },
-            ) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss, enabled = !busy, shapes = buttonShapes) {
-                Text(stringResource(android.R.string.cancel))
+                enabled = actual != null && !busy,
+                modifier = Modifier.fillMaxWidth(),
+                style = YukiButtonStyle.Tonal,
+            ) {
+                Text(stringResource(R.string.module_compat_actual))
             }
-        },
-    )
+        }
+    }
 }

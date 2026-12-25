@@ -1,4 +1,5 @@
 package org.rouyashiki.yukisu.ui.webui
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
 import android.os.Build
 import android.os.Bundle
@@ -9,7 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
@@ -44,8 +44,6 @@ class WebUIXActivity : WXActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.loadColorSettings(this)
-        ThemeManager.loadMotionPreset(this)
-        ThemeManager.loadPageTransitionStyle(this)
         super.onCreate(savedInstanceState)
     }
 
@@ -59,7 +57,7 @@ class WebUIXActivity : WXActivity() {
                 val content = hostedView
                 if (content == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        YukiLoadingIndicator()
                     }
                 } else {
                     AndroidView(factory = { content.view }, modifier = Modifier.fillMaxSize())

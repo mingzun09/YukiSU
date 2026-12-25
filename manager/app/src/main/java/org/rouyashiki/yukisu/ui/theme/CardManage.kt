@@ -2,13 +2,18 @@ package org.rouyashiki.yukisu.ui.theme
 
 import android.content.Context
 import android.content.res.Configuration
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.*
+import androidx.compose.material3.contentColorFor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -109,7 +114,6 @@ object CardConfig {
         isUserDarkModeEnabled = prefs.getBoolean(Keys.IS_USER_DARK_MODE_ENABLED, false)
         isUserLightModeEnabled = prefs.getBoolean(Keys.IS_USER_LIGHT_MODE_ENABLED, false)
 
-        // Restore elevation without changing saved opacity or dimming.
         val isDarkMode = when {
             isUserLightModeEnabled -> false
             isUserDarkModeEnabled -> true
@@ -118,7 +122,6 @@ object CardConfig {
         }
         defaultCardElevation = if (isDarkMode) 2.dp else 0.dp
     }
-
 }
 
 object CardStyleProvider {
@@ -156,7 +159,6 @@ object CardStyleProvider {
     fun getElevatedCardElevation() = if (CardConfig.isShadowEnabled && CardConfig.cardAlpha == 1f) {
         CardDefaults.elevatedCardElevation()
     } else {
-        // Hardware shadows show through translucent surfaces as an extra frame.
         CardDefaults.cardElevation(
             defaultElevation = 0.dp,
             pressedElevation = 0.dp,
@@ -168,12 +170,17 @@ object CardStyleProvider {
     }
 
     @Composable
-    fun getCardColors(originalColor: Color) = CardDefaults.cardColors(
-        containerColor = originalColor.copy(alpha = CardConfig.cardAlpha),
-        contentColor = determineContentColor(originalColor),
-        disabledContainerColor = originalColor.copy(alpha = CardConfig.cardAlpha * 0.38f),
-        disabledContentColor = determineContentColor(originalColor).copy(alpha = 0.38f)
-    )
+    fun getCardColors(originalColor: Color): androidx.compose.material3.CardColors {
+        val content = contentColorFor(originalColor).takeIf { it != Color.Unspecified }
+            ?: MaterialTheme.colorScheme.onSurface
+        val alpha = if (CardConfig.isCustomBackgroundEnabled) CardConfig.cardAlpha else 1f
+        return CardDefaults.cardColors(
+            containerColor = originalColor.copy(alpha = originalColor.alpha * alpha),
+            contentColor = content,
+            disabledContainerColor = originalColor.copy(alpha = originalColor.alpha * alpha * 0.38f),
+            disabledContentColor = content.copy(alpha = 0.38f),
+        )
+    }
 
     @Composable
     fun getCardElevation() = CardDefaults.cardElevation(
@@ -182,29 +189,10 @@ object CardStyleProvider {
         focusedElevation = CardConfig.cardElevation,
         hoveredElevation = CardConfig.cardElevation,
         draggedElevation = CardConfig.cardElevation,
-        disabledElevation = 0.dp
+        disabledElevation = 0.dp,
     )
-
-    @Composable
-    private fun determineContentColor(originalColor: Color): Color {
-        val isDarkTheme = isSystemInDarkTheme()
-
-        return when {
-            ThemeConfig.isThemeChanging -> {
-                if (isDarkTheme) Color.White else Color.Black
-            }
-            CardConfig.isUserLightModeEnabled -> Color.Black
-            CardConfig.isUserDarkModeEnabled -> Color.White
-            else -> {
-                val luminance = originalColor.luminance()
-                val threshold = if (isDarkTheme) 0.4f else 0.6f
-                if (luminance > threshold) Color.Black else Color.White
-            }
-        }
-    }
 }
 
-// 向后兼容
 @Composable
 fun getCardColors(originalColor: Color) = CardStyleProvider.getCardColors(originalColor)
 

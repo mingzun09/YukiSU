@@ -203,7 +203,7 @@ class YukiExpandableContentUiTest {
 
     @Composable
     private fun MotionTheme(content: @Composable () -> Unit) {
-        val motion = YukiMotion(MotionPreset.QBouncy)
+        val motion = YukiMotion(enabled = true)
         CompositionLocalProvider(LocalYukiMotion provides motion) {
             MaterialTheme(typography = ExpressiveTypography, shapes = ExpressiveShapes, motionScheme = motion, content = content)
         }

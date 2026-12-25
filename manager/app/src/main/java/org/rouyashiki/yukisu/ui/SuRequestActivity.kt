@@ -40,8 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.theme.KernelSUTheme
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
+import com.itos.coui.theme.CouiTheme
 import kotlin.math.roundToInt
 import kotlin.concurrent.thread
 import kotlinx.coroutines.delay
@@ -214,11 +218,12 @@ private fun SuRequestCard(
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = 420.dp),
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 6.dp,
+        shape = YukiShapes.CouiDialog,
+        color = CouiTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
@@ -258,26 +263,30 @@ private fun SuRequestCard(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                YukiButton(
                     onClick = { onChoice(SuRequestActivity.Choice.ALLOW_FOREVER) },
                     modifier = Modifier.weight(1f),
                     enabled = ready && canPersist,
+                    style = YukiButtonStyle.Primary,
                 ) { Text(stringResource(R.string.su_request_allow_forever)) }
-                FilledTonalButton(
+                YukiButton(
                     onClick = { onChoice(SuRequestActivity.Choice.ALLOW_ONCE) },
                     modifier = Modifier.weight(1f),
                     enabled = ready,
+                    style = YukiButtonStyle.Tonal,
                 ) { Text(stringResource(R.string.su_request_allow_once)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                YukiButton(
                     onClick = { onChoice(SuRequestActivity.Choice.DENY) },
                     modifier = Modifier.weight(1f),
+                    style = YukiButtonStyle.Secondary,
                 ) { Text("${stringResource(R.string.su_request_deny)}（${remaining}s）") }
-                OutlinedButton(
+                YukiButton(
                     onClick = { onChoice(SuRequestActivity.Choice.DENY_HIDE) },
                     modifier = Modifier.weight(1f),
                     enabled = ready && canPersist,
+                    style = YukiButtonStyle.Secondary,
                 ) { Text(stringResource(R.string.su_request_deny_hide)) }
             }
         }

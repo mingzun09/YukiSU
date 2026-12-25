@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Følg system</string>
     <string name="theme_light">Lyst</string>
     <string name="theme_dark">Mørkt</string>
-    <string name="dynamic_color_title">Dynamiske farver</string>
-    <string name="dynamic_color_summary">Dynamiske farver baseret på systemtemaer</string>
     <string name="choose_theme_color">Vælg en temafarve</string>
     <string name="color_default">Blå</string>
     <string name="color_green">Grøn</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Udvid menu</string>
     <string name="collapse_menu">Skjul menuen</string>
     <string name="scroll_to_top">Top</string>
-    <string name="scroll_to_bottom">Bund</string>
     <string name="selected">Valgt</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

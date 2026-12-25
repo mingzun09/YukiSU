@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Sundan ang system</string>
     <string name="theme_light">Maliwanag</string>
     <string name="theme_dark">Madilim</string>
-    <string name="dynamic_color_title">Mga dynamic na kulay</string>
-    <string name="dynamic_color_summary">Mga dynamic na kulay gamit ang mga tema ng system</string>
     <string name="choose_theme_color">Pumili ng kulay ng tema</string>
     <string name="color_default">Asul</string>
     <string name="color_green">Berde</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Palawakin ang menu</string>
     <string name="collapse_menu">Itago ang menu</string>
     <string name="scroll_to_top">Itaas</string>
-    <string name="scroll_to_bottom">Ibaba</string>
     <string name="selected">Napili</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

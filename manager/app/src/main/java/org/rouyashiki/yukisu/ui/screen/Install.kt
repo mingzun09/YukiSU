@@ -3,8 +3,6 @@ package org.rouyashiki.yukisu.ui.screen
 import org.rouyashiki.yukisu.ui.motion.yukiExpansionSemantics
 import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
 import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -15,49 +13,55 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.NavigateNext
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeveloperMode
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import com.maxkeppeker.sheets.core.models.base.Header
-import com.maxkeppeker.sheets.core.models.base.rememberUseCaseState
-import com.maxkeppeler.sheets.list.ListDialog
-import com.maxkeppeler.sheets.list.models.ListOption
-import com.maxkeppeler.sheets.list.models.ListSelection
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Item as CouiItem
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
+import com.itos.coui.theme.CouiTheme
 import com.ramcosta.composedestinations.annotation.Destination
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiControlGroup
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiInputDialog
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiListItem
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiRadioButton
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiSingleChoiceDialog
+import org.rouyashiki.yukisu.ui.kit.YukiSingleChoiceOption
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.generated.destinations.FlashScreenDestination
 import com.ramcosta.composedestinations.generated.destinations.PartitionManagerScreenDestination
@@ -70,18 +74,11 @@ import org.rouyashiki.yukisu.superkey.SuperKeyHelper
 import org.rouyashiki.yukisu.ui.component.DialogHandle
 import org.rouyashiki.yukisu.ui.component.SuperDropdown
 import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiSwitch
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiDialogTheme
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
 import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
 import org.rouyashiki.yukisu.ui.component.rememberCustomDialog
 import org.rouyashiki.yukisu.ui.component.rememberLoadingDialog
 import org.rouyashiki.yukisu.ui.component.performClickHapticFeedback
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig.cardAlpha
-import org.rouyashiki.yukisu.ui.theme.ExpressiveListGroupMinHeight
-import org.rouyashiki.yukisu.ui.theme.CardConfig.cardElevation
+import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
 import org.rouyashiki.yukisu.ui.theme.ThemeConfig
 import org.rouyashiki.yukisu.ui.theme.ThemeColors
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
@@ -459,61 +456,47 @@ fun InstallScreen(
         }
     }
 
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
-
     BackHandler(enabled = utsBootRepatch) {
         navigator.popBackStack()
     }
 
-    if (showDownloadDialog) {
-        YukiAlertDialog(
-            onDismissRequest = { showDownloadDialog = false },
-            title = { Text(stringResource(R.string.download_dialog_title)) },
-            text = {
-                YukiOutlinedTextField(
-                    value = downloadUrl,
-                    onValueChange = { downloadUrl = it },
-                    label = { Text(stringResource(R.string.download_dialog_msg)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = onDownload) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDownloadDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
-    }
+    YukiInputDialog(
+        visible = showDownloadDialog,
+        title = stringResource(R.string.download_dialog_title),
+        message = stringResource(R.string.download_dialog_msg),
+        value = downloadUrl,
+        onValueChange = { downloadUrl = it },
+        onConfirm = onDownload,
+        onDismissRequest = { showDownloadDialog = false },
+    )
 
-    Scaffold(
+    val scrollState = rememberScrollState()
+    val yukiScrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
+    val extendedColors = LocalYukiExtendedColors.current
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(yukiScrollBehavior.nestedScrollConnection),
+        imeAvoidance = true,
         topBar = {
-            TopBar(
-                onBack = { navigator.popBackStack() },
-                scrollBehavior = scrollBehavior
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.install),
+                navigationIcon = { YukiTopBarBackButton(onBack = { navigator.popBackStack() }) },
+                scrollBehavior = yukiScrollBehavior,
             )
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-        )
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+        ),
     ) { innerPadding ->
-        MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(
-                surface = Color.Transparent
-            )
+        val contentPadding = rememberYukiCompensatedPadding(yukiScrollBehavior, innerPadding)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .yukiVerticalScroll(scrollState)
+                .padding(contentPadding)
+                .consumeWindowInsets(innerPadding)
+                .navigationBarsPadding()
+                .padding(top = 8.dp, bottom = 24.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = 12.dp)
-            ) {
             SelectInstallMethod(
                 onSelected = {
                     installMethod = it
@@ -533,700 +516,401 @@ fun InstallScreen(
                     (installMethod is InstallMethod.DirectInstall ||
                         installMethod is InstallMethod.DirectInstallToInactiveSlot),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
+                val isOta = installMethod is InstallMethod.DirectInstallToInactiveSlot
+                val suffix = produceState(initialValue = "", isOta) {
+                    value = getSlotSuffix(isOta)
+                }.value
+                val partitions = produceState(initialValue = emptyList()) {
+                    value = getAvailablePartitions()
+                }.value
+                val defaultPartition = produceState(
+                    initialValue = "",
+                    isOta,
+                    utsBootRepatch,
                 ) {
-                    InstallSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    ) {
-                        val isOta = installMethod is InstallMethod.DirectInstallToInactiveSlot
-                        val suffix = produceState(initialValue = "", isOta) {
-                            value = getSlotSuffix(isOta)
-                        }.value
-
-                        val partitions = produceState(initialValue = emptyList()) {
-                            value = getAvailablePartitions()
-                        }.value
-
-                        val defaultPartition = produceState(
-                            initialValue = "",
-                            isOta,
-                            utsBootRepatch,
-                        ) {
-                            // The current-slot default is not evidence for an
-                            // inactive-slot OTA. ksud will inspect target boot
-                            // when the user has not explicitly overridden it.
-                            value = if (utsBootRepatch && isOta) {
-                                ""
-                            } else {
-                                getDefaultPartition()
-                            }
-                        }.value
-
-                        partitionsState = partitions
-                        val displayPartitions = partitions.map { name ->
-                            if (defaultPartition == name) "$name (default)" else name
-                        }
-
-                        val defaultIndex = partitions.indexOf(defaultPartition).takeIf { it >= 0 } ?: 0
-                        if (!hasCustomSelected) partitionSelectionIndex = defaultIndex
-
-                        SuperDropdown(
-                            items = displayPartitions,
-                            selectedIndex = partitionSelectionIndex,
-                            title = "${stringResource(R.string.install_select_partition)} (${suffix})",
-                            onSelectedIndexChange = { index ->
-                                hasCustomSelected = true
-                                partitionSelectionIndex = index
-                            },
-                            leftAction = {
-                                YukiIcon(
-                                    Icons.Filled.Build,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(end = 16.dp),
-                                    contentDescription = null
-                                )
-                            }
-                        )
+                    value = if (utsBootRepatch && isOta) {
+                        ""
+                    } else {
+                        getDefaultPartition()
                     }
+                }.value
+                partitionsState = partitions
+                val displayPartitions = partitions.map { name ->
+                    if (defaultPartition == name) "$name (default)" else name
+                }
+                val defaultIndex = partitions.indexOf(defaultPartition).takeIf { it >= 0 } ?: 0
+                if (!hasCustomSelected) partitionSelectionIndex = defaultIndex
+
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection {
+                    SuperDropdown(
+                        items = displayPartitions,
+                        selectedIndex = partitionSelectionIndex,
+                        title = "${stringResource(R.string.install_select_partition)} ($suffix)",
+                        icon = CouiIcons.Filled.GridSliders,
+                        onSelectedIndexChange = { index ->
+                            hasCustomSelected = true
+                            partitionSelectionIndex = index
+                        },
+                    )
                 }
             }
 
             YukiExpandableContent(
                 visible = installMethod is InstallMethod.DownloadFile,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    InstallSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        val method = installMethod as? InstallMethod.DownloadFile
-                        SuperDropdown(
-                            items = remotePartitions,
-                            selectedIndex = remotePartitionSelectionIndex,
-                            title = stringResource(R.string.install_select_partition),
-                            summary = method?.url,
-                            onSelectedIndexChange = { index ->
-                                remotePartitionSelectionIndex = index
-                                method?.let {
-                                    installMethod = it.copy(
-                                        partition = remotePartitions.getOrNull(index)
-                                    )
-                                }
-                            },
-                            leftAction = {
-                                YukiIcon(
-                                    Icons.Filled.Build,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(end = 16.dp),
-                                    contentDescription = null
+                val method = installMethod as? InstallMethod.DownloadFile
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection {
+                    SuperDropdown(
+                        items = remotePartitions,
+                        selectedIndex = remotePartitionSelectionIndex,
+                        title = stringResource(R.string.install_select_partition),
+                        summary = method?.url,
+                        icon = CouiIcons.Filled.GridSliders,
+                        onSelectedIndexChange = { index ->
+                            remotePartitionSelectionIndex = index
+                            method?.let {
+                                installMethod = it.copy(
+                                    partition = remotePartitions.getOrNull(index),
                                 )
                             }
+                        },
+                    )
+                }
+            }
+
+            // Select a local LKM file.
+            if (!utsBootRepatch && !configOnly) {
+                val lkmSubtitle = (lkmSelection as? LkmSelection.LkmUri)?.let {
+                    stringResource(
+                        id = R.string.selected_lkm,
+                        it.uri.lastPathSegment ?: "(file)",
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection {
+                    YukiListItem(
+                        title = stringResource(id = R.string.install_upload_lkm_file),
+                        subtitle = lkmSubtitle,
+                        icon = CouiIcons.Filled.CloudData,
+                        position = YukiItemPosition.Only,
+                        onClick = onLkmUpload,
+                    )
+                }
+            }
+
+            // SuperKey input is shared by ramdisk and ImgPatch flows.
+            YukiExpandableContent(
+                visible = !configOnly && (installMethod is InstallMethod.DirectInstall ||
+                    installMethod is InstallMethod.DirectInstallToInactiveSlot ||
+                    installMethod is InstallMethod.SelectFile ||
+                    installMethod is InstallMethod.DownloadFile),
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection(title = stringResource(id = R.string.superkey_optional_title)) {
+                    YukiControlGroup(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.superkey_optional_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CouiTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 12.dp),
                         )
+                        YukiTextField(
+                            value = if (usingSavedKey) "********" else superKey,
+                            onValueChange = { newValue ->
+                                if (usingSavedKey) {
+                                    usingSavedKey = false
+                                    superKey = ""
+                                    return@YukiTextField
+                                }
+                                superKey = newValue
+                                if (newValue.equals("transright", ignoreCase = true) && !ThemeConfig.isTransPrideUnlocked) {
+                                    ThemeManager.unlockTransPride(context)
+                                    ThemeConfig.currentTheme = ThemeColors.TransPride
+                                    ThemeManager.saveThemeColors(context, "trans")
+                                    Toast.makeText(context, "🏳️‍⚧️ Trans Rights! ✨", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            title = stringResource(id = R.string.superkey_input_hint),
+                            placeholder = stringResource(id = R.string.superkey_input_placeholder),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                    YukiSectionDivider()
+                    YukiSwitchItem(
+                        title = stringResource(id = R.string.signature_bypass_title),
+                        summary = stringResource(id = R.string.signature_bypass_desc),
+                        icon = CouiIcons.Filled.ShieldKey,
+                        checked = signatureBypass,
+                        onCheckedChange = { signatureBypass = it },
+                        enabled = effectiveSuperKey.isNotBlank(),
+                        position = YukiItemPosition.Last,
+                    )
+                }
+            }
+
+            YukiExpandableContent(
+                visible = directKernelMethod && embedLkmInBoot,
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiCard(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    variant = YukiCardVariant.Elevated,
+                    containerColor = extendedColors.dangerContainer,
+                    contentColor = extendedColors.onDangerContainer,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        YukiIcon(
+                            CouiIcons.Filled.Info,
+                            contentDescription = null,
+                            tint = extendedColors.danger,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = stringResource(R.string.install_direct_lkm_warning_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = extendedColors.onDangerContainer,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.install_direct_lkm_warning_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extendedColors.onDangerContainer.copy(alpha = 0.85f),
+                            )
+                        }
                     }
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
+            YukiExpandableContent(
+                visible = installMethod != null,
+                large = true,
             ) {
-                // Select a local LKM file.
-                if (!utsBootRepatch && !configOnly) {
-                    InstallSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection {
+                    YukiListItem(
+                        title = stringResource(id = R.string.advanced_options),
+                        icon = CouiIcons.Filled.GridSliders,
+                        position = if (advancedOptionsExpanded) YukiItemPosition.First else YukiItemPosition.Only,
+                        showChevron = false,
+                        modifier = Modifier.yukiExpansionSemantics(advancedOptionsExpanded),
+                        onClick = { advancedOptionsExpanded = !advancedOptionsExpanded },
+                        trailingContent = {
+                            YukiExpandArrow(
+                                expanded = advancedOptionsExpanded,
+                                tint = CouiTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                    YukiExpandableContent(
+                        visible = advancedOptionsExpanded,
+                        large = true,
                     ) {
-                        ListItem(
-                            content = {
-                                Text(stringResource(id = R.string.install_upload_lkm_file))
-                            },
-                            supportingContent = {
-                                (lkmSelection as? LkmSelection.LkmUri)?.let {
-                                    Text(
-                                        stringResource(
-                                            id = R.string.selected_lkm,
-                                            it.uri.lastPathSegment ?: "(file)"
-                                        )
+                        Column {
+                            YukiSectionDivider()
+                            YukiSwitchItem(
+                                title = stringResource(R.string.install_block_modules),
+                                summary = stringResource(R.string.install_block_modules_warning),
+                                checked = blockModulesEnabled,
+                                onCheckedChange = { blockModulesEnabled = it },
+                                position = YukiItemPosition.Middle,
+                            )
+                            YukiExpandableContent(visible = blockModulesEnabled) {
+                                YukiControlGroup(
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 4.dp,
+                                        bottom = 12.dp,
+                                    ),
+                                ) {
+                                    YukiTextField(
+                                        value = blockModules,
+                                        onValueChange = {
+                                            blockModules = it
+                                            blockModulesInitialized = true
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        title = stringResource(R.string.install_block_modules_list),
+                                        placeholder = stringResource(R.string.install_block_modules_summary),
+                                        supportingText = {
+                                            Text(
+                                                stringResource(
+                                                    if (normalizedBlockModules == null) R.string.install_block_modules_invalid
+                                                    else R.string.install_block_modules_summary,
+                                                ),
+                                            )
+                                        },
+                                        isError = normalizedBlockModules == null,
+                                        singleLine = true,
                                     )
                                 }
-                            },
-                            leadingContent = {
-                                YukiIcon(
-                                    Icons.Filled.Download,
-                                    contentDescription = null
-                                )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onLkmUpload() }
-                        )
-                    }
-                }
-
-                // SuperKey input is shared by ramdisk and ImgPatch flows.
-                YukiExpandableContent(
-                    visible = !configOnly && (installMethod is InstallMethod.DirectInstall ||
-                              installMethod is InstallMethod.DirectInstallToInactiveSlot ||
-                              installMethod is InstallMethod.SelectFile ||
-                              installMethod is InstallMethod.DownloadFile),
-                ) {
-                    InstallSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            ) {
-                                YukiIcon(
-                                    Icons.Default.Security,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(id = R.string.superkey_optional_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
                             }
-                            Text(
-                                text = stringResource(id = R.string.superkey_optional_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-                            YukiOutlinedTextField(
-                                value = if (usingSavedKey) "********" else superKey,
-                                onValueChange = { newValue ->
-                                    if (usingSavedKey) {
-                                        // First edit drops the placeholder; the user has to
-                                        // type the new key from scratch.
-                                        usingSavedKey = false
-                                        superKey = ""
-                                        return@YukiOutlinedTextField
-                                    }
-                                    superKey = newValue
-                                    if (newValue.equals("transright", ignoreCase = true) && !ThemeConfig.isTransPrideUnlocked) {
-                                        ThemeManager.unlockTransPride(context)
-                                        ThemeConfig.currentTheme = ThemeColors.TransPride
-                                        ThemeManager.saveThemeColors(context, "trans")
-                                        Toast.makeText(context, "🏳️‍⚧️ Trans Rights! ✨", Toast.LENGTH_LONG).show()
-                                    }
+                            YukiSectionDivider()
+                            BootConfigControls(
+                                allowConfigOnly = installMethod is InstallMethod.SelectFile,
+                                configOnly = configOnly,
+                                onConfigOnlyChange = {
+                                    noInstall = it
+                                    if (it) embedLkmInBoot = false
                                 },
-                                label = { Text(stringResource(id = R.string.superkey_input_hint)) },
-                                placeholder = { Text(stringResource(id = R.string.superkey_input_placeholder)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
+                                noPreinit = noPreinit,
+                                onNoPreinitChange = { noPreinit = it },
+                                noCustomRc = noCustomRc,
+                                onNoCustomRcChange = { noCustomRc = it },
+                                forcedFeatures = forcedFeatures,
+                                onForcedFeaturesChange = { forcedFeatures = it },
                             )
-
-                            // Signature bypass switch
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(id = R.string.signature_bypass_title),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                    Text(
-                                        text = stringResource(id = R.string.signature_bypass_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
-                                    )
-                                }
-                                YukiSwitch(
-                                    checked = signatureBypass,
-                                    onCheckedChange = { signatureBypass = it },
-                                    enabled = effectiveSuperKey.isNotBlank()
-                                )
-                            }
-                        }
-                    }
-                }
-
-                YukiExpandableContent(
-                    visible = directKernelMethod && embedLkmInBoot,
-                ) {
-                    InstallSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            YukiIcon(
-                                Icons.Outlined.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.install_direct_lkm_warning_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(R.string.install_direct_lkm_warning_summary),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                YukiExpandableContent(
-                    visible = installMethod != null,
-                    large = true,
-                ) {
-                    InstallSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .yukiExpansionSemantics(advancedOptionsExpanded)
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClickLabel = stringResource(
-                                            if (advancedOptionsExpanded) R.string.collapse_menu else R.string.expand_menu
-                                        ),
-                                    ) { advancedOptionsExpanded = !advancedOptionsExpanded },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                YukiIcon(
-                                    Icons.Default.DeveloperMode,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(id = R.string.advanced_options),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                YukiExpandArrow(
-                                    expanded = advancedOptionsExpanded,
-                                    tint = MaterialTheme.colorScheme.secondary,
+                            YukiExpandableContent(visible = directKernelMethod) {
+                                YukiSectionDivider()
+                                YukiSwitchItem(
+                                    title = stringResource(R.string.install_direct_lkm_title),
+                                    summary = stringResource(R.string.install_direct_lkm_summary),
+                                    checked = embedLkmInBoot,
+                                    onCheckedChange = {
+                                        embedLkmInBoot = it
+                                        if (it) noInstall = false
+                                    },
+                                    position = YukiItemPosition.Middle,
                                 )
                             }
                             YukiExpandableContent(
-                                visible = advancedOptionsExpanded,
-                                large = true,
+                                visible = installMethod is InstallMethod.SelectFile && !embedLkmInBoot && !configOnly,
                             ) {
-                                Column {
-                                    Spacer(modifier = Modifier.height(12.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(R.string.install_block_modules),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.install_block_modules_warning),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
-                                            )
-                                        }
-                                        YukiSwitch(
-                                            checked = blockModulesEnabled,
-                                            onCheckedChange = { blockModulesEnabled = it },
-                                        )
-                                    }
-                                    YukiExpandableContent(visible = blockModulesEnabled) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        YukiOutlinedTextField(
-                                            value = blockModules,
-                                            onValueChange = {
-                                                blockModules = it
-                                                blockModulesInitialized = true
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            label = { Text(stringResource(R.string.install_block_modules_list)) },
-                                            supportingText = {
-                                                Text(stringResource(
-                                                    if (normalizedBlockModules == null) R.string.install_block_modules_invalid
-                                                    else R.string.install_block_modules_summary
-                                                ))
-                                            },
-                                            isError = normalizedBlockModules == null,
-                                            singleLine = true,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-
-                                    BootConfigControls(
-                                        allowConfigOnly = installMethod is InstallMethod.SelectFile,
-                                        configOnly = configOnly,
-                                        onConfigOnlyChange = {
-                                            noInstall = it
-                                            if (it) embedLkmInBoot = false
-                                        },
-                                        noPreinit = noPreinit,
-                                        onNoPreinitChange = { noPreinit = it },
-                                        noCustomRc = noCustomRc,
-                                        onNoCustomRcChange = { noCustomRc = it },
-                                        forcedFeatures = forcedFeatures,
-                                        onForcedFeaturesChange = { forcedFeatures = it },
-                                    )
-                                    YukiExpandableContent(visible = directKernelMethod) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(R.string.install_direct_lkm_title),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.install_direct_lkm_summary),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
-                                                )
-                                            }
-                                            YukiSwitch(
-                                                checked = embedLkmInBoot,
-                                                onCheckedChange = {
-                                                    embedLkmInBoot = it
-                                                    if (it) noInstall = false
-                                                },
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                    }
-
-                                    YukiExpandableContent(
-                                        visible = installMethod is InstallMethod.SelectFile && !embedLkmInBoot && !configOnly,
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(id = R.string.install_force_backup),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                                Text(
-                                                    text = stringResource(id = R.string.install_force_backup_summary),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
-                                                )
-                                            }
-                                            YukiSwitch(
-                                                checked = forceBackup,
-                                                onCheckedChange = { forceBackup = it }
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(id = R.string.allow_shell),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                            Text(
-                                                text = stringResource(id = R.string.allow_shell_summary),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
-                                            )
-                                        }
-                                        YukiSwitch(
-                                            checked = allowShell,
-                                            onCheckedChange = { allowShell = it }
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(12.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(id = R.string.enable_adb),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                            Text(
-                                                text = stringResource(id = R.string.enable_adb_summary),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
-                                            )
-                                        }
-                                        YukiSwitch(
-                                            checked = enableAdb,
-                                            onCheckedChange = { enableAdb = it }
-                                        )
-                                    }
-
-                                    YukiExpandableContent(visible = utsBootRepatch) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                                .copy(alpha = 0.12f)
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.uts_boot_repatch_option
-                                                ),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.uts_boot_repatch_changed
-                                                ),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-                                    }
-                                }
+                                YukiSectionDivider()
+                                YukiSwitchItem(
+                                    title = stringResource(id = R.string.install_force_backup),
+                                    summary = stringResource(id = R.string.install_force_backup_summary),
+                                    checked = forceBackup,
+                                    onCheckedChange = { forceBackup = it },
+                                    position = YukiItemPosition.Middle,
+                                )
+                            }
+                            YukiSectionDivider()
+                            YukiSwitchItem(
+                                title = stringResource(id = R.string.allow_shell),
+                                summary = stringResource(id = R.string.allow_shell_summary),
+                                checked = allowShell,
+                                onCheckedChange = { allowShell = it },
+                                position = YukiItemPosition.Middle,
+                            )
+                            YukiSectionDivider()
+                            YukiSwitchItem(
+                                title = stringResource(id = R.string.enable_adb),
+                                summary = stringResource(id = R.string.enable_adb_summary),
+                                checked = enableAdb,
+                                onCheckedChange = { enableAdb = it },
+                                position = if (utsBootRepatch) YukiItemPosition.Middle else YukiItemPosition.Last,
+                            )
+                            YukiExpandableContent(visible = utsBootRepatch) {
+                                YukiSectionDivider()
+                                YukiListItem(
+                                    title = stringResource(R.string.uts_boot_repatch_option),
+                                    value = stringResource(R.string.uts_boot_repatch_changed),
+                                    showChevron = false,
+                                    position = YukiItemPosition.Last,
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                YukiExpandableContent(
-                    visible = !utsBootRepatch && installMethod == null,
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.install_advanced_tools),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-
-                        InstallSurface(
-                            onClick = { navigator.navigate(PartitionManagerScreenDestination) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            ListItem(
-                                content = {
-                                    Text(stringResource(R.string.partition_manager))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(R.string.partition_manager_desc))
-                                },
-                                leadingContent = {
-                                    YukiIcon(
-                                        Icons.Filled.Folder,
-                                        contentDescription = null
-                                    )
-                                },
-                                trailingContent = {
-                                    YukiIcon(
-                                        Icons.AutoMirrored.Filled.NavigateNext,
-                                        contentDescription = null
-                                    )
-                                }
-                            )
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                    }
+            YukiExpandableContent(
+                visible = !utsBootRepatch && installMethod == null,
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection(title = stringResource(R.string.install_advanced_tools)) {
+                    YukiListItem(
+                        title = stringResource(R.string.partition_manager),
+                        subtitle = stringResource(R.string.partition_manager_desc),
+                        icon = CouiIcons.Filled.PhoneStack,
+                        position = YukiItemPosition.Only,
+                        onClick = { navigator.navigate(PartitionManagerScreenDestination) },
+                    )
                 }
+            }
 
-                YukiExpandableContent(
-                    visible = !utsBootRepatch && !isManager,
-                ) {
-                    InstallSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
+            YukiExpandableContent(
+                visible = !utsBootRepatch && !isManager,
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                YukiSection(title = stringResource(R.string.install_jailbreak_title)) {
+                    YukiControlGroup(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                YukiIcon(
-                                    Icons.Filled.DeveloperMode,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.install_jailbreak_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
+                        Text(
+                            text = stringResource(R.string.install_jailbreak_summary),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CouiTheme.colorScheme.onSurface,
+                        )
+                        if (!isSelinuxPermissive) {
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = stringResource(R.string.install_jailbreak_summary),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                text = stringResource(R.string.install_jailbreak_requires_permissive),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CouiTheme.colorScheme.onSurfaceVariant,
                             )
-
-                            if (!isSelinuxPermissive) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.install_jailbreak_requires_permissive),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Button(
-                                onClick = onJailbreakInstall,
-                                enabled = canJailbreakInstall,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiary,
-                                    contentColor = MaterialTheme.colorScheme.onTertiary
-                                )
-                            ) {
-                                Text(stringResource(R.string.install_jailbreak_button))
-                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        YukiButton(
+                            onClick = onJailbreakInstall,
+                            enabled = canJailbreakInstall,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = YukiButtonStyle.Secondary,
+                        ) {
+                            Text(stringResource(R.string.install_jailbreak_button))
                         }
                     }
                 }
+            }
 
-                Button(
+            Spacer(modifier = Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                YukiButton(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp),
+                        .defaultMinSize(minHeight = 50.dp),
                     enabled = installMethod != null && !isResolvingKmi && normalizedBlockModules != null,
                     onClick = onClickNext,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
+                    style = YukiButtonStyle.Primary,
                 ) {
                     Text(
                         stringResource(id = R.string.install_next),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-
-            }
             }
         }
     }
 }
 
 @Composable
-private fun InstallMethodSectionSurface(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(modifier = modifier, content = content)
-}
-
-@Composable
-private fun InstallSurface(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = cardAlpha)
-            )
-            .then(
-                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-            ),
-        content = content,
-    )
-}
-
-@Composable
 private fun RebootDialog(
     show: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
 ) {
-    if (show) {
-        YukiAlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(id = R.string.reboot_complete_title)) },
-            text = { Text(stringResource(id = R.string.reboot_complete_msg)) },
-            confirmButton = {
-                TextButton(onClick = onConfirm) {
-                    Text(stringResource(id = R.string.yes))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(id = R.string.no))
-                }
-            }
-        )
-    }
+    YukiDialog(
+        visible = show,
+        title = stringResource(id = R.string.reboot_complete_title),
+        message = stringResource(id = R.string.reboot_complete_msg),
+        confirmText = stringResource(id = R.string.yes),
+        onConfirm = onConfirm,
+        dismissText = stringResource(id = R.string.no),
+        onDismissRequest = onDismiss,
+    )
 }
 
 sealed class InstallMethod {
@@ -1364,114 +1048,68 @@ private fun SelectInstallMethod(
         }
     }
 
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp)
-    ) {
-        // LKM installation and patching methods.
-            InstallMethodSectionSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-            ) {
-                MaterialTheme(
-                    colorScheme = MaterialTheme.colorScheme.copy(
-                        surface = Color.Transparent
-                    )
-                ) {
-                    ListItem(
-                        leadingContent = {
-                            YukiIcon(
-                                Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        content = {
-                            Text(
-                                stringResource(R.string.Lkm_install_methods),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    )
-                }
+    val dark = CouiTheme.isDark
+    val pageColors = CouiPageDefaults.themeColors(dark)
 
-                Column(
-                    modifier = Modifier
-                ) {
-                    radioOptions.forEachIndexed { index, option ->
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val optionShape = if (radioOptions.size == 1) {
-                                MaterialTheme.shapes.large
-                            } else {
-                                ListItemDefaults.segmentedShapes(index, radioOptions.size).shape
-                            }
-                            Surface(
-                                color = if (option.javaClass == selectedOption?.javaClass)
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = cardAlpha)
-                                else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = cardAlpha),
-                                shape = optionShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        Modifier
-                                            .padding(
-                                                horizontal = 6.dp,
-                                                vertical = ListItemDefaults.SegmentedGap / 2,
-                                            )
-                                            .defaultMinSize(minHeight = ExpressiveListGroupMinHeight)
-                                    )
-                                    .clip(optionShape)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .selectable(
-                                            selected = option.javaClass == selectedOption?.javaClass,
-                                            onClick = { onClick(option) },
-                                            role = Role.RadioButton,
-                                            indication = LocalIndication.current,
-                                            interactionSource = interactionSource
-                                        )
-                                        .padding(vertical = 8.dp, horizontal = 12.dp)
-                                ) {
-                                    RadioButton(
-                                        selected = option.javaClass == selectedOption?.javaClass,
-                                        onClick = null,
-                                        interactionSource = interactionSource,
-                                        colors = RadioButtonDefaults.colors(
-                                            selectedColor = MaterialTheme.colorScheme.primary,
-                                            unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    )
-                                    Column(
-                                        modifier = Modifier
-                                            .padding(start = 10.dp)
-                                            .weight(1f)
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = option.label),
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        option.summary?.let {
-                                            Text(
-                                                text = it,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+    YukiSection(title = stringResource(R.string.Lkm_install_methods)) {
+        radioOptions.forEachIndexed { index, option ->
+            if (index > 0) {
+                YukiSectionDivider(hasLeadingIcon = true)
+            }
+            val selected = option.javaClass == selectedOption?.javaClass
+            val position = YukiItemPosition.of(index, radioOptions.size)
+            val edgeTop = if (position == YukiItemPosition.First) 2.dp else 0.dp
+            val edgeBottom = if (position == YukiItemPosition.Last) 2.dp else 0.dp
+            val minHeight = if (position == YukiItemPosition.First || position == YukiItemPosition.Last) {
+                CouiPageDefaults.rowMinHeight + 2.dp
+            } else {
+                CouiPageDefaults.rowMinHeight
+            }
+            val interactionSource = remember { MutableInteractionSource() }
+            CouiItem(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = minHeight)
+                    .couiButtonFeedback(dark, interactionSource, list = true)
+                    .selectable(
+                        selected = selected,
+                        onClick = { onClick(option) },
+                        role = Role.RadioButton,
+                        indication = null,
+                        interactionSource = interactionSource,
+                    ),
+                contentPadding = PaddingValues(
+                    start = CouiPageDefaults.rowPadding,
+                    top = CouiPageDefaults.contentPadding + edgeTop,
+                    end = CouiPageDefaults.rowPadding,
+                    bottom = CouiPageDefaults.contentPadding + edgeBottom,
+                ),
+                icon = {
+                    YukiRadioButton(
+                        selected = selected,
+                        onClick = null,
+                    )
+                },
+                summary = option.summary?.let { summaryText ->
+                    {
+                        CouiText(
+                            text = summaryText,
+                            kind = CouiTextKind.ItemSummary,
+                            color = pageColors.summary,
+                        )
                     }
-                }
+                },
+                title = {
+                    CouiText(
+                        text = stringResource(id = option.label),
+                        kind = CouiTextKind.ItemTitle,
+                        color = pageColors.title,
+                    )
+                },
+            )
         }
     }
+}
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberSelectKmiDialog(onSelected: (String?) -> Unit): DialogHandle {
     return rememberCustomDialog { dismiss ->
@@ -1479,76 +1117,20 @@ fun rememberSelectKmiDialog(onSelected: (String?) -> Unit): DialogHandle {
         val supportedKmi by produceState(initialValue = emptyList()) {
             value = getSupportedKmis()
         }
-        val options = supportedKmi.map { value ->
-            ListOption(
-                titleText = value
-            )
-        }
-
-        var selection by remember { mutableStateOf<String?>(null) }
-
-        MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(
-                surface = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-        ) {
-            YukiDialogTheme {
-                ListDialog(state = rememberUseCaseState(visible = true, onFinishedRequest = {
-                    feedbackView.performClickHapticFeedback()
-                    onSelected(selection)
-                }, onCloseRequest = {
-                    dismiss()
-                }), header = Header.Default(
-                    title = stringResource(R.string.select_kmi),
-                ), selection = ListSelection.Single(
-                    showRadioButtons = true,
-                    options = options,
-                ) { _, option ->
-                    feedbackView.performClickHapticFeedback()
-                    selection = option.titleText
-                })
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TopBar(
-    onBack: () -> Unit = {},
-    scrollBehavior: TopAppBarScrollBehavior? = null
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = colorScheme.surfaceContainerLow
-    val title: @Composable () -> Unit = {
-        Text(
-            text = stringResource(R.string.install),
-            fontWeight = FontWeight.Normal,
+        YukiSingleChoiceDialog(
+            visible = supportedKmi.isNotEmpty(),
+            title = stringResource(R.string.select_kmi),
+            options = supportedKmi.map { kmi ->
+                YukiSingleChoiceOption(value = kmi, title = kmi)
+            },
+            selectedValue = null,
+            onSelect = { picked ->
+                feedbackView.performClickHapticFeedback()
+                onSelected(picked)
+            },
+            onDismissRequest = dismiss,
         )
     }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.back)
-            )
-        }
-    }
-    val colors = getTopAppBarColors(
-        containerColor = cardColor,
-        scrolledContainerColor = cardColor
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        colors = colors,
-        navigationIcon = navigationIcon,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior,
-    )
 }
 
 private fun isKoFile(context: Context, uri: Uri): Boolean {

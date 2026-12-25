@@ -41,8 +41,6 @@ object ThemeUtils {
 
         CardConfig.load(activity.applicationContext)
         ThemeManager.loadColorSettings(activity)
-        ThemeManager.loadMotionPreset(activity)
-        ThemeManager.loadPageTransitionStyle(activity)
     }
 
     fun registerThemeChangeObserver(activity: MainActivity): ThemeChangeContentObserver {

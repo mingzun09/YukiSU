@@ -1,14 +1,12 @@
 package org.rouyashiki.yukisu.ui.screen
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.system.Os
 import android.widget.Toast
-import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.LocalActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,19 +19,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,22 +38,32 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
-import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.shape.CouiCapsuleShape
+import com.itos.coui.theme.CouiTheme
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
+import com.ramcosta.composedestinations.generated.NavGraphs
 import com.ramcosta.composedestinations.generated.destinations.InstallScreenDestination
+import com.ramcosta.composedestinations.generated.destinations.ModuleScreenDestination
+import com.ramcosta.composedestinations.generated.destinations.SuperUserScreenDestination
 import com.ramcosta.composedestinations.generated.destinations.YukiZygiskScreenDestination
 import com.ramcosta.composedestinations.generated.destinations.KasumiConfigScreenDestination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import androidx.core.content.pm.PackageInfoCompat
 import org.rouyashiki.yukisu.KernelVersion
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
@@ -76,15 +76,25 @@ import org.rouyashiki.yukisu.ui.MainActivity
 import org.rouyashiki.yukisu.ui.component.KsuIsValid
 import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
 import org.rouyashiki.yukisu.ui.component.rememberLoadingDialog
-import org.rouyashiki.yukisu.ui.component.YukiIcon
 import org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.clickHapticFeedback
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig
-import org.rouyashiki.yukisu.ui.theme.CardConfig.cardElevation
-import org.rouyashiki.yukisu.ui.theme.getCardColors
-import org.rouyashiki.yukisu.ui.theme.getCardElevation
+import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
+import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiCompactTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiDropdownMenu
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiMetricCard
+import org.rouyashiki.yukisu.ui.kit.YukiNoticeCard
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
+import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
 import org.rouyashiki.yukisu.ui.util.LocalSnackbarHost
 import org.rouyashiki.yukisu.ui.util.SoftRebootStatus
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -162,8 +172,9 @@ fun HomeScreen(navigator: DestinationsNavigator) {
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val scrollState = rememberScrollState()
+    val floatingBottomPadding = LocalTabBottomPadding.current
 
-    Scaffold(
+    YukiPageScaffold(
         topBar = {
             TopBar(
                 scrollBehavior = scrollBehavior,
@@ -179,14 +190,15 @@ fun HomeScreen(navigator: DestinationsNavigator) {
             isRefreshing = viewModel.isRefreshing,
             onRefresh = { viewModel.onPullRefresh(context) },
             modifier = Modifier
-                .padding(innerPadding)
                 .fillMaxSize()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                    .yukiVerticalScroll(scrollState)
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp, bottom = floatingBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // SuperKey 对话框
@@ -392,6 +404,46 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                         UpdateCard(viewModel.latestVersionInfo)
                     }
 
+                    // ColorOS 17 2-column quick metrics row (SuperUser + Modules)
+                    if (viewModel.systemStatus.isManager && !viewModel.isSimpleMode && !viewModel.isHideOtherInfo) {
+                        val suCount by AppData.DataRefreshManager.superuserCount.collectAsState()
+                        val modCount by AppData.DataRefreshManager.moduleCount.collectAsState()
+                        val extColors = LocalYukiExtendedColors.current
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            YukiMetricCard(
+                                label = stringResource(R.string.superuser),
+                                value = suCount.toString(),
+                                icon = CouiIcons.Filled.ShieldUser,
+                                accentColor = extColors.info,
+                                onClick = {
+                                    navigator.navigate(SuperUserScreenDestination) {
+                                        popUpTo(NavGraphs.root) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            YukiMetricCard(
+                                label = stringResource(R.string.module),
+                                value = modCount.toString(),
+                                icon = CouiIcons.Filled.Grid,
+                                accentColor = extColors.success,
+                                onClick = {
+                                    navigator.navigate(ModuleScreenDestination) {
+                                        popUpTo(NavGraphs.root) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
                     // 信息卡片
                     InfoCard(
                         systemInfo = viewModel.systemInfo,
@@ -417,9 +469,9 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(24.dp),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        YukiLoadingIndicator()
                     }
                 }
 
@@ -468,41 +520,6 @@ private data class RebootMenuOption(
     val reason: String = "",
 )
 
-@Composable
-private fun RebootDropdownItem(
-    option: RebootMenuOption,
-    index: Int,
-    count: Int,
-    onSelected: () -> Unit,
-    onReboot: (String) -> Unit,
-) {
-    val shape = MenuDefaults.itemShape(index, count).shape
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = ListItemDefaults.SegmentedGap / 2)
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(shape)
-            .background(
-                MaterialTheme.colorScheme.surfaceContainer.copy(
-                    alpha = CardConfig.cardAlpha
-                )
-            )
-            .clickable {
-                onSelected()
-                onReboot(option.reason)
-            }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(option.label),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Normal,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TopBar(
@@ -510,7 +527,6 @@ private fun TopBar(
     navigator: DestinationsNavigator,
     isDataLoaded: Boolean = false
 ) {
-    val context = LocalContext.current
     val rebootTitle = stringResource(R.string.reboot)
     val rebootWarning = stringResource(R.string.jailbreak_reboot_warning)
     val rebootDialog = rememberConfirmDialog(onConfirm = { reboot() })
@@ -521,13 +537,7 @@ private fun TopBar(
             reboot(reason)
         }
     }
-    val colorScheme = MaterialTheme.colorScheme
     val snowflakeRotation = remember { Animatable(0f) }
-    val cardColor = if (CardConfig.isCustomBackgroundEnabled) {
-        colorScheme.surfaceContainerLow
-    } else {
-        colorScheme.background
-    }
 
     LaunchedEffect(Unit) {
         snowflakeRotation.animateTo(
@@ -539,79 +549,84 @@ private fun TopBar(
         )
     }
 
-    TopAppBar(
+    val pm = LocalContext.current.getSystemService(Context.POWER_SERVICE) as PowerManager?
+    var showDropdown by remember { mutableStateOf(false) }
+    val softRebootBlocked = isSoftRebootBlockedByKasumi()
+    val rebootOptions = buildList {
+        add(RebootMenuOption(R.string.reboot))
+        if (!softRebootBlocked) add(RebootMenuOption(R.string.reboot_soft, "soft_reboot"))
+        @Suppress("DEPRECATION")
+        if (pm?.isRebootingUserspaceSupported == true) {
+            add(RebootMenuOption(R.string.reboot_userspace, "userspace"))
+        }
+        add(RebootMenuOption(R.string.reboot_recovery, "recovery"))
+        add(RebootMenuOption(R.string.reboot_bootloader, "bootloader"))
+        add(RebootMenuOption(R.string.reboot_fastbootd, "fastboot"))
+        add(RebootMenuOption(R.string.reboot_download, "download"))
+        add(RebootMenuOption(R.string.reboot_edl, "edl"))
+    }
+
+    YukiCompactTopAppBar(
         title = {
-            Icon(
-                painter = painterResource(R.drawable.ic_launcher_monochrome),
-                contentDescription = stringResource(R.string.app_name),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .size(52.dp)
-                    .graphicsLayer { rotationZ = snowflakeRotation.value },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_launcher_monochrome),
+                    contentDescription = stringResource(R.string.app_name),
+                    tint = CouiTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .graphicsLayer { rotationZ = snowflakeRotation.value },
+                )
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = CouiTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
         },
-        colors = getTopAppBarColors(
-            containerColor = cardColor,
-            scrolledContainerColor = cardColor
-        ),
         actions = {
             if (isDataLoaded) {
-                IconButton(onClick = { navigator.navigate(KasumiConfigScreenDestination) }) {
-                    Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.kasumi_title))
-                }
-                var showDropdown by remember { mutableStateOf(false) }
-                val softRebootBlocked = isSoftRebootBlockedByKasumi()
+                YukiTopBarIconButton(
+                    onClick = { navigator.navigate(KasumiConfigScreenDestination) },
+                    icon = CouiIcons.Filled.GridSliders,
+                    contentDescription = stringResource(R.string.kasumi_title),
+                )
                 KsuIsValid {
-                    IconButton(onClick = {
-                        refreshSoftRebootStatus()
-                        showDropdown = true
-                    }) {
-                        YukiIcon(
-                            imageVector = Icons.Filled.PowerSettingsNew,
-                            contentDescription = stringResource(id = R.string.reboot)
+                    Box {
+                        YukiTopBarIconButton(
+                            onClick = {
+                                refreshSoftRebootStatus()
+                                showDropdown = true
+                            },
+                            icon = Icons.Filled.PowerSettingsNew,
+                            contentDescription = stringResource(id = R.string.reboot),
                         )
-
-                        val pm = LocalContext.current.getSystemService(
-                            Context.POWER_SERVICE
-                        ) as PowerManager?
-                        val rebootOptions = buildList {
-                            add(RebootMenuOption(R.string.reboot))
-                            if (!softRebootBlocked)
-                                add(RebootMenuOption(R.string.reboot_soft, "soft_reboot"))
-                            @Suppress("DEPRECATION")
-                            if (
-                                pm?.isRebootingUserspaceSupported == true
-                            ) {
-                                add(RebootMenuOption(R.string.reboot_userspace, "userspace"))
-                            }
-                            add(RebootMenuOption(R.string.reboot_recovery, "recovery"))
-                            add(RebootMenuOption(R.string.reboot_bootloader, "bootloader"))
-                            add(RebootMenuOption(R.string.reboot_fastbootd, "fastboot"))
-                            add(RebootMenuOption(R.string.reboot_download, "download"))
-                            add(RebootMenuOption(R.string.reboot_edl, "edl"))
+                        val menuEntries = rebootOptions.map { option ->
+                            YukiMenuEntry(
+                                value = option.reason,
+                                title = stringResource(option.label),
+                            )
                         }
-
-                        DropdownMenu(
+                        YukiDropdownMenu(
                             expanded = showDropdown,
                             onDismissRequest = { showDropdown = false },
-                            modifier = Modifier.clickHapticFeedback(),
-                        ) {
-                            rebootOptions.forEachIndexed { index, option ->
-                                RebootDropdownItem(
-                                    option = option,
-                                    index = index,
-                                    count = rebootOptions.size,
-                                    onSelected = { showDropdown = false },
-                                    onReboot = onReboot,
-                                )
-                            }
-                        }
+                            items = menuEntries,
+                            onItemClick = { clicked ->
+                                showDropdown = false
+                                onReboot(clicked.value)
+                            },
+                        )
                     }
                 }
             }
         },
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        scrollBehavior = scrollBehavior
+        scrollBehavior = scrollBehavior,
     )
 }
 
@@ -626,45 +641,56 @@ private fun StatusCard(
     onSuperKeyAuth: () -> Unit = {},
     onJailbreak: () -> Unit = {}
 ) {
-    ElevatedCard(
-        colors = getCardColors(
-            when {
-                systemStatus.ksuVersion != null -> MaterialTheme.colorScheme.secondaryContainer
-                needsSuperKeyAuth -> MaterialTheme.colorScheme.tertiaryContainer
-                else -> MaterialTheme.colorScheme.errorContainer
-            }
-        ),
-        elevation = getCardElevation(),
+    val dark = CouiTheme.isDark
+    val extendedColors = LocalYukiExtendedColors.current
+    val heroContainer = when {
+        systemStatus.ksuVersion != null -> extendedColors.infoContainer
+        needsSuperKeyAuth -> extendedColors.warningContainer
+        else -> extendedColors.dangerContainer
+    }
+    val heroContent = when {
+        systemStatus.ksuVersion != null -> extendedColors.onInfoContainer
+        needsSuperKeyAuth -> extendedColors.onWarningContainer
+        else -> extendedColors.onDangerContainer
+    }
+    YukiCard(
+        variant = YukiCardVariant.Elevated,
+        containerColor = heroContainer,
+        contentColor = heroContent,
+        onClick = if (systemStatus.ksuVersion == null || systemStatus.canInstallKernelUpdate) {
+            onClickInstall
+        } else {
+            null
+        },
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    enabled = systemStatus.ksuVersion == null || systemStatus.canInstallKernelUpdate,
-                ) { onClickInstall() }
-                .padding(24.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
                 systemStatus.ksuVersion != null -> {
-
                     val workingModeText = when {
                         Natives.isSafeMode -> stringResource(id = R.string.safe_mode)
                         else -> stringResource(id = R.string.home_working)
                     }
 
-                    YukiIcon(
-                        Icons.Outlined.TaskAlt,
-                        contentDescription = stringResource(R.string.home_working),
-                        tint = MaterialTheme.colorScheme.primary,
+                    Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .padding(
-                                horizontal = 4.dp
-                            ),
-                    )
+                            .size(40.dp)
+                            .clip(CouiCapsuleShape)
+                            .background(extendedColors.info.copy(alpha = if (dark) 0.22f else 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.ShieldCheck,
+                            contentDescription = stringResource(R.string.home_working),
+                            tint = extendedColors.info,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
 
-                    Column(Modifier.padding(start = 20.dp)) {
+                    Column(Modifier.padding(start = 16.dp).weight(1f)) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -674,83 +700,46 @@ private fun StatusCard(
                             Text(
                                 text = workingModeText,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                color = extendedColors.onInfoContainer,
                             )
 
                             when {
                                 isSignatureOk && isSuperKeyMode -> {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.home_auth_signature_tag),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            color = MaterialTheme.colorScheme.onSecondary
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.home_auth_superkey_tag),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            color = MaterialTheme.colorScheme.onTertiary
-                                        )
-                                    }
+                                    YukiBadge(
+                                        text = stringResource(id = R.string.home_auth_signature_tag),
+                                        containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
+                                        contentColor = extendedColors.info,
+                                    )
+                                    YukiBadge(
+                                        text = stringResource(id = R.string.home_auth_superkey_tag),
+                                        containerColor = extendedColors.success.copy(alpha = if (dark) 0.26f else 0.14f),
+                                        contentColor = extendedColors.success,
+                                    )
                                 }
                                 isSignatureOk && !isSuperKeyMode -> {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.home_auth_signature_tag),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            color = MaterialTheme.colorScheme.onSecondary
-                                        )
-                                    }
+                                    YukiBadge(
+                                        text = stringResource(id = R.string.home_auth_signature_tag),
+                                        containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
+                                        contentColor = extendedColors.info,
+                                    )
                                 }
                                 !isSignatureOk && isSuperKeyMode -> {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.home_auth_superkey_tag),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            color = MaterialTheme.colorScheme.onTertiary
-                                        )
-                                    }
+                                    YukiBadge(
+                                        text = stringResource(id = R.string.home_auth_superkey_tag),
+                                        containerColor = extendedColors.success.copy(alpha = if (dark) 0.26f else 0.14f),
+                                        contentColor = extendedColors.success,
+                                    )
                                 }
                             }
 
                             val machine = remember { Os.uname().machine }
                             if (machine != "aarch64") {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                ) {
-                                    Text(
-                                        text = machine,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(
-                                            horizontal = 6.dp,
-                                            vertical = 2.dp
-                                        ),
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
+                                YukiBadge(
+                                    text = machine,
+                                    containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
+                                    contentColor = extendedColors.info,
+                                )
                             }
                         }
 
@@ -777,21 +766,15 @@ private fun StatusCard(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.home_working_version, versionText),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.secondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extendedColors.onInfoContainer.copy(alpha = 0.78f),
                                     )
                                     if (systemStatus.showCustomLkmBadge) {
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.home_lkm_custom),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            )
-                                        }
+                                        YukiBadge(
+                                            text = stringResource(R.string.home_lkm_custom),
+                                            containerColor = extendedColors.warning.copy(alpha = if (dark) 0.26f else 0.14f),
+                                            contentColor = extendedColors.warning,
+                                        )
                                     }
                                 }
                             }
@@ -801,87 +784,104 @@ private fun StatusCard(
 
                 // 需要 SuperKey 认证（未安装或未认证）
                 needsSuperKeyAuth -> {
-                    YukiIcon(
-                        Icons.Outlined.Warning,
-                        contentDescription = stringResource(R.string.home_not_installed),
-                        tint = MaterialTheme.colorScheme.error,
+                    Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .padding(horizontal = 4.dp),
-                    )
-
-                    Column(Modifier.padding(start = 20.dp).weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.home_not_installed),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.home_click_to_install),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            .size(40.dp)
+                            .clip(CouiCapsuleShape)
+                            .background(extendedColors.warning.copy(alpha = if (dark) 0.22f else 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.Info,
+                            contentDescription = stringResource(R.string.home_not_installed),
+                            tint = extendedColors.warning,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
 
-                    // 超级密钥认证按钮
-                    IconButton(
-                        onClick = onSuperKeyAuth,
-                        modifier = Modifier.size(40.dp)
+                    Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.home_not_installed),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = extendedColors.onWarningContainer,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.home_click_to_install),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extendedColors.onWarningContainer.copy(alpha = 0.80f),
+                        )
+                    }
+
+                    val keyInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CouiCapsuleShape)
+                            .background(extendedColors.warning.copy(alpha = if (dark) 0.24f else 0.16f))
+                            .couiButtonFeedback(dark, keyInteraction)
+                            .clickable(
+                                interactionSource = keyInteraction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onSuperKeyAuth,
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        YukiIcon(
-                            imageVector = Icons.Default.Key,
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.ShieldKey,
                             contentDescription = stringResource(R.string.superkey_auth_title),
-                            tint = MaterialTheme.colorScheme.tertiary
+                            tint = extendedColors.warning,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
 
                 else -> {
-                    YukiIcon(
-                        Icons.Outlined.Warning,
-                        contentDescription = stringResource(R.string.home_not_installed),
-                        tint = MaterialTheme.colorScheme.error,
+                    Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .padding(
-                                horizontal = 4.dp
-                            ),
-                    )
+                            .size(40.dp)
+                            .clip(CouiCapsuleShape)
+                            .background(extendedColors.danger.copy(alpha = if (dark) 0.22f else 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CouiIcon(
+                            imageVector = CouiIcons.Filled.Info,
+                            contentDescription = stringResource(R.string.home_not_installed),
+                            tint = extendedColors.danger,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
 
                     Column(
                         Modifier
-                            .padding(start = 20.dp)
-                            .weight(1f)
+                            .padding(start = 16.dp)
+                            .weight(1f),
                     ) {
                         Text(
                             text = stringResource(R.string.home_not_installed),
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.error
+                            fontWeight = FontWeight.SemiBold,
+                            color = extendedColors.onDangerContainer,
                         )
-
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.home_click_to_install),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extendedColors.onDangerContainer.copy(alpha = 0.80f),
                         )
                     }
 
                     if (canJailbreak) {
-                        Button(
+                        YukiButton(
                             onClick = onJailbreak,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            )
+                            style = YukiButtonStyle.Destructive,
                         ) {
                             Text(stringResource(R.string.home_jailbreak))
                         }
                     }
                 }
-
             }
         }
     }
@@ -957,64 +957,37 @@ fun WarningCard(
     onClick: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
 ) {
-    ElevatedCard(
-        colors = getCardColors(color),
-        elevation = getCardElevation(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(onClick?.let { Modifier.clickable { it() } } ?: Modifier)
-                .padding(24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            if (onDismiss != null) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
-                }
-            }
-        }
-    }
+    YukiNoticeCard(
+        message = message,
+        containerColor = color,
+        onClick = onClick,
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
-private fun ExpressiveHomeTextGroup(
+private fun HomeLinkCard(
     title: String,
     content: String,
     onClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    YukiCard(
+        variant = YukiCardVariant.Filled,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+    ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = CouiTheme.colorScheme.onSurface,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .clip(CardDefaults.elevatedShape)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainer.copy(
-                        alpha = CardConfig.cardAlpha
-                    )
-                )
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = content,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = content,
+            style = MaterialTheme.typography.bodySmall,
+            color = CouiTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1026,7 +999,7 @@ fun ContributionCard() {
     val content = stringResource(R.string.home_click_to_ContributionCard_kernelsu)
     val onClick = { uriHandler.openUri(link) }
 
-    ExpressiveHomeTextGroup(
+    HomeLinkCard(
         title = title,
         content = content,
         onClick = onClick,
@@ -1040,125 +1013,42 @@ fun DonateCard() {
     val content = stringResource(R.string.home_support_content)
     val onClick = { uriHandler.openUri("https://patreon.com/weishu") }
 
-    ExpressiveHomeTextGroup(
+    HomeLinkCard(
         title = title,
         content = content,
         onClick = onClick,
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeInfoItem(
-    label: String,
-    content: String,
-    icon: ImageVector? = null,
-    @DrawableRes iconRes: Int? = null,
-    contentColor: Color = Color.Unspecified,
-    trailing: @Composable (() -> Unit)? = null,
-    contentScrollable: Boolean = false,
-    index: Int = 0,
-    count: Int = 1,
+private fun CouiRowActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
 ) {
-    val cardShape = CardDefaults.elevatedShape
-    val compactShape = ListItemDefaults.shapes().shape
-    val marqueeModifier = Modifier.basicMarquee(
-        iterations = Int.MAX_VALUE,
-        repeatDelayMillis = 2_000,
-        velocity = 18.dp,
-    )
-    val contentScrollState = rememberScrollState()
-    LaunchedEffect(content, contentScrollable) {
-        if (contentScrollable) {
-            contentScrollState.scrollTo(0)
-        }
-    }
-    val cardCorners = cardShape as? CornerBasedShape
-    val compactCorners = compactShape as? CornerBasedShape
-    val expressiveShape = when {
-        count == 1 -> cardShape
-        cardCorners == null || compactCorners == null -> compactShape
-        index == 0 -> RoundedCornerShape(
-            topStart = cardCorners.topStart,
-            topEnd = cardCorners.topEnd,
-            bottomEnd = compactCorners.bottomEnd,
-            bottomStart = compactCorners.bottomStart,
-        )
-        index == count - 1 -> RoundedCornerShape(
-            topStart = compactCorners.topStart,
-            topEnd = compactCorners.topEnd,
-            bottomEnd = cardCorners.bottomEnd,
-            bottomStart = cardCorners.bottomStart,
-        )
-        else -> compactShape
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val dark = CouiTheme.isDark
+    val interaction = remember { MutableInteractionSource() }
+    val bg = if (dark) Color(0x1EFFFFFF) else Color(0x0D000000)
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                Modifier
-                    .padding(vertical = ListItemDefaults.SegmentedGap / 2)
-                    .defaultMinSize(minHeight = 56.dp)
-                    .clip(expressiveShape)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainer.copy(
-                            alpha = CardConfig.cardAlpha
-                        )
-                    )
-            )
-            .then(
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
+            .size(34.dp)
+            .clip(CouiCapsuleShape)
+            .background(bg)
+            .couiButtonFeedback(dark, interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null || iconRes != null) {
-            val iconModifier = Modifier
-                .size(32.dp)
-                .padding(4.dp)
-            if (iconRes != null) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = label,
-                    modifier = iconModifier,
-                )
-            } else {
-                YukiIcon(
-                    imageVector = icon!!,
-                    contentDescription = label,
-                    modifier = iconModifier,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                modifier = marqueeModifier,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
-            Text(
-                text = content,
-                modifier = if (contentScrollable) {
-                    Modifier.horizontalScroll(contentScrollState)
-                } else {
-                    marqueeModifier
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (contentColor == Color.Unspecified) {
-                    LocalContentColor.current
-                } else {
-                    contentColor
-                },
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
-        }
-        trailing?.invoke()
+        CouiIcon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = CouiTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -1166,7 +1056,6 @@ private data class HomeInfoEntry(
     val label: String,
     val content: String,
     val icon: ImageVector? = null,
-    @DrawableRes val iconRes: Int? = null,
     val contentColor: Color = Color.Unspecified,
     val trailing: (@Composable () -> Unit)? = null,
     val contentScrollable: Boolean = false,
@@ -1249,30 +1138,24 @@ private fun InfoCard(
         add(HomeInfoEntry(
             label = stringResource(R.string.home_kernel),
             content = displayedKernelRelease,
-            icon = Icons.Default.Memory,
+            icon = CouiIcons.Filled.ShieldFlash,
             contentScrollable = true,
             trailing = originalKernelRelease?.let {
                 {
-                    YukiIcon(
-                        imageVector = if (showOriginalKernelRelease) {
-                            Icons.Outlined.AutoFixHigh
+                    CouiRowActionIcon(
+                        icon = if (showOriginalKernelRelease) {
+                            CouiIcons.Outlined.WandSpark
                         } else {
-                            Icons.Filled.AutoFixHigh
+                            CouiIcons.Filled.WandSpark
                         },
                         contentDescription = stringResource(
                             if (showOriginalKernelRelease) {
                                 R.string.home_kernel_show_effective
                             } else {
                                 R.string.home_kernel_show_original
-                            }
+                            },
                         ),
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                showOriginalKernelRelease = !showOriginalKernelRelease
-                            }
-                            .padding(4.dp),
+                        onClick = { showOriginalKernelRelease = !showOriginalKernelRelease },
                     )
                 }
             },
@@ -1281,32 +1164,29 @@ private fun InfoCard(
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_android_version),
                 content = systemInfo.androidVersion,
-                icon = Icons.Default.Android,
+                icon = CouiIcons.Filled.PhoneStack,
             ))
         }
         add(HomeInfoEntry(
             label = stringResource(R.string.home_device_model),
             content = systemInfo.deviceModel,
-            icon = Icons.Default.PhoneAndroid,
+            icon = CouiIcons.Filled.Phone,
         ))
         add(HomeInfoEntry(
             label = stringResource(R.string.home_manager_version),
             content = "${systemInfo.managerVersion.first} (${systemInfo.managerVersion.second.toInt()}/${Natives.getManagerUapiVersion()})",
-            icon = Icons.Default.SettingsSuggest,
+            icon = CouiIcons.Filled.SettingDetail,
         ))
         add(HomeInfoEntry(
             label = stringResource(id = R.string.home_ksud_daemon_title),
             content = ksudContent,
-            icon = Icons.Filled.Engineering,
-            contentColor = if (hasMismatch) MaterialTheme.colorScheme.error else Color.Unspecified,
+            icon = CouiIcons.Filled.GridSliders,
+            contentColor = if (hasMismatch) LocalYukiExtendedColors.current.danger else Color.Unspecified,
             trailing = {
-                YukiIcon(
-                    imageVector = Icons.Filled.Refresh,
+                CouiRowActionIcon(
+                    icon = CouiIcons.Filled.Transfer,
                     contentDescription = stringResource(R.string.home_ksud_daemon_sync),
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clickable { showKsudDialog = true }
-                        .padding(4.dp),
+                    onClick = { showKsudDialog = true },
                 )
             },
         ))
@@ -1314,19 +1194,19 @@ private fun InfoCard(
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_working_mode),
                 content = workingMode,
-                icon = Icons.Default.Link,
+                icon = CouiIcons.Filled.CloudLink,
             ))
         }
         add(HomeInfoEntry(
             label = stringResource(R.string.home_selinux_status),
             content = systemInfo.seLinuxStatus,
-            icon = Icons.Default.Security,
+            icon = CouiIcons.Filled.ShieldCheck,
         ))
         if (!isHideSeccompStatus) {
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_seccomp_status),
                 content = seccompText,
-                icon = Icons.Default.LocalPolice,
+                icon = CouiIcons.Filled.PrivacyLock,
             ))
         }
         if (!isHideZygiskImplement && !isSimpleMode &&
@@ -1342,16 +1222,13 @@ private fun InfoCard(
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_zygisk_implement),
                 content = zygiskContent,
-                iconRes = R.drawable.ms_syringe,
+                icon = CouiIcons.Filled.Lab,
                 trailing = if (isYukiZygisk) {
                     {
-                        YukiIcon(
-                            imageVector = Icons.Filled.Build,
+                        CouiRowActionIcon(
+                            icon = CouiIcons.Filled.Setting,
                             contentDescription = stringResource(R.string.settings_yukizygisk),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clickable(onClick = onYukiZygiskClick)
-                                .padding(4.dp),
+                            onClick = onYukiZygiskClick,
                         )
                     }
                 } else null,
@@ -1361,42 +1238,111 @@ private fun InfoCard(
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_meta_module_implement),
                 content = systemInfo.metaModuleImplement,
-                icon = Icons.Default.Extension,
+                icon = CouiIcons.Filled.Grid,
             ))
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    YukiCard(
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(vertical = 4.dp),
+    ) {
         entries.forEachIndexed { index, entry ->
-            HomeInfoItem(
-                label = entry.label,
-                content = entry.content,
-                icon = entry.icon,
-                iconRes = entry.iconRes,
-                contentColor = entry.contentColor,
-                trailing = entry.trailing,
-                contentScrollable = entry.contentScrollable,
-                index = index,
-                count = entries.size,
-            )
+            if (index > 0) {
+                YukiSectionDivider(startIndent = 56.dp, endIndent = 16.dp)
+            }
+            CouiHomeInfoRow(entry = entry)
         }
     }
 
-    if (showKsudDialog) {
-        KsudVersionDialog(
-            onDismiss = { showKsudDialog = false },
-            onVersionsUpdated = { apk, installed ->
-                ksudApkVersion = apk
-                ksudInstalledVersion = installed
+    // Persistent COUI Dialog (never wrapped in `if (showKsudDialog)`)
+    KsudVersionDialog(
+        visible = showKsudDialog,
+        onDismiss = { showKsudDialog = false },
+        onVersionsUpdated = { apk, installed ->
+            ksudApkVersion = apk
+            ksudInstalledVersion = installed
+        },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CouiHomeInfoRow(entry: HomeInfoEntry) {
+    val marqueeModifier = Modifier.basicMarquee(
+        iterations = Int.MAX_VALUE,
+        repeatDelayMillis = 2_000,
+        velocity = 18.dp,
+    )
+    val contentScrollState = rememberScrollState()
+    LaunchedEffect(entry.content, entry.contentScrollable) {
+        if (entry.contentScrollable) {
+            contentScrollState.scrollTo(0)
+        }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        if (entry.icon != null) {
+            Box(
+                modifier = Modifier.size(28.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CouiIcon(
+                    imageVector = entry.icon,
+                    contentDescription = entry.label,
+                    tint = CouiTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-        )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.label,
+                modifier = marqueeModifier,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = CouiTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = entry.content,
+                modifier = if (entry.contentScrollable) {
+                    Modifier.horizontalScroll(contentScrollState)
+                } else {
+                    marqueeModifier
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (entry.contentColor == Color.Unspecified) {
+                    CouiTheme.colorScheme.onSurfaceVariant
+                } else {
+                    entry.contentColor
+                },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+        }
+        if (entry.trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            entry.trailing.invoke()
+        }
     }
 }
 
 @Composable
 private fun KsudVersionDialog(
+    visible: Boolean,
     onDismiss: () -> Unit,
-    onVersionsUpdated: (apk: String?, installed: String?) -> Unit = { _, _ -> }
+    onVersionsUpdated: (apk: String?, installed: String?) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1407,7 +1353,8 @@ private fun KsudVersionDialog(
     var loading by remember { mutableStateOf(true) }
     var syncing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
         loading = true
         val (apk, installed) = KsuCli.getKsudVersionsForUi()
         apkVersion = apk
@@ -1415,72 +1362,66 @@ private fun KsudVersionDialog(
         loading = false
     }
 
-    YukiAlertDialog(
+    YukiDialog(
+        visible = visible,
+        title = stringResource(id = R.string.home_ksud_daemon_title),
         onDismissRequest = { if (!syncing) onDismiss() },
-        title = { Text(stringResource(id = R.string.home_ksud_daemon_title)) },
-        text = {
+        confirmText = stringResource(id = R.string.close),
+        confirmEnabled = !syncing,
+        onConfirm = { if (!syncing) onDismiss() },
+        dismissText = if (syncing) {
+            stringResource(id = R.string.home_ksud_daemon_syncing)
+        } else {
+            stringResource(id = R.string.home_ksud_daemon_sync)
+        },
+        onDismissAction = {
+            if (loading || syncing) return@YukiDialog
+            syncing = true
+            scope.launch {
+                KsuCli.updateKsudDaemonForUi()
+                KsudIntegrity.refresh(context, notifyOnMismatch = false)
+                val (apk, installed) = KsuCli.getKsudVersionsForUi()
+                apkVersion = apk
+                installedVersion = installed
+                onVersionsUpdated(apk, installed)
+                syncing = false
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding),
+        ) {
             if (loading) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 16.dp),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    YukiLoadingIndicator()
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(
                             id = R.string.home_ksud_daemon_apk_version,
-                            apkVersion ?: resources.getString(R.string.home_ksud_daemon_unknown)
+                            apkVersion ?: resources.getString(R.string.home_ksud_daemon_unknown),
                         ),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
                         text = stringResource(
                             id = R.string.home_ksud_daemon_installed_version,
-                            installedVersion
-                                ?: resources.getString(R.string.home_ksud_daemon_unknown)
+                            installedVersion ?: resources.getString(R.string.home_ksud_daemon_unknown),
                         ),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (!syncing) onDismiss() }
-            ) {
-                Text(stringResource(id = R.string.close))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !loading && !syncing,
-                onClick = {
-                    if (loading || syncing) return@TextButton
-                    syncing = true
-                    scope.launch {
-                        KsuCli.updateKsudDaemonForUi()
-                        KsudIntegrity.refresh(context, notifyOnMismatch = false)
-                        val (apk, installed) = KsuCli.getKsudVersionsForUi()
-                        apkVersion = apk
-                        installedVersion = installed
-                        onVersionsUpdated(apk, installed)
-                        syncing = false
-                    }
-                }
-            ) {
-                Text(
-                    text = if (syncing)
-                        stringResource(id = R.string.home_ksud_daemon_syncing)
-                    else
-                        stringResource(id = R.string.home_ksud_daemon_sync)
-                )
-            }
         }
-    )
+    }
 }
 
 fun getManagerVersion(context: Context): Pair<String, Long> {

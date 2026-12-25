@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Theo hệ thống</string>
     <string name="theme_light">Sáng</string>
     <string name="theme_dark">Tối</string>
-    <string name="dynamic_color_title">Màu sắc động</string>
-    <string name="dynamic_color_summary">Sử dụng màu sắc động làm chủ đề hệ thống</string>
     <string name="choose_theme_color">Chọn màu chủ đề</string>
     <string name="color_default">Xanh dương</string>
     <string name="color_green">Xanh lá</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Mở rộng Menu</string>
     <string name="collapse_menu">Thu gọn Menu</string>
     <string name="scroll_to_top">Lên trên</string>
-    <string name="scroll_to_bottom">Xuống dưới</string>
     <string name="selected">Đã chọn</string>
     <string name="select">Chọn</string>
     <!-- BottomSheet相关 -->

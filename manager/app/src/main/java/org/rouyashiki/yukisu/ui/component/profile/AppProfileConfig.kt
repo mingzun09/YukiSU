@@ -1,15 +1,22 @@
 package org.rouyashiki.yukisu.ui.component.profile
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.SwitchItem
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
 
 @Composable
 fun AppProfileConfig(
@@ -21,13 +28,16 @@ fun AppProfileConfig(
 ) {
     Column(modifier = modifier) {
         if (!fixedName) {
-            YukiOutlinedTextField(
-                label = { Text(stringResource(R.string.profile_name)) },
+            YukiTextField(
+                title = stringResource(R.string.profile_name),
                 value = profile.name,
-                onValueChange = { onProfileChange(profile.copy(name = it)) }
+                onValueChange = { onProfileChange(profile.copy(name = it)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
-        SwitchItem(
+        YukiSwitchItem(
             title = stringResource(R.string.profile_umount_modules),
             summary = stringResource(R.string.profile_umount_modules_summary),
             checked = if (enabled) {
@@ -36,14 +46,15 @@ fun AppProfileConfig(
                 Natives.isDefaultUmountModules()
             },
             enabled = enabled,
+            position = YukiItemPosition.Only,
             onCheckedChange = {
                 onProfileChange(
                     profile.copy(
                         umountModules = it,
-                        nonRootUseDefault = false
-                    )
+                        nonRootUseDefault = false,
+                    ),
                 )
-            }
+            },
         )
     }
 }

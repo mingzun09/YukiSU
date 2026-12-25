@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Rendszer követése</string>
     <string name="theme_light">Világos</string>
     <string name="theme_dark">Sötét</string>
-    <string name="dynamic_color_title">Dinamikus színek</string>
-    <string name="dynamic_color_summary">Dinamikus színek a rendszertémák alapján</string>
     <string name="choose_theme_color">Válasszon témaszínt</string>
     <string name="color_default">Kék</string>
     <string name="color_green">Zöld</string>
@@ -307,7 +305,6 @@ A</string>
     <string name="expand_menu">Menü kibontása</string>
     <string name="collapse_menu">Menü összecsukása</string>
     <string name="scroll_to_top">Tetejére</string>
-    <string name="scroll_to_bottom">Aljára</string>
     <string name="selected">Kiválasztva</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

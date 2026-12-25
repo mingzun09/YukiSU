@@ -15,6 +15,8 @@ import org.rouyashiki.yukisu.update.CiUpdateManager
 import coil.Coil
 import coil.ImageLoader
 import com.dergoogler.mmrl.platform.PlatformManager
+import com.itos.coui.material3.CouiMaterial3Style
+import com.itos.coui.theme.Coui
 import org.rouyashiki.yukisu.ui.util.AppIconFetcherFactory
 import me.zhanghai.android.appiconloader.coil.AppIconKeyer
 import okhttp3.Cache
@@ -38,6 +40,8 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
             Os.setenv("TMPDIR", cacheDir.absolutePath, true)
             return
         }
+
+        Coui.initialize(CouiMaterial3Style(useHctColors = false))
 
         KsudIntegrity.initialize(this)
 

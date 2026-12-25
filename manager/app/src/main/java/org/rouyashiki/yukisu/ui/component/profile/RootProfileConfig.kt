@@ -17,11 +17,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.maxkeppeker.sheets.core.models.base.Header
-import com.maxkeppeker.sheets.core.models.base.rememberUseCaseState
-import com.maxkeppeler.sheets.list.ListDialog
-import com.maxkeppeler.sheets.list.models.ListOption
-import com.maxkeppeler.sheets.list.models.ListSelection
 import kotlinx.coroutines.delay
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
@@ -29,11 +24,20 @@ import org.rouyashiki.yukisu.profile.Capabilities
 import org.rouyashiki.yukisu.profile.Groups
 import org.rouyashiki.yukisu.ui.component.SuperDropdown
 import org.rouyashiki.yukisu.ui.component.rememberCustomDialog
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiDialogTheme
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.component.YukiSwitch
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import com.itos.coui.dialog.CouiDialogDefaults
 import org.rouyashiki.yukisu.ui.component.performClickHapticFeedback
+import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiListItem
+import org.rouyashiki.yukisu.ui.kit.YukiMultiChoiceDialog
+import org.rouyashiki.yukisu.ui.kit.YukiSingleChoiceOption
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiStateTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.util.isSepolicyValid
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,10 +50,13 @@ fun RootProfileConfig(
 ) {
     Column(modifier = modifier) {
         if (!fixedName) {
-            YukiOutlinedTextField(
-                label = { Text(stringResource(R.string.profile_name)) },
+            YukiTextField(
+                title = stringResource(R.string.profile_name),
                 value = profile.name,
-                onValueChange = { onProfileChange(profile.copy(name = it)) }
+                onValueChange = { onProfileChange(profile.copy(name = it)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
 
@@ -127,26 +134,21 @@ fun RootProfileConfig(
         } else {
             profile.flags and Natives.FLAG_KSU_NO_NEW_PRIVS != 0L
         }
-        ListItem(
-            content = { Text(stringResource(R.string.profile_no_new_privs)) },
-            supportingContent = {
-                Text(stringResource(R.string.profile_no_new_privs_summary))
-            },
-            trailingContent = {
-                YukiSwitch(
-                    checked = noNewPrivs,
-                    onCheckedChange = { checked ->
-                        val newFlags = if (checked) {
-                            profile.flags or Natives.FLAG_KSU_NO_NEW_PRIVS
-                        } else {
-                            profile.flags and Natives.FLAG_KSU_NO_NEW_PRIVS.inv()
-                        }
-                        onProfileChange(
-                            profile.copy(flags = newFlags, rootUseDefault = false)
-                        )
-                    }
+        YukiSwitchItem(
+            title = stringResource(R.string.profile_no_new_privs),
+            summary = stringResource(R.string.profile_no_new_privs_summary),
+            checked = noNewPrivs,
+            position = YukiItemPosition.Only,
+            onCheckedChange = { checked ->
+                val newFlags = if (checked) {
+                    profile.flags or Natives.FLAG_KSU_NO_NEW_PRIVS
+                } else {
+                    profile.flags and Natives.FLAG_KSU_NO_NEW_PRIVS.inv()
+                }
+                onProfileChange(
+                    profile.copy(flags = newFlags, rootUseDefault = false),
                 )
-            }
+            },
         )
 
     }
@@ -171,74 +173,44 @@ fun GroupsPanel(selected: List<Groups>, closeSelection: (selection: Set<Groups>)
 
         )
         val options = groups.map { value ->
-            ListOption(
-                titleText = value.display,
-                subtitleText = value.desc,
-                selected = selected.contains(value),
+            YukiSingleChoiceOption(
+                value = value,
+                title = value.display,
+                subtitle = value.desc,
             )
         }
-
-        val selection = HashSet(selected)
-
-        MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(
-                surface = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-        ) {
-            YukiDialogTheme {
-                ListDialog(
-                    state = rememberUseCaseState(visible = true, onFinishedRequest = {
-                        feedbackView.performClickHapticFeedback()
-                        closeSelection(selection)
-                    }, onCloseRequest = {
-                        dismiss()
-                    }),
-                    header = Header.Default(
-                        title = stringResource(R.string.profile_groups),
-                    ),
-                    selection = ListSelection.Multiple(
-                        showCheckBoxes = true,
-                        options = options,
-                        maxChoices = 32, // Kernel only supports 32 groups at most
-                    ) { indecies, _ ->
-                        feedbackView.performClickHapticFeedback()
-                        // Handle selection
-                        selection.clear()
-                        indecies.forEach { index ->
-                            val group = groups[index]
-                            selection.add(group)
-                        }
-                    }
-                )
-            }
-        }
+        YukiMultiChoiceDialog(
+            visible = true,
+            title = stringResource(R.string.profile_groups),
+            options = options,
+            initialSelection = selected.toSet(),
+            maxChoices = 32, // Kernel only supports 32 groups at most
+            onConfirm = { picked ->
+                feedbackView.performClickHapticFeedback()
+                closeSelection(picked)
+            },
+            onDismissRequest = dismiss,
+        )
     }
 
-    OutlinedCard(
+    YukiCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(16.dp),
+        variant = YukiCardVariant.Outlined,
+        onClick = { selectGroupsDialog.show() },
+        contentPadding = PaddingValues(16.dp),
     ) {
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable {
-                    selectGroupsDialog.show()
-                }
-                .padding(16.dp)
+        Text(stringResource(R.string.profile_groups))
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(stringResource(R.string.profile_groups))
-            FlowRow {
-                selected.forEach { group ->
-                    AssistChip(
-                        modifier = Modifier.padding(3.dp),
-                        onClick = {},
-                        label = { Text(group.display) })
-                }
+            selected.forEach { group ->
+                YukiBadge(text = group.display)
             }
         }
-
     }
 }
 
@@ -255,118 +227,76 @@ fun CapsPanel(
                 .then(compareBy { it.name })
         )
         val options = caps.map { value ->
-            ListOption(
-                titleText = value.display,
-                subtitleText = value.desc,
-                selected = selected.contains(value),
+            YukiSingleChoiceOption(
+                value = value,
+                title = value.display,
+                subtitle = value.desc,
             )
         }
-
-        val selection = HashSet(selected)
-
-        MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(
-                surface = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-        ) {
-            YukiDialogTheme {
-                ListDialog(
-                    state = rememberUseCaseState(visible = true, onFinishedRequest = {
-                        feedbackView.performClickHapticFeedback()
-                        closeSelection(selection)
-                    }, onCloseRequest = {
-                        dismiss()
-                    }),
-                    header = Header.Default(
-                        title = stringResource(R.string.profile_capabilities),
-                    ),
-                    selection = ListSelection.Multiple(
-                        showCheckBoxes = true,
-                        options = options
-                    ) { indecies, _ ->
-                        feedbackView.performClickHapticFeedback()
-                        // Handle selection
-                        selection.clear()
-                        indecies.forEach { index ->
-                            val group = caps[index]
-                            selection.add(group)
-                        }
-                    }
-                )
-            }
-        }
+        YukiMultiChoiceDialog(
+            visible = true,
+            title = stringResource(R.string.profile_capabilities),
+            options = options,
+            initialSelection = selected.toSet(),
+            onConfirm = { picked ->
+                feedbackView.performClickHapticFeedback()
+                closeSelection(picked)
+            },
+            onDismissRequest = dismiss,
+        )
     }
 
-    OutlinedCard(
+    YukiCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(16.dp),
+        variant = YukiCardVariant.Outlined,
+        onClick = { selectCapabilitiesDialog.show() },
+        contentPadding = PaddingValues(16.dp),
     ) {
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable {
-                    selectCapabilitiesDialog.show()
-                }
-                .padding(16.dp)
+        Text(stringResource(R.string.profile_capabilities))
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(stringResource(R.string.profile_capabilities))
-            FlowRow {
-                selected.forEach { group ->
-                    AssistChip(
-                        modifier = Modifier.padding(3.dp),
-                        onClick = {},
-                        label = { Text(group.display) })
-                }
+            selected.forEach { group ->
+                YukiBadge(text = group.display)
             }
         }
-
     }
 }
 
 @Composable
 private fun UidPanel(uid: Int, label: String, onUidChange: (Int) -> Unit) {
+    var isError by remember { mutableStateOf(false) }
+    var lastValidUid by remember { mutableIntStateOf(uid) }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    ListItem(content = {
-        var isError by remember {
-            mutableStateOf(false)
-        }
-        var lastValidUid by remember {
-            mutableIntStateOf(uid)
-        }
-        val keyboardController = LocalSoftwareKeyboardController.current
-
-        YukiOutlinedTextField(
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(label) },
-            value = uid.toString(),
-            isError = isError,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done
-            ),
-            onKeyboardAction = {
-                keyboardController?.hide()
-            },
-            onValueChange = {
-                if (it.isEmpty()) {
-                    onUidChange(0)
-                    return@YukiOutlinedTextField
-                }
-                val valid = isTextValidUid(it)
-
-                val targetUid = if (valid) it.toInt() else lastValidUid
-                if (valid) {
-                    lastValidUid = it.toInt()
-                }
-
-                onUidChange(targetUid)
-
-                isError = !valid
+    YukiTextField(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        title = label,
+        value = uid.toString(),
+        isError = isError,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Done,
+        ),
+        onKeyboardAction = { keyboardController?.hide() },
+        onValueChange = {
+            if (it.isEmpty()) {
+                onUidChange(0)
+                return@YukiTextField
             }
-        )
-    })
+            val valid = isTextValidUid(it)
+            val targetUid = if (valid) it.toInt() else lastValidUid
+            if (valid) lastValidUid = it.toInt()
+            onUidChange(targetUid)
+            isError = !valid
+        },
+    )
 }
 
 private val selinuxDomainPattern = Regex("^[a-z_]+:[a-z0-9_]+:[a-z0-9_]+(:[a-z0-9_]+)?$")
@@ -392,54 +322,54 @@ internal fun ProfileSelinuxDialog(
         }
     }
 
-    YukiAlertDialog(
+    YukiDialog(
+        visible = true,
+        title = stringResource(R.string.profile_selinux_context),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.profile_selinux_context)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        confirmText = stringResource(R.string.confirm),
+        confirmEnabled = domainValid && rulesValid == true,
+        onConfirm = {
+            if (domain.text.toString() == draftDomain && rules.text.toString() == draftRules &&
+                domainValid && rulesValid == true
             ) {
-                OutlinedTextField(
-                    state = domain,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.profile_selinux_domain)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    isError = !domainValid,
-                    supportingText = if (domainValid) null else {
-                        { Text(stringResource(R.string.profile_selinux_domain_format)) }
-                    },
-                )
-                OutlinedTextField(
-                    state = rules,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.profile_selinux_rules)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 10),
-                    isError = rulesValid == false,
-                    supportingText = if (rulesValid == false) {
-                        { Text(stringResource(R.string.profile_selinux_rules_invalid)) }
-                    } else null,
-                )
+                onConfirm(draftDomain, draftRules)
             }
         },
-        confirmButton = {
-            TextButton(
-                enabled = domainValid && rulesValid == true,
-                onClick = {
-                    if (domain.text.toString() == draftDomain && rules.text.toString() == draftRules &&
-                        domainValid && rulesValid == true
-                    ) {
-                        onConfirm(draftDomain, draftRules)
-                    }
+        dismissText = stringResource(R.string.cancel),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            YukiStateTextField(
+                state = domain,
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.profile_selinux_domain),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                minLines = 1,
+                maxLines = 1,
+                isError = !domainValid,
+                supportingText = if (domainValid) null else {
+                    { Text(stringResource(R.string.profile_selinux_domain_format)) }
                 },
-            ) { Text(stringResource(R.string.confirm)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
+            )
+            YukiStateTextField(
+                state = rules,
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.profile_selinux_rules),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                minLines = 3,
+                maxLines = 10,
+                isError = rulesValid == false,
+                supportingText = if (rulesValid == false) {
+                    { Text(stringResource(R.string.profile_selinux_rules_invalid)) }
+                } else null,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -462,25 +392,12 @@ private fun SELinuxPanel(
         )
     }
 
-    ListItem(content = {
-        YukiOutlinedTextField(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    editSELinuxDialog.show()
-                },
-            enabled = false,
-            colors = OutlinedTextFieldDefaults.colors(
-                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                disabledBorderColor = MaterialTheme.colorScheme.outline,
-                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-            ),
-            label = { Text(text = stringResource(R.string.profile_selinux_context)) },
-            value = profile.context,
-            onValueChange = { }
-        )
-    })
+    YukiListItem(
+        title = stringResource(R.string.profile_selinux_context),
+        subtitle = profile.context,
+        position = YukiItemPosition.Only,
+        onClick = { editSELinuxDialog.show() },
+    )
 }
 
 @Preview

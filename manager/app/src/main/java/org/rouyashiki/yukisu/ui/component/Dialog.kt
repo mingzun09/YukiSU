@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.parcelize.Parcelize
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingDialog
 import kotlin.coroutines.resume
 
 private const val TAG = "DialogComponent"
@@ -311,9 +313,8 @@ fun rememberLoadingDialog(): LoadingDialogHandle {
     }
     val coroutineScope = rememberCoroutineScope()
 
-    if (visible.value) {
-        LoadingDialog()
-    }
+    // Keep COUI LoadingDialog mounted so enter/exit animations & backdrop sampling stay intact.
+    YukiLoadingDialog(visible = visible.value, message = "...")
 
     return remember {
         LoadingDialogHandleImpl(visible, coroutineScope)
@@ -337,13 +338,13 @@ private fun rememberConfirmDialog(visuals: ConfirmDialogVisuals, callback: Confi
         }
     )
 
-    if (visible.value) {
-        ConfirmDialog(
-            handle.visuals,
-            confirm = { coroutineScope.launch { resultChannel.send(ConfirmResult.Confirmed) } },
-            dismiss = { coroutineScope.launch { resultChannel.send(ConfirmResult.Canceled) } }
-        )
-    }
+    // Keep mounted persistently for COUI glass material & exit animation.
+    ConfirmDialog(
+        visible = visible.value,
+        visuals = handle.visuals,
+        confirm = { coroutineScope.launch { resultChannel.send(ConfirmResult.Confirmed) } },
+        dismiss = { coroutineScope.launch { resultChannel.send(ConfirmResult.Canceled) } },
+    )
 
     return handle
 }
@@ -382,51 +383,27 @@ fun rememberCustomDialog(composable: @Composable (dismiss: () -> Unit) -> Unit):
 }
 
 @Composable
-private fun LoadingDialog() {
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = false)
+private fun ConfirmDialog(
+    visible: Boolean,
+    visuals: ConfirmDialogVisuals,
+    confirm: () -> Unit,
+    dismiss: () -> Unit,
+) {
+    val confirmLabel = visuals.confirm?.takeIf { it.isNotBlank() } ?: stringResource(id = android.R.string.ok)
+    val dismissLabel = visuals.dismiss?.takeIf { it.isNotBlank() } ?: stringResource(id = android.R.string.cancel)
+    YukiDialog(
+        visible = visible,
+        title = visuals.title.ifBlank { null },
+        message = if (visuals.isMarkdown) null else visuals.content.ifBlank { null },
+        confirmText = confirmLabel,
+        onConfirm = confirm,
+        dismissText = dismissLabel,
+        onDismissRequest = dismiss,
     ) {
-        Surface(
-            modifier = Modifier.size(100.dp),
-            shape = MaterialTheme.shapes.extraLarge
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+        if (visuals.isMarkdown && visuals.content.isNotBlank()) {
+            MarkdownContent(content = visuals.content)
         }
     }
-}
-
-@Composable
-private fun ConfirmDialog(visuals: ConfirmDialogVisuals, confirm: () -> Unit, dismiss: () -> Unit) {
-    YukiAlertDialog(
-        onDismissRequest = {
-            dismiss()
-        },
-        title = {
-            Text(text = visuals.title)
-        },
-        text = {
-            if (visuals.isMarkdown) {
-                MarkdownContent(content = visuals.content)
-            } else {
-                Text(text = visuals.content)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = confirm) {
-                Text(text = visuals.confirm ?: stringResource(id = android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = dismiss) {
-                Text(text = visuals.dismiss ?: stringResource(id = android.R.string.cancel))
-            }
-        },
-    )
 }
 
 @Composable

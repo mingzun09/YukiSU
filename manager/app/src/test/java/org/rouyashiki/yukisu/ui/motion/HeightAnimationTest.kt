@@ -15,48 +15,44 @@ import kotlin.test.assertTrue
 class HeightAnimationTest {
     @Test
     fun firstExpansionVisitsIntermediateHeightsBeforeSettling() = runTest {
-        enabledPresets.forEach { preset ->
-            val frames = FrameDriver(this)
-            val animation = HeightAnimation(initialHeight = 0f)
-            val motion = YukiMotion(preset)
-            val samples = mutableListOf<Int>()
+        val frames = FrameDriver(this)
+        val animation = HeightAnimation(initialHeight = 0f)
+        val motion = YukiMotion(enabled = true)
+        val samples = mutableListOf<Int>()
 
-            assertEquals(0, frames.render(animation, 600, motion))
-            assertTrue(animation.active, "$preset must start its first expansion")
-            frames.settle(animation) {
-                samples += frames.render(animation, 600, motion)
-            }
-
-            assertTrue(samples.any { it in 1..599 }, "$preset skipped intermediate heights")
-            assertEquals(600, samples.last())
+        assertEquals(0, frames.render(animation, 600, motion))
+        assertTrue(animation.active, "Coui motion must start its first expansion")
+        frames.settle(animation) {
+            samples += frames.render(animation, 600, motion)
         }
+
+        assertTrue(samples.any { it in 1..599 }, "Expansion skipped intermediate heights")
+        assertEquals(600, samples.last())
     }
 
     @Test
     fun rapidCloseAndReopenKeepTheCurrentHeightAndEventuallySettle() = runTest {
-        bouncyPresets.forEach { preset ->
-            val frames = FrameDriver(this)
-            val animation = HeightAnimation(initialHeight = 0f)
-            val motion = YukiMotion(preset)
-            frames.render(animation, 640, motion)
-            frames.advance(4) { frames.render(animation, 640, motion) }
-            val openingHeight = frames.render(animation, 640, motion)
-            assertTrue(openingHeight in 1..639)
+        val frames = FrameDriver(this)
+        val animation = HeightAnimation(initialHeight = 0f)
+        val motion = YukiMotion(enabled = true)
+        frames.render(animation, 640, motion)
+        frames.advance(4) { frames.render(animation, 640, motion) }
+        val openingHeight = frames.render(animation, 640, motion)
+        assertTrue(openingHeight in 1..639)
 
-            assertEquals(openingHeight.toFloat(), frames.measure(animation, 0, motion), 0.001f)
-            assertEquals(openingHeight, frames.render(animation, 0, motion))
-            frames.runPending()
-            assertEquals(openingHeight, frames.render(animation, 0, motion))
-            frames.advance(3) { frames.render(animation, 0, motion) }
-            val closingHeight = frames.render(animation, 0, motion)
+        assertEquals(openingHeight.toFloat(), frames.measure(animation, 0, motion), 0.001f)
+        assertEquals(openingHeight, frames.render(animation, 0, motion))
+        frames.runPending()
+        assertEquals(openingHeight, frames.render(animation, 0, motion))
+        frames.advance(3) { frames.render(animation, 0, motion) }
+        val closingHeight = frames.render(animation, 0, motion)
 
-            assertEquals(closingHeight.toFloat(), frames.measure(animation, 640, motion), 0.001f)
-            assertEquals(closingHeight, frames.render(animation, 640, motion))
-            frames.runPending()
-            assertEquals(closingHeight, frames.render(animation, 640, motion))
-            frames.settle(animation) { frames.render(animation, 640, motion) }
-            assertEquals(640, frames.render(animation, 640, motion))
-        }
+        assertEquals(closingHeight.toFloat(), frames.measure(animation, 640, motion), 0.001f)
+        assertEquals(closingHeight, frames.render(animation, 640, motion))
+        frames.runPending()
+        assertEquals(closingHeight, frames.render(animation, 640, motion))
+        frames.settle(animation) { frames.render(animation, 640, motion) }
+        assertEquals(640, frames.render(animation, 640, motion))
     }
 
     @Test
@@ -64,7 +60,7 @@ class HeightAnimationTest {
         val frames = FrameDriver(this)
         val child = HeightAnimation(initialHeight = 0f)
         val parent = HeightAnimation()
-        val motion = YukiMotion(MotionPreset.QBouncy)
+        val motion = YukiMotion(enabled = true)
         val parentPadding = 80
         assertEquals(parentPadding, frames.render(parent, parentPadding, motion, animate = false))
         frames.runPending()
@@ -87,7 +83,7 @@ class HeightAnimationTest {
     fun changingAnActiveTargetPreservesHeightBeforeFollowingTheNewDestination() = runTest {
         val frames = FrameDriver(this)
         val animation = HeightAnimation(initialHeight = 0f)
-        val motion = YukiMotion(MotionPreset.QBouncy)
+        val motion = YukiMotion(enabled = true)
         frames.render(animation, 900, motion)
         frames.advance(4) { frames.render(animation, 900, motion) }
         val beforeGrowth = frames.render(animation, 900, motion)
@@ -114,8 +110,8 @@ class HeightAnimationTest {
     fun disablingMotionReturnsTheDestinationBeforeThePendingCoroutineRuns() = runTest {
         val frames = FrameDriver(this)
         val animation = HeightAnimation(initialHeight = 0f)
-        val motion = YukiMotion(MotionPreset.QBouncy)
-        val off = YukiMotion(MotionPreset.Off)
+        val motion = YukiMotion(enabled = true)
+        val off = YukiMotion(enabled = false)
         frames.render(animation, 1000, motion)
         frames.advance(4) { frames.render(animation, 1000, motion) }
         val intermediate = frames.render(animation, 1000, motion)
@@ -137,69 +133,29 @@ class HeightAnimationTest {
 
     @Test
     fun shrinkingLongContentNeverUndershootsOrRevealsMoreAfterReachingItsDestination() = runTest {
-        bouncyPresets.forEach { preset ->
-            val frames = FrameDriver(this)
-            val animation = HeightAnimation()
-            val motion = YukiMotion(preset)
-            assertEquals(1600, frames.render(animation, 1600, motion, animate = false))
-            frames.runPending()
-            assertEquals(1600, frames.render(animation, 240, motion))
-            var reachedDestination = false
-            var rawSpringCrossedDestination = false
-            var intermediateFrames = 0
+        val frames = FrameDriver(this)
+        val animation = HeightAnimation()
+        val motion = YukiMotion(enabled = true)
+        assertEquals(1600, frames.render(animation, 1600, motion, animate = false))
+        frames.runPending()
+        assertEquals(1600, frames.render(animation, 240, motion))
+        var reachedDestination = false
+        var intermediateFrames = 0
 
-            frames.settle(animation) {
-                val rawHeight = frames.measure(animation, 240, motion)
-                val visibleHeight = animation.boundedHeight(rawHeight, 240, motion.overshootDp)
-                if (rawHeight < 240f) rawSpringCrossedDestination = true
-                if (visibleHeight in 241..1599) intermediateFrames++
-                assertTrue(visibleHeight >= 240, "$preset shrank below its nonzero destination")
-                if (reachedDestination) {
-                    assertEquals(240, visibleHeight, "$preset re-exposed space after closing")
-                }
-                if (visibleHeight == 240) reachedDestination = true
+        frames.settle(animation) {
+            val rawHeight = frames.measure(animation, 240, motion)
+            val visibleHeight = animation.boundedHeight(rawHeight, 240, motion.overshootDp)
+            if (visibleHeight in 241..1599) intermediateFrames++
+            assertTrue(visibleHeight >= 240, "Shrank below its nonzero destination")
+            if (reachedDestination) {
+                assertEquals(240, visibleHeight, "Re-exposed space after closing")
             }
-
-            assertTrue(intermediateFrames > 0)
-            assertTrue(rawSpringCrossedDestination, "$preset must exercise the contraction boundary")
-            assertTrue(reachedDestination)
-            assertEquals(240, frames.render(animation, 240, motion))
+            if (visibleHeight == 240) reachedDestination = true
         }
-    }
 
-    @Test
-    fun retargetingWhileTheRawSpringIsBelowTheClosedBoundaryStartsAtTheVisibleHeight() = runTest {
-        bouncyPresets.forEach { preset ->
-            listOf(200, 800).forEach { destination ->
-                val frames = FrameDriver(this)
-                val animation = HeightAnimation()
-                val motion = YukiMotion(preset)
-                frames.render(animation, 1600, motion, animate = false)
-                frames.runPending()
-                frames.render(animation, 240, motion)
-                var rawHeight = 1600f
-                var visibleHeight = 1600
-                var count = 0
-
-                while (rawHeight >= 240f && animation.active && count < 300) {
-                    frames.advance()
-                    rawHeight = frames.measure(animation, 240, motion)
-                    visibleHeight = animation.boundedHeight(rawHeight, 240, motion.overshootDp)
-                    count++
-                }
-                assertTrue(rawHeight < 240f, "$preset must still have momentum below the visible boundary")
-                assertTrue(animation.active)
-                assertEquals(240, visibleHeight)
-
-                assertEquals(240f, frames.measure(animation, destination, motion))
-                assertEquals(240, frames.render(animation, destination, motion))
-                frames.runPending()
-                assertEquals(240f, frames.measure(animation, destination, motion))
-                assertEquals(240, frames.render(animation, destination, motion))
-                frames.settle(animation) { frames.render(animation, destination, motion) }
-                assertEquals(destination, frames.render(animation, destination, motion))
-            }
-        }
+        assertTrue(intermediateFrames > 0)
+        assertTrue(reachedDestination)
+        assertEquals(240, frames.render(animation, 240, motion))
     }
 
     private class FrameDriver(private val testScope: TestScope) {
@@ -246,10 +202,5 @@ class HeightAnimationTest {
             assertFalse(animation.active, "Animation did not settle within 4.8 seconds of frames")
             runPending()
         }
-    }
-
-    private companion object {
-        val enabledPresets = listOf(MotionPreset.Soft, MotionPreset.QBouncy)
-        val bouncyPresets = listOf(MotionPreset.QBouncy)
     }
 }

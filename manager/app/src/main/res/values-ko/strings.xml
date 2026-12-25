@@ -213,8 +213,6 @@
     <string name="theme_follow_system">시스템 설정 따르기</string>
     <string name="theme_light">밝게</string>
     <string name="theme_dark">어둡게</string>
-    <string name="dynamic_color_title">동적 색상</string>
-    <string name="dynamic_color_summary">시스템 테마를 사용한 동적 색상</string>
     <string name="choose_theme_color">테마 색상 선택</string>
     <string name="color_default">파랑</string>
     <string name="color_green">초록</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">메뉴 펼치기</string>
     <string name="collapse_menu">메뉴 접기</string>
     <string name="scroll_to_top">맨 위</string>
-    <string name="scroll_to_bottom">맨 아래</string>
     <string name="selected">선택됨</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

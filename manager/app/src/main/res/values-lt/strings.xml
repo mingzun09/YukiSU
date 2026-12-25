@@ -213,8 +213,6 @@
     <string name="theme_follow_system">Sekti sistemą</string>
     <string name="theme_light">Šviesi</string>
     <string name="theme_dark">Tamsi</string>
-    <string name="dynamic_color_title">Dinaminės spalvos</string>
-    <string name="dynamic_color_summary">Dinaminės spalvos naudojant sistemos temas</string>
     <string name="choose_theme_color">Pasirinkite temos spalvą</string>
     <string name="color_default">Mėlyna</string>
     <string name="color_green">Žalia</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">Išskleisti meniu</string>
     <string name="collapse_menu">Sutraukti meniu</string>
     <string name="scroll_to_top">Viršuje</string>
-    <string name="scroll_to_bottom">Apačioje</string>
     <string name="selected">Pasirinkta</string>
     <string name="select">option</string>
     <!-- BottomSheet相关 -->

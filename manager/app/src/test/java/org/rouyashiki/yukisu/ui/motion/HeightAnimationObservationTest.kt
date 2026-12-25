@@ -84,7 +84,7 @@ class HeightAnimationObservationTest {
         private val clock = BroadcastFrameClock()
         private val scope = CoroutineScope(testScope.backgroundScope.coroutineContext + clock)
         private val animation = HeightAnimation(initialHeight)
-        private val motion = YukiMotion(MotionPreset.QBouncy)
+        private val motion = YukiMotion(enabled = true)
         private val observer = SnapshotStateObserver { it() }
         private val observation = Any()
         private val onChanged: (Any) -> Unit = { invalidated = true }

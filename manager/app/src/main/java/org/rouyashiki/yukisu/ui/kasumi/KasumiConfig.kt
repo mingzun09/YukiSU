@@ -1,94 +1,136 @@
 package org.rouyashiki.yukisu.ui.kasumi
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.rouyashiki.yukisu.ui.util.SnackbarController
-import org.rouyashiki.yukisu.ui.util.refreshSoftRebootStatus
-import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.yukiAnimateContentSize
-import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
-import org.rouyashiki.yukisu.ui.kasumi.util.KasumiUiAdapter as KasumiManager
-import org.rouyashiki.yukisu.ui.kasumi.util.KasumiUiAdapter.KasumiStatus
-import org.rouyashiki.yukisu.ui.theme.getCardColors
-import org.rouyashiki.yukisu.ui.theme.getCardElevation
+import com.itos.coui.dialog.CouiDialogDefaults
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.MoreSettingsItemPosition
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.SwitchSettingItem
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.kasumi.util.KasumiUiAdapter as KasumiManager
+import org.rouyashiki.yukisu.ui.kasumi.util.KasumiUiAdapter.KasumiStatus
+import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCard
+import org.rouyashiki.yukisu.ui.kit.YukiCardVariant
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.yukiDialogVerticalScroll
+import org.rouyashiki.yukisu.ui.kit.YukiDropdownMenu
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiLinearProgress
+import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
+import org.rouyashiki.yukisu.ui.kit.YukiMultiChoiceDialog
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSingleChoiceOption
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
+import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
+import org.rouyashiki.yukisu.ui.motion.YukiExpandArrow
+import org.rouyashiki.yukisu.ui.motion.yukiAnimateContentSize
+import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
+import org.rouyashiki.yukisu.ui.util.SnackbarController
+import org.rouyashiki.yukisu.ui.util.refreshSoftRebootStatus
+import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
 
-
-enum class KasumiTab(displayNameRes: Int) {
+enum class KasumiTab(val displayNameRes: Int) {
     STATUS(R.string.kasumi_tab_status),
     SETTINGS(R.string.kasumi_tab_settings),
     RULES(R.string.kasumi_tab_rules),
-    LOGS(R.string.kasumi_tab_logs);
-
-    val displayNameRes: Int = displayNameRes
+    LOGS(R.string.kasumi_tab_logs),
 }
-
 
 @SuppressLint("SdCardPath")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Destination<RootGraph>
 @Composable
 fun KasumiConfigScreen(
-    navigator: DestinationsNavigator
+    navigator: DestinationsNavigator,
 ) {
-    val context = LocalContext.current
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = rememberSnackbarController()
@@ -137,7 +179,7 @@ fun KasumiConfigScreen(
                 if (e is CancellationException) throw e
                 val msg = resources.getString(
                     R.string.kasumi_toast_load_error,
-                    e.message ?: "unknown"
+                    e.message ?: "unknown",
                 )
                 snackbarHostState.showSnackbar(msg)
             }
@@ -149,29 +191,29 @@ fun KasumiConfigScreen(
         loadData()
     }
 
-    Scaffold(
+    YukiPageScaffold(
         topBar = {
             KasumiTopBar(
                 onBack = { navigator.popBackStack() },
                 onRefresh = { loadData() },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState.hostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState.hostState) },
+        imeAvoidance = true,
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
         ) {
-
             KasumiTabs(selectedTab) { selectedTab = it }
 
             if (isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator()
+                    YukiLoadingIndicator()
                 }
             } else {
                 when (selectedTab) {
@@ -203,14 +245,15 @@ fun KasumiConfigScreen(
                                     snackbarHostState.showSnackbar(
                                         resources.getString(
                                             if (ok) R.string.kasumi_recovery_reset_success
-                                            else R.string.kasumi_recovery_reset_failed
-                                        )
+                                            else R.string.kasumi_recovery_reset_failed,
+                                        ),
                                     )
                                 }
                             }
                         },
-                        onRefresh = { loadData() }
+                        onRefresh = { loadData() },
                     )
+
                     KasumiTab.SETTINGS -> SettingsTab(
                         config = config,
                         kasumiStatus = kasumiStatus,
@@ -229,8 +272,12 @@ fun KasumiConfigScreen(
                                     try {
                                         runtimeApplyPending = !KasumiManager.retryApply()
                                         publish(KasumiManager.load())
-                                    } finally { configSaving = false }
-                                    if (runtimeApplyPending) snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_apply_failed))
+                                    } finally {
+                                        configSaving = false
+                                    }
+                                    if (runtimeApplyPending) {
+                                        snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_apply_failed))
+                                    }
                                 }
                             }
                         },
@@ -241,19 +288,25 @@ fun KasumiConfigScreen(
                                 val message = try {
                                     val result = KasumiManager.saveConfig(newConfig)
                                     if (result.noChanges) return@launchUi
-                                    if (result.persisted) runtimeApplyPending = result.error != null && newConfig.kernelAvailable
+                                    if (result.persisted) {
+                                        runtimeApplyPending = result.error != null && newConfig.kernelAvailable
+                                    }
                                     publish(KasumiManager.load())
                                     when {
-                                        result.error != null && result.persisted -> resources.getString(R.string.kasumi_saved_apply_failed, result.error)
+                                        result.error != null && result.persisted ->
+                                            resources.getString(R.string.kasumi_saved_apply_failed, result.error)
                                         result.error != null -> result.error
                                         result.applied -> resources.getString(R.string.kasumi_saved_applied)
                                         else -> resources.getString(R.string.kasumi_saved_reboot)
                                     }
-                                } finally { configSaving = false }
+                                } finally {
+                                    configSaving = false
+                                }
                                 snackbarHostState.showSnackbar(message)
                             }
                         },
                     )
+
                     KasumiTab.RULES -> RulesTab(
                         activeRules = activeRules,
                         kasumiStatus = kasumiStatus,
@@ -272,16 +325,20 @@ fun KasumiConfigScreen(
                                     snackbarHostState.showSnackbar("Failed to clear rules")
                                 }
                             }
-                        }
+                        },
                     )
+
                     KasumiTab.LOGS -> LogsTab(
                         showKernelLog = showKernelLog,
                         onToggleLogType = { showKernelLog = !showKernelLog },
                         logContent = logContent,
                         onClearLog = {
                             coroutineScope.launchUi(snackbarHostState) {
-                                if (KasumiManager.clearLog()) logContent = KasumiManager.readLog()
-                                else snackbarHostState.showSnackbar(resources.getString(R.string.operation_failed))
+                                if (KasumiManager.clearLog()) {
+                                    logContent = KasumiManager.readLog()
+                                } else {
+                                    snackbarHostState.showSnackbar(resources.getString(R.string.operation_failed))
+                                }
                             }
                         },
                         onRefreshLog = {
@@ -292,7 +349,7 @@ fun KasumiConfigScreen(
                                     KasumiManager.readLog()
                                 }
                             }
-                        }
+                        },
                     )
                 }
             }
@@ -311,32 +368,40 @@ internal fun StatusTab(
     recovery: KasumiManager.RecoveryStatus = KasumiManager.RecoveryStatus(),
     recoveryResetting: Boolean = false,
     onResetRecovery: () -> Unit = {},
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
 ) {
     val mountBaseText = systemInfo.mountBase.ifBlank { stringResource(R.string.kasumi_mount_base_none) }
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .yukiVerticalScroll(scrollState)
+            .padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = kasumiCardShape(),
-            colors = CardDefaults.cardColors(
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            YukiCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = kasumiCardShape(),
+                variant = YukiCardVariant.Tonal,
                 containerColor = when (kasumiStatus) {
                     KasumiStatus.AVAILABLE -> MaterialTheme.colorScheme.primaryContainer
-                    KasumiStatus.NOT_PRESENT -> MaterialTheme.colorScheme.surfaceVariant
+                    KasumiStatus.NOT_PRESENT -> MaterialTheme.colorScheme.surfaceContainerHigh
                     else -> MaterialTheme.colorScheme.errorContainer
-                }
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+                },
+                contentColor = when (kasumiStatus) {
+                    KasumiStatus.AVAILABLE -> MaterialTheme.colorScheme.onPrimaryContainer
+                    KasumiStatus.NOT_PRESENT -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onErrorContainer
+                },
+                contentPadding = PaddingValues(16.dp),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     YukiIcon(
                         imageVector = when (kasumiStatus) {
@@ -345,18 +410,14 @@ internal fun StatusTab(
                             else -> Icons.Filled.Warning
                         },
                         contentDescription = null,
-                        tint = when (kasumiStatus) {
-                            KasumiStatus.AVAILABLE -> MaterialTheme.colorScheme.onPrimaryContainer
-                            KasumiStatus.NOT_PRESENT -> MaterialTheme.colorScheme.onSurfaceVariant
-                            else -> MaterialTheme.colorScheme.onErrorContainer
-                        },
-                        modifier = Modifier.size(40.dp)
+                        tint = LocalContentColor.current,
+                        modifier = Modifier.size(40.dp),
                     )
                     Column {
                         Text(
                             text = stringResource(R.string.kasumi_kernel_title),
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Normal,
                         )
                         Text(
                             text = stringResource(
@@ -370,10 +431,10 @@ internal fun StatusTab(
                                     kasumiStatus == KasumiStatus.KERNEL_TOO_OLD ->
                                         R.string.kasumi_status_kernel_too_old
                                     else -> R.string.kasumi_status_module_too_old
-                                }
+                                },
                             ),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = LocalContentColor.current.copy(alpha = 0.8f),
                         )
                     }
                 }
@@ -383,211 +444,216 @@ internal fun StatusTab(
                     Text(
                         text = stringResource(R.string.kasumi_version_label, version),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalContentColor.current.copy(alpha = 0.8f),
                     )
                 }
             }
-        }
 
-        if (recovery.mountingDisabled) {
-            Card(
+            if (recovery.mountingDisabled) {
+                YukiCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = kasumiCardShape(),
+                    variant = YukiCardVariant.Tonal,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            YukiIcon(
+                                Icons.Filled.Warning,
+                                contentDescription = null,
+                                tint = LocalContentColor.current,
+                            )
+                            Text(
+                                text = stringResource(R.string.kasumi_recovery_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = LocalContentColor.current,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.kasumi_recovery_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LocalContentColor.current,
+                        )
+                        YukiButton(
+                            onClick = onResetRecovery,
+                            enabled = !recoveryResetting,
+                            style = YukiButtonStyle.Destructive,
+                        ) {
+                            Text(stringResource(R.string.kasumi_recovery_reset))
+                        }
+                    }
+                }
+            }
+
+            YukiCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = kasumiCardShape(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
+                variant = YukiCardVariant.Filled,
+                contentPadding = PaddingValues(16.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        YukiIcon(
-                            Icons.Filled.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Text(
-                            text = stringResource(R.string.kasumi_recovery_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.kasumi_recovery_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Button(
-                        onClick = onResetRecovery,
-                        enabled = !recoveryResetting,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        )
-                    ) {
-                        Text(stringResource(R.string.kasumi_recovery_reset))
-                    }
-                }
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = kasumiCardShape(),
-            colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-            elevation = getCardElevation()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.kasumi_storage),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     if (storageInfo.type != "unknown") {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = if (storageInfo.type == "tmpfs" || storageInfo.type == "kasumi")
+                        YukiBadge(
+                            text = storageInfo.type.uppercase(),
+                            containerColor = if (storageInfo.type == "tmpfs" || storageInfo.type == "kasumi") {
                                 MaterialTheme.colorScheme.primaryContainer
-                            else
+                            } else {
                                 MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = storageInfo.type.uppercase(),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            },
+                            contentColor = if (storageInfo.type == "tmpfs" || storageInfo.type == "kasumi") {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                LinearProgressIndicator(
-                    progress = { storageInfo.percent.removeSuffix("%").toFloatOrNull()?.div(100) ?: 0f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                YukiLinearProgress(
+                    progress = storageInfo.percent.removeSuffix("%").toFloatOrNull()?.div(100) ?: 0f,
+                    thickness = 8.dp,
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = mountBaseText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         text = "${storageInfo.used} / ${storageInfo.size}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StatCard(
+                    modifier = Modifier.weight(1f),
+                    value = modules.size.toString(),
+                    label = stringResource(R.string.kasumi_modules_count),
+                )
+                StatCard(
+                    modifier = Modifier.weight(1f),
+                    value = if (kasumiStatus == KasumiStatus.AVAILABLE) {
+                        systemInfo.kasumiModuleIds.size.toString()
+                    } else {
+                        "❌"
+                    },
+                    label = stringResource(R.string.kasumi_stats_kasumi),
+                )
+            }
+        }
+
+        Column(modifier = Modifier.padding(horizontal = 0.dp)) {
+            ConfigSection(stringResource(R.string.kasumi_system_info)) {
+                InfoRow(label = stringResource(R.string.kasumi_info_kernel), value = systemInfo.kernel)
+                InfoRow(label = stringResource(R.string.kasumi_info_mount_base), value = mountBaseText)
+                InfoRow(
+                    label = stringResource(R.string.kasumi_runtime_views),
+                    value = when (systemInfo.viewsEnabled) {
+                        true -> stringResource(R.string.kasumi_views_on)
+                        false -> stringResource(R.string.kasumi_views_off)
+                        null -> "—"
+                    },
+                )
+
+                if (systemInfo.activeMounts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.kasumi_info_active_mounts),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    systemInfo.activeMounts.take(5).forEach { mount ->
+                        Text(
+                            text = "  • $mount",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    if (systemInfo.activeMounts.size > 5) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.kasumi_info_more_mounts,
+                                systemInfo.activeMounts.size - 5,
+                                systemInfo.activeMounts.size - 5,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            StatCard(
-                modifier = Modifier.weight(1f),
-                value = modules.size.toString(),
-                label = stringResource(R.string.kasumi_modules_count)
-            )
-            StatCard(
-                modifier = Modifier.weight(1f),
-                value = if (kasumiStatus == KasumiStatus.AVAILABLE)
-                    systemInfo.kasumiModuleIds.size.toString()
-                else "❌",
-                label = stringResource(R.string.kasumi_stats_kasumi)
-            )
-        }
-
-        ConfigSection(stringResource(R.string.kasumi_system_info)) {
-
-            InfoRow(label = stringResource(R.string.kasumi_info_kernel), value = systemInfo.kernel)
-            InfoRow(label = stringResource(R.string.kasumi_info_mount_base), value = mountBaseText)
-            InfoRow(label = stringResource(R.string.kasumi_runtime_views), value = when (systemInfo.viewsEnabled) {
-                true -> stringResource(R.string.kasumi_views_on)
-                false -> stringResource(R.string.kasumi_views_off)
-                null -> "—"
-            })
-
-            if (systemInfo.activeMounts.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.kasumi_info_active_mounts),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                systemInfo.activeMounts.take(5).forEach { mount ->
-                    Text(
-                        text = "  • $mount",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                if (systemInfo.activeMounts.size > 5) {
-                    Text(
-                        text = pluralStringResource(R.plurals.kasumi_info_more_mounts, systemInfo.activeMounts.size - 5, systemInfo.activeMounts.size - 5),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        KernelHooksCard(systemInfo.hooks)
-        systemInfo.mountStats?.let { ms ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = kasumiCardShape(),
-                colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-                elevation = getCardElevation()
-            ) {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatCard(Modifier.weight(1f), ms.totalMounts.toString(), stringResource(R.string.kasumi_mount_total))
-                    StatCard(Modifier.weight(1f), ms.overlayfsMounts.toString(), "OverlayFS")
-                }
-            }
-        }
-
-        if (systemInfo.kasumiMismatch) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = kasumiCardShape(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            KernelHooksCard(systemInfo.hooks)
+            systemInfo.mountStats?.let { ms ->
+                YukiCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = kasumiCardShape(),
+                    variant = YukiCardVariant.Filled,
+                    contentPadding = PaddingValues(16.dp),
                 ) {
-                    YukiIcon(
-                        Icons.Filled.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Text(
-                        text = systemInfo.mismatchMessage ?: stringResource(R.string.kasumi_mismatch_default),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatCard(Modifier.weight(1f), ms.totalMounts.toString(), stringResource(R.string.kasumi_mount_total))
+                        StatCard(Modifier.weight(1f), ms.overlayfsMounts.toString(), "OverlayFS")
+                    }
+                }
+            }
+
+            if (systemInfo.kasumiMismatch) {
+                YukiCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = kasumiCardShape(),
+                    variant = YukiCardVariant.Tonal,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        YukiIcon(
+                            Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = LocalContentColor.current,
+                        )
+                        Text(
+                            text = systemInfo.mismatchMessage ?: stringResource(R.string.kasumi_mismatch_default),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LocalContentColor.current,
+                        )
+                    }
                 }
             }
         }
@@ -598,30 +664,28 @@ internal fun StatusTab(
 private fun StatCard(
     modifier: Modifier = Modifier,
     value: String,
-    label: String
+    label: String,
 ) {
-    Card(
+    YukiCard(
         modifier = modifier,
         shape = kasumiCardShape(),
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = getCardElevation()
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(16.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Normal
+                fontWeight = FontWeight.Normal,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -643,10 +707,17 @@ internal fun SettingSwitch(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
     icon: ImageVector = Icons.Filled.Settings,
-    position: MoreSettingsItemPosition = MoreSettingsItemPosition.Middle,
+    position: YukiItemPosition = YukiItemPosition.Middle,
 ) {
-    SwitchSettingItem(icon = icon, title = title, summary = subtitle, checked = checked,
-        enabled = enabled, groupPosition = position, onChange = onCheckedChange)
+    YukiSwitchItem(
+        icon = icon,
+        title = title,
+        summary = subtitle,
+        checked = checked,
+        enabled = enabled,
+        position = position,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @Composable
@@ -658,7 +729,7 @@ internal fun SettingTextField(
     onConfirm: () -> Unit,
     enabled: Boolean = true,
     placeholder: String = "",
-    position: MoreSettingsItemPosition = MoreSettingsItemPosition.Middle,
+    position: YukiItemPosition = YukiItemPosition.Middle,
 ) {
     var isEditing by remember { mutableStateOf(false) }
     val motion = LocalYukiMotion.current
@@ -666,32 +737,32 @@ internal fun SettingTextField(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp)
+                .padding(vertical = 4.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
                     )
                 }
                 IconButton(
                     onClick = { isEditing = !isEditing },
-                    enabled = enabled
+                    enabled = enabled,
                 ) {
                     YukiIcon(
                         imageVector = if (isEditing) Icons.Filled.Check else Icons.Filled.Edit,
-                        contentDescription = null
+                        contentDescription = null,
                     )
                 }
             }
@@ -707,23 +778,26 @@ internal fun SettingTextField(
             ) { editing ->
                 Box(Modifier.then(if (editing != isEditing) Modifier.clearAndSetSemantics {} else Modifier)) {
                     if (editing) {
-                        YukiOutlinedTextField(
+                        YukiTextField(
                             value = value,
                             onValueChange = onValueChange,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 8.dp),
-                            placeholder = { if (placeholder.isNotEmpty()) Text(placeholder) },
+                            placeholder = placeholder.ifEmpty { null },
                             singleLine = true,
                             enabled = enabled && isEditing,
                             trailingIcon = {
-                                IconButton(enabled = enabled && isEditing, onClick = {
-                                    onConfirm()
-                                    isEditing = false
-                                }) {
+                                IconButton(
+                                    enabled = enabled && isEditing,
+                                    onClick = {
+                                        onConfirm()
+                                        isEditing = false
+                                    },
+                                ) {
                                     YukiIcon(Icons.Filled.Done, contentDescription = null)
                                 }
-                            }
+                            },
                         )
                     } else if (value.isNotEmpty()) {
                         Text(
@@ -731,7 +805,7 @@ internal fun SettingTextField(
                             modifier = Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -742,164 +816,160 @@ internal fun SettingTextField(
 
 @Composable
 internal fun MapsSpoofCard(
-    snackbarHostState: SnackbarController
+    snackbarHostState: SnackbarController,
 ) {
-    val context = LocalContext.current
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     var showClearConfirm by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var tIno by remember { mutableStateOf("") }
+    var tDev by remember { mutableStateOf("0") }
+    var sIno by remember { mutableStateOf("") }
+    var sDev by remember { mutableStateOf("0") }
+    var path by remember { mutableStateOf("") }
 
-    if (showClearConfirm) {
-        YukiAlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(R.string.kasumi_maps_clear)) },
-            text = { Text(stringResource(R.string.kasumi_maps_clear_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearConfirm = false
-                        coroutineScope.launchUi(snackbarHostState) {
-                            if (KasumiManager.clearMapsRules()) {
-                                snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_cleared))
-                            } else {
-                                snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_clear_failed))
-                            }
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.kasumi_rules_clear), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text(stringResource(R.string.kasumi_rules_cancel))
+    YukiDialog(
+        visible = showClearConfirm,
+        title = stringResource(R.string.kasumi_maps_clear),
+        message = stringResource(R.string.kasumi_maps_clear_confirm),
+        onDismissRequest = { showClearConfirm = false },
+        confirmText = stringResource(R.string.kasumi_rules_clear),
+        destructive = true,
+        onConfirm = {
+            showClearConfirm = false
+            coroutineScope.launchUi(snackbarHostState) {
+                if (KasumiManager.clearMapsRules()) {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_cleared))
+                } else {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_clear_failed))
                 }
             }
-        )
-    }
+        },
+        dismissText = stringResource(R.string.kasumi_rules_cancel),
+    )
 
-    if (showAddDialog) {
-        var tIno by remember { mutableStateOf("") }
-        var tDev by remember { mutableStateOf("0") }
-        var sIno by remember { mutableStateOf("") }
-        var sDev by remember { mutableStateOf("0") }
-        var path by remember { mutableStateOf("") }
-        YukiAlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text(stringResource(R.string.kasumi_maps_add_rule)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    YukiOutlinedTextField(
-                        value = tIno,
-                        onValueChange = { tIno = it },
-                        label = { Text(stringResource(R.string.kasumi_maps_target_ino)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    YukiOutlinedTextField(
-                        value = tDev,
-                        onValueChange = { tDev = it },
-                        label = { Text(stringResource(R.string.kasumi_maps_target_dev)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    YukiOutlinedTextField(
-                        value = sIno,
-                        onValueChange = { sIno = it },
-                        label = { Text(stringResource(R.string.kasumi_maps_spoof_ino)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    YukiOutlinedTextField(
-                        value = sDev,
-                        onValueChange = { sDev = it },
-                        label = { Text(stringResource(R.string.kasumi_maps_spoof_dev)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    YukiOutlinedTextField(
-                        value = path,
-                        onValueChange = { path = it },
-                        label = { Text(stringResource(R.string.kasumi_maps_spoof_path)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val ti = tIno.trim().toLongOrNull()
-                        val td = tDev.trim().toLongOrNull() ?: 0L
-                        val si = sIno.trim().toLongOrNull()
-                        val sd = sDev.trim().toLongOrNull() ?: 0L
-                        val p = path.trim()
-                        if (ti != null && si != null && p.isNotEmpty()) {
-                            showAddDialog = false
-                            coroutineScope.launchUi(snackbarHostState) {
-                                if (KasumiManager.addMapsRule(ti, td, si, sd, p)) {
-                                    snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_add_success))
-                                } else {
-                                    snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_add_failed))
-                                }
-                            }
-                        }
+    YukiDialog(
+        visible = showAddDialog,
+        title = stringResource(R.string.kasumi_maps_add_rule),
+        onDismissRequest = { showAddDialog = false },
+        confirmText = stringResource(R.string.kasumi_maps_add_action),
+        confirmEnabled = tIno.trim().toLongOrNull() != null &&
+            sIno.trim().toLongOrNull() != null &&
+            path.trim().isNotEmpty(),
+        onConfirm = {
+            val ti = tIno.trim().toLongOrNull()
+            val td = tDev.trim().toLongOrNull() ?: 0L
+            val si = sIno.trim().toLongOrNull()
+            val sd = sDev.trim().toLongOrNull() ?: 0L
+            val p = path.trim()
+            if (ti != null && si != null && p.isNotEmpty()) {
+                showAddDialog = false
+                coroutineScope.launchUi(snackbarHostState) {
+                    if (KasumiManager.addMapsRule(ti, td, si, sd, p)) {
+                        snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_add_success))
+                    } else {
+                        snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_maps_add_failed))
                     }
-                ) {
-                    Text(stringResource(R.string.kasumi_maps_add_action))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text(stringResource(R.string.kasumi_rules_cancel))
                 }
             }
-        )
+        },
+        dismissText = stringResource(R.string.kasumi_rules_cancel),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                .yukiDialogVerticalScroll(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            YukiTextField(
+                value = tIno,
+                onValueChange = { tIno = it },
+                title = stringResource(R.string.kasumi_maps_target_ino),
+                label = { Text(stringResource(R.string.kasumi_maps_target_ino)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            YukiTextField(
+                value = tDev,
+                onValueChange = { tDev = it },
+                title = stringResource(R.string.kasumi_maps_target_dev),
+                label = { Text(stringResource(R.string.kasumi_maps_target_dev)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            YukiTextField(
+                value = sIno,
+                onValueChange = { sIno = it },
+                title = stringResource(R.string.kasumi_maps_spoof_ino),
+                label = { Text(stringResource(R.string.kasumi_maps_spoof_ino)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            YukiTextField(
+                value = sDev,
+                onValueChange = { sDev = it },
+                title = stringResource(R.string.kasumi_maps_spoof_dev),
+                label = { Text(stringResource(R.string.kasumi_maps_spoof_dev)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            YukiTextField(
+                value = path,
+                onValueChange = { path = it },
+                title = stringResource(R.string.kasumi_maps_spoof_path),
+                label = { Text(stringResource(R.string.kasumi_maps_spoof_path)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+        }
     }
 
-    Card(
+    YukiCard(
         modifier = Modifier.fillMaxWidth(),
         shape = kasumiCardShape(),
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = getCardElevation()
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.kasumi_maps_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-            Text(
-                text = stringResource(R.string.kasumi_maps_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Text(
+            text = stringResource(R.string.kasumi_maps_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        Text(
+            text = stringResource(R.string.kasumi_maps_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            YukiButton(
+                onClick = { showClearConfirm = true },
+                style = YukiButtonStyle.Destructive,
+                modifier = Modifier.weight(1f),
             ) {
-                OutlinedButton(
-                    onClick = { showClearConfirm = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    YukiIcon(Icons.Filled.Delete, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.kasumi_maps_clear_action))
-                }
-                FilledTonalButton(
-                    onClick = { showAddDialog = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    YukiIcon(Icons.Filled.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.kasumi_maps_add_action))
-                }
+                YukiIcon(Icons.Filled.Delete, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.kasumi_maps_clear_action))
+            }
+            YukiButton(
+                onClick = {
+                    tIno = ""
+                    tDev = "0"
+                    sIno = ""
+                    sDev = "0"
+                    path = ""
+                    showAddDialog = true
+                },
+                style = YukiButtonStyle.Tonal,
+                modifier = Modifier.weight(1f),
+            ) {
+                YukiIcon(Icons.Filled.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.kasumi_maps_add_action))
             }
         }
     }
@@ -910,49 +980,40 @@ internal fun RulesTab(
     activeRules: List<KasumiManager.ActiveRule>,
     kasumiStatus: KasumiStatus,
     onRefresh: () -> Unit,
-    onClearAll: () -> Unit
+    onClearAll: () -> Unit,
 ) {
     var showClearDialog by remember { mutableStateOf(false) }
+    val overscroll = rememberYukiLazyOverscroll()
 
-    if (showClearDialog) {
-        YukiAlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text(stringResource(R.string.kasumi_rules_clear_all)) },
-            text = { Text(stringResource(R.string.kasumi_rules_clear_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDialog = false
-                        onClearAll()
-                    }
-                ) {
-                    Text(stringResource(R.string.kasumi_rules_clear), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text(stringResource(R.string.kasumi_rules_cancel))
-                }
-            }
-        )
-    }
+    YukiDialog(
+        visible = showClearDialog,
+        title = stringResource(R.string.kasumi_rules_clear_all),
+        message = stringResource(R.string.kasumi_rules_clear_confirm),
+        onDismissRequest = { showClearDialog = false },
+        confirmText = stringResource(R.string.kasumi_rules_clear),
+        destructive = true,
+        onConfirm = {
+            showClearDialog = false
+            onClearAll()
+        },
+        dismissText = stringResource(R.string.kasumi_rules_cancel),
+    )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(16.dp),
     ) {
         if (kasumiStatus != KasumiStatus.AVAILABLE) {
-            Card(
+            YukiCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = kasumiCardShape(),
-                colors = getCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
-                elevation = getCardElevation()
+                variant = YukiCardVariant.Filled,
+                contentPadding = PaddingValues(16.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     YukiIcon(Icons.Filled.Info, contentDescription = null)
                     Text(stringResource(R.string.kasumi_rules_not_available))
@@ -965,23 +1026,22 @@ internal fun RulesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(
+            YukiButton(
                 onClick = onRefresh,
-                modifier = Modifier.weight(1f)
+                style = YukiButtonStyle.Secondary,
+                modifier = Modifier.weight(1f),
             ) {
                 YukiIcon(Icons.Filled.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.kasumi_rules_refresh))
             }
 
-            OutlinedButton(
+            YukiButton(
                 onClick = { showClearDialog = true },
+                style = YukiButtonStyle.Destructive,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
             ) {
                 YukiIcon(Icons.Filled.Delete, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -992,14 +1052,15 @@ internal fun RulesTab(
         Text(
             text = pluralStringResource(R.plurals.kasumi_rules_count, activeRules.size, activeRules.size),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(bottom = 8.dp),
         )
 
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+            overscrollEffect = overscroll,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            itemsIndexed(activeRules) { index, rule ->
-                RuleItem(rule, index, activeRules.size)
+            itemsIndexed(activeRules) { _, rule ->
+                RuleItem(rule)
             }
 
             if (activeRules.isEmpty()) {
@@ -1008,11 +1069,11 @@ internal fun RulesTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(32.dp),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = stringResource(R.string.kasumi_rules_empty),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -1022,42 +1083,37 @@ internal fun RulesTab(
 }
 
 @Composable
-private fun RuleItem(rule: KasumiManager.ActiveRule, index: Int = 0, count: Int = 1) {
-    Card(
+private fun RuleItem(rule: KasumiManager.ActiveRule) {
+    YukiCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = ListItemDefaults.segmentedShapes(index, count).shape,
-        colors = getCardColors(MaterialTheme.colorScheme.surfaceContainer),
-        elevation = getCardElevation()
+        variant = YukiCardVariant.Filled,
+        contentPadding = PaddingValues(16.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = when (rule.type) {
+            YukiBadge(
+                text = when (rule.type) {
+                    "mount_hide" -> "MOUNT_HIDE"
+                    "maps_spoof" -> "MAPS_SPOOF"
+                    "statfs_spoof" -> "STATFS_SPOOF"
+                    "selinux_fix" -> "SELINUX_GUARD"
+                    "stealth" -> "STEALTH"
+                    else -> rule.type.uppercase()
+                },
+                containerColor = when (rule.type) {
                     "hide", "mount_hide", "stealth" -> MaterialTheme.colorScheme.tertiaryContainer
                     "add", "inject", "merge" -> MaterialTheme.colorScheme.primaryContainer
                     else -> MaterialTheme.colorScheme.secondaryContainer
-                }
-            ) {
-                Text(
-                    text = when (rule.type) {
-                        "mount_hide" -> "MOUNT_HIDE"
-                        "maps_spoof" -> "MAPS_SPOOF"
-                        "statfs_spoof" -> "STATFS_SPOOF"
-                        "selinux_fix" -> "SELINUX_GUARD"
-                        "stealth" -> "STEALTH"
-                        else -> rule.type.uppercase()
-                    },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                },
+                contentColor = when (rule.type) {
+                    "hide", "mount_hide", "stealth" -> MaterialTheme.colorScheme.onTertiaryContainer
+                    "add", "inject", "merge" -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                },
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 val displayText = when (rule.type) {
@@ -1070,12 +1126,22 @@ private fun RuleItem(rule: KasumiManager.ActiveRule, index: Int = 0, count: Int 
                 }
                 ScrollableRuleText(
                     text = displayText,
-                    fontFamily = if (rule.type in listOf("mount_hide", "maps_spoof", "statfs_spoof", "selinux_fix", "stealth"))
-                        FontFamily.Default else FontFamily.Monospace,
+                    fontFamily = if (rule.type in listOf("mount_hide", "maps_spoof", "statfs_spoof", "selinux_fix", "stealth")) {
+                        FontFamily.Default
+                    } else {
+                        FontFamily.Monospace
+                    },
                 )
                 if (rule.hideState != null) {
-                    Text(userHideStatus(rule), style = MaterialTheme.typography.bodySmall,
-                        color = if (rule.hideState == 3) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        userHideStatus(rule),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (rule.hideState == 3) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
                 }
                 if (rule.target != null) {
                     ScrollableRuleText(
@@ -1095,17 +1161,11 @@ private fun RuleItem(rule: KasumiManager.ActiveRule, index: Int = 0, count: Int 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (rule.bypass) {
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        YukiBadge(
+                            text = stringResource(R.string.kasumi_hide_scope_global),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.kasumi_hide_scope_global),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -1113,9 +1173,12 @@ private fun RuleItem(rule: KasumiManager.ActiveRule, index: Int = 0, count: Int 
     }
 }
 
-
 @Composable
-private fun ScrollableRuleText(text: String, fontFamily: FontFamily, color: Color = LocalContentColor.current) {
+private fun ScrollableRuleText(
+    text: String,
+    fontFamily: FontFamily,
+    color: Color = LocalContentColor.current,
+) {
     val scrollState = rememberScrollState()
     LaunchedEffect(text) { scrollState.scrollTo(0) }
     Text(
@@ -1130,17 +1193,15 @@ private fun ScrollableRuleText(text: String, fontFamily: FontFamily, color: Colo
     )
 }
 
-enum class LogLevel(displayNameRes: Int, color: Color, tag: String) {
+enum class LogLevel(val displayNameRes: Int, val color: Color, val tag: String) {
     VERBOSE(R.string.kasumi_logs_filter_verbose, Color(0xFF9C27B0), "VERBOSE"),
     DEBUG(R.string.kasumi_logs_filter_debug, Color(0xFF4CAF50), "DEBUG"),
     INFO(R.string.kasumi_logs_filter_info, Color(0xFF2196F3), "INFO"),
     WARN(R.string.kasumi_logs_filter_warn, Color(0xFFFF9800), "WARN"),
-    ERROR(R.string.kasumi_logs_filter_error, Color(0xFFF44336), "ERROR");
-
-    val displayNameRes: Int = displayNameRes
-    val color: Color = color
-    val tag: String = tag
+    ERROR(R.string.kasumi_logs_filter_error, Color(0xFFF44336), "ERROR"),
 }
+
+private enum class KasumiLogAction { Copy, Clear, Filter }
 
 private val taggedLogLevel = Regex("\\[(VERBOSE|DEBUG|INFO|WARN(?:ING)?|ERROR)]", RegexOption.IGNORE_CASE)
 
@@ -1160,11 +1221,13 @@ internal fun LogsTab(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val extendedColors = LocalYukiExtendedColors.current
     val snackbarHostState = rememberSnackbarController()
     val coroutineScope = rememberCoroutineScope()
 
     var selectedLogLevels by remember { mutableStateOf(emptySet<LogLevel>()) }
-    var filterExpanded by remember { mutableStateOf(false) }
+    var actionsExpanded by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
     var sourceExpanded by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -1193,18 +1256,51 @@ internal fun LogsTab(
         }.joinToString("\n")
     }
 
-    if (clearConfirm) YukiAlertDialog(
+    YukiDialog(
+        visible = clearConfirm,
+        title = stringResource(R.string.kasumi_logs_clear),
+        message = stringResource(R.string.kasumi_logs_clear_confirm),
         onDismissRequest = { clearConfirm = false },
-        title = { Text(stringResource(R.string.kasumi_logs_clear)) },
-        text = { Text(stringResource(R.string.kasumi_logs_clear_confirm)) },
-        confirmButton = { TextButton(onClick = { clearConfirm = false; onClearLog() }) { Text(stringResource(android.R.string.ok)) } },
-        dismissButton = { TextButton(onClick = { clearConfirm = false }) { Text(stringResource(android.R.string.cancel)) } },
+        confirmText = stringResource(android.R.string.ok),
+        destructive = true,
+        onConfirm = {
+            clearConfirm = false
+            onClearLog()
+        },
+        dismissText = stringResource(android.R.string.cancel),
     )
 
-    val annotatedLogContent = remember(filteredLogContent) {
+    val filterOptions = LogLevel.entries.map { level ->
+        YukiSingleChoiceOption(
+            value = level,
+            title = stringResource(level.displayNameRes),
+        )
+    }
+    YukiMultiChoiceDialog(
+        visible = showFilterDialog,
+        title = stringResource(R.string.kasumi_logs_filter),
+        options = filterOptions,
+        initialSelection = selectedLogLevels,
+        onConfirm = { selectedLogLevels = it },
+        onDismissRequest = { showFilterDialog = false },
+        neutralText = stringResource(R.string.kasumi_logs_filter_all),
+        onNeutralAction = {
+            selectedLogLevels = emptySet()
+            showFilterDialog = false
+        },
+    )
+
+    val annotatedLogContent = remember(filteredLogContent, extendedColors) {
         buildAnnotatedString {
             filteredLogContent.lines().forEach { line ->
-                val color = logLevelOf(line)?.color ?: Color.White
+                val color = when (logLevelOf(line)) {
+                    LogLevel.VERBOSE -> extendedColors.logVerbose
+                    LogLevel.DEBUG -> extendedColors.logDebug
+                    LogLevel.INFO -> extendedColors.logInfo
+                    LogLevel.WARN -> extendedColors.logWarn
+                    LogLevel.ERROR -> extendedColors.logError
+                    null -> Color.White
+                }
                 withStyle(style = SpanStyle(color = color)) {
                     append(line)
                 }
@@ -1216,9 +1312,8 @@ internal fun LogsTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(16.dp),
     ) {
-
         KasumiLogActions {
             val motion = LocalYukiMotion.current
             AnimatedContent(
@@ -1232,7 +1327,7 @@ internal fun LogsTab(
             ) { searching ->
                 Row(
                     modifier = Modifier.fillMaxWidth().then(
-                        if (searching != searchExpanded) Modifier.clearAndSetSemantics {} else Modifier
+                        if (searching != searchExpanded) Modifier.clearAndSetSemantics {} else Modifier,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1241,15 +1336,13 @@ internal fun LogsTab(
                         LaunchedEffect(searchExpanded) {
                             if (searchExpanded) searchFocus.requestFocus()
                         }
-                        YukiOutlinedTextField(
+                        YukiTextField(
                             value = search,
                             onValueChange = { search = it },
                             enabled = searchExpanded,
                             modifier = Modifier.weight(1f).focusRequester(searchFocus),
                             singleLine = true,
-                            placeholder = {
-                                Text(stringResource(R.string.kasumi_logs_search), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
+                            placeholder = stringResource(R.string.kasumi_logs_search),
                             trailingIcon = {
                                 IconButton(enabled = searchExpanded, onClick = { closeSearch() }) {
                                     YukiIcon(Icons.Filled.Close, stringResource(R.string.close))
@@ -1263,27 +1356,41 @@ internal fun LogsTab(
                         )
                     } else {
                         Box(Modifier.weight(1f)) {
-                            FilledTonalButton(enabled = !searchExpanded, onClick = { sourceExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            YukiButton(
+                                enabled = !searchExpanded,
+                                onClick = { sourceExpanded = true },
+                                style = YukiButtonStyle.Tonal,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
                                 Text(
                                     stringResource(if (showKernelLog) R.string.kasumi_logs_kernel else R.string.kasumi_logs_daemon),
-                                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 YukiExpandArrow(sourceExpanded && !searchExpanded, Modifier.size(18.dp))
                             }
-                            DropdownMenu(expanded = sourceExpanded && !searchExpanded, onDismissRequest = { sourceExpanded = false }) {
-                                listOf(false, true).forEach { kernel ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(if (kernel) R.string.kasumi_logs_kernel else R.string.kasumi_logs_daemon)) },
-                                        trailingIcon = {
-                                            if (showKernelLog == kernel) YukiIcon(Icons.Filled.Check, null)
-                                        },
-                                        onClick = {
-                                            sourceExpanded = false
-                                            if (showKernelLog != kernel) onToggleLogType()
-                                        },
-                                    )
-                                }
-                            }
+                            YukiDropdownMenu(
+                                expanded = sourceExpanded && !searchExpanded,
+                                onDismissRequest = { sourceExpanded = false },
+                                showSelectionCheckmark = true,
+                                items = listOf(
+                                    YukiMenuEntry(
+                                        value = false,
+                                        title = stringResource(R.string.kasumi_logs_daemon),
+                                        selected = !showKernelLog,
+                                    ),
+                                    YukiMenuEntry(
+                                        value = true,
+                                        title = stringResource(R.string.kasumi_logs_kernel),
+                                        selected = showKernelLog,
+                                    ),
+                                ),
+                                onItemClick = { clicked ->
+                                    sourceExpanded = false
+                                    if (showKernelLog != clicked.value) onToggleLogType()
+                                },
+                            )
                         }
                         IconButton(enabled = !searchExpanded, onClick = { searchExpanded = true }) {
                             YukiIcon(Icons.Filled.Search, stringResource(R.string.kasumi_logs_search))
@@ -1296,97 +1403,62 @@ internal fun LogsTab(
             }
 
             Box {
-                IconButton(onClick = { filterExpanded = true }) {
+                IconButton(onClick = { actionsExpanded = true }) {
                     YukiIcon(
                         Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.kasumi_logs_actions),
                         tint = if (selectedLogLevels.isEmpty()) LocalContentColor.current else MaterialTheme.colorScheme.primary,
                     )
                 }
-                DropdownMenu(
-                    expanded = filterExpanded,
-                    onDismissRequest = { filterExpanded = false },
-                    modifier = Modifier.widthIn(min = 180.dp)
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.kasumi_logs_copy)) },
-                        leadingIcon = { YukiIcon(Icons.Filled.ContentCopy, null) },
-                        onClick = {
-                            filterExpanded = false
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip = android.content.ClipData.newPlainText("Kasumi Log", filteredLogContent)
-                            clipboard.setPrimaryClip(clip)
-                            coroutineScope.launchUi(snackbarHostState) {
-                                snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_logs_copy_success))
+                YukiDropdownMenu(
+                    expanded = actionsExpanded,
+                    onDismissRequest = { actionsExpanded = false },
+                    items = listOf(
+                        YukiMenuEntry(
+                            value = KasumiLogAction.Filter,
+                            title = stringResource(R.string.kasumi_logs_filter),
+                            icon = Icons.Filled.FilterList,
+                        ),
+                        YukiMenuEntry(
+                            value = KasumiLogAction.Copy,
+                            title = stringResource(R.string.kasumi_logs_copy),
+                            icon = Icons.Filled.ContentCopy,
+                            dividerBefore = true,
+                        ),
+                        YukiMenuEntry(
+                            value = KasumiLogAction.Clear,
+                            title = stringResource(R.string.kasumi_logs_clear),
+                            icon = Icons.Filled.Delete,
+                            enabled = !showKernelLog,
+                        ),
+                    ),
+                    onItemClick = { clicked ->
+                        actionsExpanded = false
+                        when (clicked.value) {
+                            KasumiLogAction.Filter -> showFilterDialog = true
+                            KasumiLogAction.Copy -> {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                val clip = android.content.ClipData.newPlainText("Kasumi Log", filteredLogContent)
+                                clipboard.setPrimaryClip(clip)
+                                coroutineScope.launchUi(snackbarHostState) {
+                                    snackbarHostState.showSnackbar(resources.getString(R.string.kasumi_logs_copy_success))
+                                }
                             }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.kasumi_logs_clear)) },
-                        leadingIcon = { YukiIcon(Icons.Filled.Delete, null) },
-                        enabled = !showKernelLog,
-                        onClick = { filterExpanded = false; clearConfirm = true },
-                    )
-                    HorizontalDivider()
-                    Column(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.kasumi_logs_filter),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                        FilterChip(
-                            selected = selectedLogLevels.isEmpty(),
-                            onClick = {
-                                selectedLogLevels = emptySet()
-                                filterExpanded = false
-                            },
-                            label = { Text(stringResource(R.string.kasumi_logs_filter_all)) },
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        FlowRow(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            LogLevel.entries.forEach { level ->
-                                FilterChip(
-                                    selected = level in selectedLogLevels,
-                                    onClick = {
-                                        selectedLogLevels = if (level in selectedLogLevels) {
-                                            selectedLogLevels - level
-                                        } else {
-                                            selectedLogLevels + level
-                                        }
-                                    },
-                                    label = { Text(stringResource(level.displayNameRes)) },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(level.color, shape = RoundedCornerShape(4.dp))
-                                        )
-                                    }
-                                )
-                            }
+                            KasumiLogAction.Clear -> clearConfirm = true
                         }
-                    }
-                }
+                    },
+                )
             }
         }
 
-        Card(
+        YukiCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             shape = kasumiCardShape(),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF1E1E1E)
-            )
+            variant = YukiCardVariant.Filled,
+            containerColor = Color(0xFF1E1E1E),
+            contentColor = Color.White,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val scrollState = rememberScrollState()
@@ -1395,18 +1467,18 @@ internal fun LogsTab(
                     text = annotatedLogContent,
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(scrollState)
+                        .yukiVerticalScroll(scrollState)
                         .padding(12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
                 )
 
                 SnackbarHost(
                     hostState = snackbarHostState.hostState,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(16.dp)
+                        .padding(16.dp),
                 )
             }
         }
@@ -1414,8 +1486,9 @@ internal fun LogsTab(
 }
 
 private fun CoroutineScope.launchUi(snackbar: SnackbarController, action: suspend () -> Unit) = launch {
-    try { action() }
-    catch (error: Exception) {
+    try {
+        action()
+    } catch (error: Exception) {
         if (error is CancellationException) throw error
         snackbar.showSnackbar(error.message ?: "Operation failed")
     }

@@ -6,28 +6,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import org.rouyashiki.yukisu.Natives
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiAlertDialog
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.screen.SettingItem
-import org.rouyashiki.yukisu.ui.util.getKsud
+import com.itos.coui.dialog.CouiDialogDefaults
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.rouyashiki.yukisu.Natives
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.kit.YukiDialog
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.screen.SettingItem
+import org.rouyashiki.yukisu.ui.util.getKsud
 
 internal const val DEFAULT_SU_PATH = "/system/bin/su"
 
@@ -114,77 +119,75 @@ internal fun SuPathSetting(
         },
     )
 
-    if (showDialog) {
-        val valid = isValidSuPath(input)
-        YukiAlertDialog(
-            onDismissRequest = { if (!saving) showDialog = false },
-            title = { Text(title) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.su_compat_path_help))
-                    Spacer(Modifier.height(12.dp))
-                    YukiOutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it; error = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !saving,
-                        singleLine = true,
-                        label = { Text(title) },
-                        isError = !valid || error != null,
-                        supportingText = {
-                            if (!valid) Text(stringResource(R.string.su_compat_path_invalid))
-                        },
-                    )
-                    error?.let { message ->
-                        Text(
-                            stringResource(message),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    TextButton(
-                        enabled = !saving,
-                        onClick = { input = DEFAULT_SU_PATH; error = null },
-                    ) {
-                        Text(stringResource(R.string.su_compat_path_reset))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(enabled = !saving, onClick = { showDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = enabled && valid && !saving,
-                    onClick = {
-                        val requested = input
-                        saving = true
-                        onSavingChange(true)
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            withContext(NonCancellable) {
-                                try {
-                                    val (saveError, currentPath) = featureReads.change {
-                                        changeSuPath(requested, save, pathQuery.load)
-                                    }
-                                    if (currentPath != null || saveError == null) path = currentPath
-                                    error = saveError
-                                    if (error == null) {
-                                        showDialog = false
-                                    }
-                                } finally {
-                                    saving = false
-                                    onSavingChange(false)
-                                }
-                            }
+    val valid = isValidSuPath(input)
+    YukiDialog(
+        visible = showDialog,
+        title = title,
+        message = stringResource(R.string.su_compat_path_help),
+        onDismissRequest = { if (!saving) showDialog = false },
+        confirmText = stringResource(R.string.app_profile_template_save),
+        confirmEnabled = enabled && valid && !saving,
+        onConfirm = {
+            val requested = input
+            saving = true
+            onSavingChange(true)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) {
+                    try {
+                        val (saveError, currentPath) = featureReads.change {
+                            changeSuPath(requested, save, pathQuery.load)
                         }
-                    },
-                ) {
-                    if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Text(stringResource(R.string.app_profile_template_save))
+                        if (currentPath != null || saveError == null) path = currentPath
+                        error = saveError
+                        if (error == null) {
+                            showDialog = false
+                        }
+                    } finally {
+                        saving = false
+                        onSavingChange(false)
+                    }
                 }
-            },
-        )
+            }
+        },
+        dismissText = stringResource(R.string.cancel),
+        onDismissAction = { if (!saving) showDialog = false },
+        neutralText = stringResource(R.string.su_compat_path_reset),
+        onNeutralAction = {
+            if (!saving) {
+                input = DEFAULT_SU_PATH
+                error = null
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiDialogDefaults.contentPadding),
+        ) {
+            Spacer(Modifier.height(4.dp))
+            YukiTextField(
+                value = input,
+                onValueChange = { input = it; error = null },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !saving,
+                singleLine = true,
+                title = title,
+                label = { Text(title) },
+                isError = !valid || error != null,
+                supportingText = if (!valid) {
+                    { Text(stringResource(R.string.su_compat_path_invalid)) }
+                } else {
+                    null
+                },
+            )
+            error?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(message),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }

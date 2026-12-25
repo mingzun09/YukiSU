@@ -220,8 +220,6 @@
     <string name="theme_follow_system">Predeterminado del sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
-    <string name="dynamic_color_title">Color dinámico</string>
-    <string name="dynamic_color_summary">Colores dinámicos usando temas del sistema</string>
     <string name="choose_theme_color">Elegir un color de tema</string>
     <string name="color_default">Azul</string>
     <string name="color_green">Verde</string>
@@ -313,7 +311,6 @@
     <string name="expand_menu">Expandir menú</string>
     <string name="collapse_menu">Contraer menú</string>
     <string name="scroll_to_top">Arriba</string>
-    <string name="scroll_to_bottom">Abajo</string>
     <string name="selected">Seleccionados</string>
     <string name="select">opción</string>
     <!-- BottomSheet相关 -->

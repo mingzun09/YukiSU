@@ -213,8 +213,6 @@
     <string name="theme_follow_system">সিস্টেম অনুসরণ করুন</string>
     <string name="theme_light">হালকা</string>
     <string name="theme_dark">গাঢ়</string>
-    <string name="dynamic_color_title">ডায়নামিক রঙ</string>
-    <string name="dynamic_color_summary">সিস্টেম থিম ব্যবহার করে ডায়নামিক রঙ</string>
     <string name="choose_theme_color">একটি থিম রঙ চয়ন করুন</string>
     <string name="color_default">নীল</string>
     <string name="color_green">সবুজ</string>
@@ -306,7 +304,6 @@
     <string name="expand_menu">মেনু প্রসারিত করুন</string>
     <string name="collapse_menu">মেনু বন্ধ করুন</string>
     <string name="scroll_to_top">উপরে</string>
-    <string name="scroll_to_bottom">নিচে</string>
     <string name="selected">নির্বাচিত</string>
     <string name="select">নির্বাচন করুন</string>
     <!-- BottomSheet相关 -->

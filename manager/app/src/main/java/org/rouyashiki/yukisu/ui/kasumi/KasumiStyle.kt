@@ -1,19 +1,17 @@
 package org.rouyashiki.yukisu.ui.kasumi
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,23 +20,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.itos.coui.icons.CouiIcons
 import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiIcon
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getBarColor
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.MoreSettingsItemPosition
-import org.rouyashiki.yukisu.ui.screen.moreSettings.component.SettingsControlGroup
+import org.rouyashiki.yukisu.ui.kit.YukiChipTabOption
+import org.rouyashiki.yukisu.ui.kit.YukiChipTabRow
+import org.rouyashiki.yukisu.ui.kit.YukiCompactTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiControlGroup
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiShapes
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
 
 @Composable
-internal fun kasumiCardShape(): Shape =
-    MaterialTheme.shapes.large
+internal fun kasumiCardShape(): Shape = YukiShapes.card()
 
 @Composable
 internal fun KasumiControlGroup(
-    position: MoreSettingsItemPosition = MoreSettingsItemPosition.Only,
+    position: YukiItemPosition = YukiItemPosition.Only,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SettingsControlGroup(groupPosition = position, content = content)
+    YukiControlGroup(position = position, content = content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,32 +48,23 @@ internal fun KasumiTopBar(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    val title: @Composable () -> Unit = {
-        Text(
-            stringResource(R.string.kasumi_title),
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    val navigation: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            YukiIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-        }
-    }
-    val refresh: @Composable RowScope.() -> Unit = {
-        IconButton(onClick = onRefresh) {
-            YukiIcon(Icons.Filled.Refresh, stringResource(R.string.kasumi_rules_refresh))
-        }
-    }
-    TopAppBar(
-        title = title,
-        navigationIcon = navigation,
-        actions = refresh,
-        colors = getTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+    YukiCompactTopAppBar(
+        title = {
+            Text(
+                stringResource(R.string.kasumi_title),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = { YukiTopBarBackButton(onBack = onBack) },
+        actions = {
+            YukiTopBarIconButton(
+                onClick = onRefresh,
+                icon = CouiIcons.Filled.Transfer,
+                contentDescription = stringResource(R.string.kasumi_rules_refresh),
+            )
+        },
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     )
 }
@@ -80,24 +72,26 @@ internal fun KasumiTopBar(
 @Composable
 internal fun KasumiLogActions(content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KasumiTabs(selected: KasumiTab, onSelect: (KasumiTab) -> Unit) {
-    PrimaryScrollableTabRow(
-        selectedTabIndex = selected.ordinal,
-        edgePadding = 16.dp,
-        containerColor = getBarColor(MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        KasumiTab.entries.forEach { tab ->
-            Tab(selected = selected == tab, onClick = { onSelect(tab) },
-                text = { Text(stringResource(tab.displayNameRes)) })
-        }
+    val options = KasumiTab.entries.map { tab ->
+        YukiChipTabOption(
+            key = tab,
+            label = stringResource(tab.displayNameRes),
+        )
     }
+    YukiChipTabRow(
+        items = options,
+        selectedKey = selected,
+        onSelect = onSelect,
+    )
 }

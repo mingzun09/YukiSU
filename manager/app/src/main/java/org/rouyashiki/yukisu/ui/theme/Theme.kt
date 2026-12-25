@@ -7,13 +7,28 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.paint
@@ -23,28 +38,37 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
-import org.rouyashiki.yukisu.ui.component.clickHapticFeedback
-import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.rememberYukiMotion
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
-import org.rouyashiki.yukisu.ui.motion.PageTransitionStyle
+import com.itos.coui.effect.LocalCouiContourGlowEnabled
+import com.itos.coui.menu.ProvideCouiMenuBackdrop
+import com.itos.coui.theme.CouiColor
+import com.itos.coui.theme.CouiColorScheme
+import com.itos.coui.theme.CouiPresets
+import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiDarkTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.rouyashiki.yukisu.ui.component.clickHapticFeedback
+import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
+import org.rouyashiki.yukisu.ui.motion.rememberYukiMotion
 import java.io.File
 import java.io.IOException
 
-private const val USE_WALLPAPER_COLORS = "use_wallpaper_colors"
-private const val WALLPAPER_SEED = "custom_background_seed"
+private const val VISUAL_BLUR_KEY = "coui_visual_blur"
+private const val CONTOUR_GLOW_KEY = "coui_contour_glow"
+private const val ANIMATION_BLUR_KEY = "coui_animation_blur"
 
-internal data class CustomBackground(val uri: Uri, val seed: Int?)
+internal data class CustomBackground(val uri: Uri)
 
 @Stable
 object ThemeConfig {
@@ -52,12 +76,11 @@ object ThemeConfig {
     val customBackgroundUri: Uri? get() = customBackground?.uri
     var forceDarkMode by mutableStateOf<Boolean?>(null)
     var currentTheme by mutableStateOf<ThemeColors>(ThemeColors.Default)
-    var useDynamicColor by mutableStateOf(false)
-    var useWallpaperColors by mutableStateOf(false)
-        internal set
-    internal val wallpaperColorSeed: Int? get() = if (useWallpaperColors) customBackground?.seed else null
-    var motionPreset by mutableStateOf(MotionPreset.QBouncy)
-    var pageTransitionStyle by mutableStateOf(PageTransitionStyle.Reveal)
+
+    // ColorOS 17 Visual Effects (质感视效)
+    var visualBlurEnabled by mutableStateOf(true)
+    var contourGlowEnabled by mutableStateOf(true)
+    var animationBlurEnabled by mutableStateOf(true)
 
     // 背景状态
     var isTransPrideUnlocked by mutableStateOf(false)
@@ -65,7 +88,6 @@ object ThemeConfig {
     var isThemeChanging by mutableStateOf(false)
     var preventBackgroundRefresh by mutableStateOf(false)
 
-    // 主题变化检测
     private var lastDarkModeState: Boolean? = null
 
     fun detectThemeChange(currentDarkMode: Boolean): Boolean {
@@ -83,11 +105,9 @@ object ThemeConfig {
 
     fun updateTheme(
         theme: ThemeColors? = null,
-        dynamicColor: Boolean? = null,
-        darkMode: Boolean? = null
+        darkMode: Boolean? = null,
     ) {
         theme?.let { currentTheme = it }
-        dynamicColor?.let { useDynamicColor = it }
         darkMode?.let { forceDarkMode = it }
     }
 
@@ -95,10 +115,9 @@ object ThemeConfig {
         customBackground = null
         forceDarkMode = null
         currentTheme = ThemeColors.Default
-        useDynamicColor = false
-        useWallpaperColors = false
-        motionPreset = MotionPreset.QBouncy
-        pageTransitionStyle = PageTransitionStyle.Reveal
+        visualBlurEnabled = true
+        contourGlowEnabled = true
+        animationBlurEnabled = true
         backgroundImageLoaded = false
         isThemeChanging = false
         preventBackgroundRefresh = false
@@ -110,9 +129,9 @@ object ThemeManager {
     private const val PREFS_NAME = "theme_prefs"
 
     fun loadColorSettings(context: Context) {
+        loadVisualEffects(context)
         loadThemeMode(context)
         loadThemeColors(context)
-        loadDynamicColorState(context)
         if (!ThemeConfig.backgroundImageLoaded &&
             (!ThemeConfig.preventBackgroundRefresh || ThemeConfig.customBackground == null)
         ) {
@@ -120,13 +139,44 @@ object ThemeManager {
         }
     }
 
+    fun loadVisualEffects(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ThemeConfig.visualBlurEnabled = prefs.getBoolean(VISUAL_BLUR_KEY, true)
+        ThemeConfig.contourGlowEnabled = prefs.getBoolean(CONTOUR_GLOW_KEY, true)
+        ThemeConfig.animationBlurEnabled = prefs.getBoolean(ANIMATION_BLUR_KEY, true)
+    }
+
+    fun saveVisualBlurEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(VISUAL_BLUR_KEY, enabled)
+        }
+        ThemeConfig.visualBlurEnabled = enabled
+    }
+
+    fun saveContourGlowEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(CONTOUR_GLOW_KEY, enabled)
+        }
+        ThemeConfig.contourGlowEnabled = enabled
+    }
+
+    fun saveAnimationBlurEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(ANIMATION_BLUR_KEY, enabled)
+        }
+        ThemeConfig.animationBlurEnabled = enabled
+    }
+
     fun saveThemeMode(context: Context, forceDark: Boolean?) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putString("theme_mode", when (forceDark) {
-                true -> "dark"
-                false -> "light"
-                null -> "system"
-            })
+            putString(
+                "theme_mode",
+                when (forceDark) {
+                    true -> "dark"
+                    false -> "light"
+                    null -> "system"
+                },
+            )
         }
         ThemeConfig.forceDarkMode = forceDark
     }
@@ -155,46 +205,6 @@ object ThemeManager {
         ThemeConfig.currentTheme = ThemeColors.fromName(themeName)
     }
 
-    fun saveDynamicColorState(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putBoolean("use_dynamic_color", enabled)
-        }
-        ThemeConfig.useDynamicColor = enabled
-    }
-
-
-    fun loadDynamicColorState(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        ThemeConfig.useDynamicColor = prefs.getBoolean("use_dynamic_color", true)
-        ThemeConfig.useWallpaperColors = prefs.getBoolean(USE_WALLPAPER_COLORS, false)
-    }
-
-    fun saveMotionPreset(context: Context, preset: MotionPreset) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putString("motion_preset", preset.persistedValue)
-        }
-        ThemeConfig.motionPreset = preset
-    }
-
-    fun loadMotionPreset(context: Context) {
-        val savedValue = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString("motion_preset", null)
-        ThemeConfig.motionPreset = MotionPreset.fromPersistedValue(savedValue)
-    }
-
-    fun savePageTransitionStyle(context: Context, style: PageTransitionStyle) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putString("page_transition_style", style.persistedValue)
-        }
-        ThemeConfig.pageTransitionStyle = style
-    }
-
-    fun loadPageTransitionStyle(context: Context) {
-        val savedValue = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString("page_transition_style", null)
-        ThemeConfig.pageTransitionStyle = PageTransitionStyle.fromPersistedValue(savedValue)
-    }
-
     fun unlockTransPride(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean("trans_pride_unlocked", true)
@@ -214,7 +224,6 @@ object BackgroundManager {
     private val changes = Mutex()
 
     suspend fun saveAndApplyCustomBackground(context: Context, uri: Uri): Boolean = changes.withLock {
-        val useWallpaperColors = ThemeConfig.useWallpaperColors
         var pendingFile: File? = null
         try {
             val background = withContext(Dispatchers.IO) {
@@ -224,7 +233,7 @@ object BackgroundManager {
                     file.outputStream().use { output -> input.copyTo(output) }
                 } ?: throw IOException("No image stream")
                 val savedUri = file.toURI().toASCIIString().toUri()
-                CustomBackground(savedUri, if (useWallpaperColors) extractWallpaperSeed(context, savedUri) else null)
+                CustomBackground(savedUri)
             }
             applyBackground(context, background)
             pendingFile = null
@@ -243,25 +252,9 @@ object BackgroundManager {
         applyBackground(context, null)
     }
 
-    suspend fun setWallpaperColorsEnabled(context: Context, enabled: Boolean) = changes.withLock {
-        val background = ThemeConfig.customBackground
-        val updated = if (enabled && background != null && background.seed == null) {
-            val seed = withContext(Dispatchers.IO) { extractWallpaperSeed(context, background.uri) }
-            if (seed != null && ThemeConfig.customBackground == background) background.copy(seed = seed) else null
-        } else null
-
-        context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit {
-            putBoolean(USE_WALLPAPER_COLORS, enabled)
-            updated?.seed?.let { putInt(WALLPAPER_SEED, it) }
-        }
-        if (updated != null) ThemeConfig.customBackground = updated
-        ThemeConfig.useWallpaperColors = enabled
-    }
-
     private fun applyBackground(context: Context, background: CustomBackground?) {
         context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit {
             putString("custom_background", background?.uri?.toString())
-            if (background?.seed == null) remove(WALLPAPER_SEED) else putInt(WALLPAPER_SEED, background.seed)
             putBoolean("prevent_background_refresh", false)
         }
         ThemeConfig.customBackground = background
@@ -275,7 +268,7 @@ object BackgroundManager {
         val background = uri?.takeIf {
             it.scheme != ContentResolver.SCHEME_FILE || it.path?.let { path -> File(path).isFile } == true
         }?.let {
-            CustomBackground(it, if (prefs.contains(WALLPAPER_SEED)) prefs.getInt(WALLPAPER_SEED, 0) else null)
+            CustomBackground(it)
         }
         val preventRefresh = prefs.getBoolean("prevent_background_refresh", false)
         ThemeConfig.preventBackgroundRefresh = preventRefresh
@@ -286,56 +279,192 @@ object BackgroundManager {
     }
 }
 
+/**
+ * Pure ColorOS 17 (COUI-Kit) theme host modeled directly on COUI-Kit's official `DemoTheme`:
+ * - Uses native `CouiPresets.Dark` / `CouiPresets.Light` (pure `#000000` / `#F0F1F2` surfaces,
+ *   zero MD3E dynamic wallpaper colors) with optional preset accent color override.
+ * - Maps `MaterialTheme.colorScheme` 1:1 from the COUI palette so all Material/WebUI bridge
+ *   elements share crisp ColorOS 17 neutral surfaces and accent hues.
+ * - Installs `ProvideCouiMenuBackdrop`, `LocalCouiDarkTheme`, `LocalCouiContourGlowEnabled`,
+ *   and `LocalYukiVisualEffects` (视觉模糊 / 流光轮廓 / 动画模糊).
+ */
 @Composable
 fun KernelSUTheme(
-    darkTheme: Boolean = when(ThemeConfig.forceDarkMode) {
+    darkTheme: Boolean = when (ThemeConfig.forceDarkMode) {
         true -> true
         false -> false
         null -> isSystemInDarkTheme()
     },
-    dynamicColor: Boolean = ThemeConfig.useDynamicColor,
     showBackground: Boolean = true,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val systemIsDark = isSystemInDarkTheme()
+    val density = LocalDensity.current
+    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val isLargeScreen = windowWidthDp >= 600.dp
 
     ThemeInitializer(context = context, systemIsDark = systemIsDark)
 
-    val colorScheme = createColorScheme(context, darkTheme, dynamicColor)
+    val customBgEnabled = CardConfig.isCustomBackgroundEnabled
+    val couiScheme = remember(darkTheme, ThemeConfig.currentTheme, customBgEnabled, CardConfig.cardAlpha) {
+        buildCouiColorScheme(
+            dark = darkTheme,
+            accentTheme = ThemeConfig.currentTheme,
+            customBgEnabled = customBgEnabled,
+            cardAlpha = CardConfig.cardAlpha,
+        )
+    }
+    val extendedColors = remember(darkTheme) { yukiExtendedColors(darkTheme) }
+    val materialColorScheme = remember(darkTheme, couiScheme, extendedColors) {
+        mapCouiToMaterialColorScheme(dark = darkTheme, coui = couiScheme, extended = extendedColors)
+    }
 
-    // 系统栏样式
+    val surfaceStyle = YukiSurfaceStyle(
+        isDark = darkTheme,
+        isCustomBackgroundEnabled = customBgEnabled,
+        cardAlpha = CardConfig.cardAlpha,
+        cardDim = CardConfig.cardDim,
+        isShadowEnabled = CardConfig.isShadowEnabled,
+    )
+    val visualEffects = YukiVisualEffects(
+        visualBlurEnabled = ThemeConfig.visualBlurEnabled,
+        contourGlowEnabled = ThemeConfig.contourGlowEnabled,
+        animationBlurEnabled = ThemeConfig.animationBlurEnabled,
+    )
+
     SystemBarController(darkTheme)
 
-    val themedContent: @Composable () -> Unit = {
-        Box(modifier = Modifier.clickHapticFeedback()) {
-            if (showBackground) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // 背景层
-                    BackgroundLayer(darkTheme)
-                    // 内容层
-                    Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
-                        content()
+    val currentContent by rememberUpdatedState(content)
+    val currentShowBackground by rememberUpdatedState(showBackground)
+    val currentDarkTheme by rememberUpdatedState(darkTheme)
+    val scopedContent = remember {
+        movableContentOf {
+            ProvideCouiMenuBackdrop(isolateContent = !currentShowBackground) { backdropModifier ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(backdropModifier)
+                        .clickHapticFeedback(),
+                ) {
+                    if (currentShowBackground) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            BackgroundLayer(currentDarkTheme)
+                            Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
+                                currentContent()
+                            }
+                        }
+                    } else {
+                        currentContent()
                     }
                 }
-            } else {
-                content()
             }
         }
     }
 
-    val motion = rememberYukiMotion(ThemeConfig.motionPreset)
+    val motion = rememberYukiMotion()
     CompositionLocalProvider(
+        LocalIsLargeScreen provides isLargeScreen,
+        LocalYukiSurfaceStyle provides surfaceStyle,
+        LocalYukiVisualEffects provides visualEffects,
+        LocalYukiExtendedColors provides extendedColors,
         LocalYukiMotion provides motion,
+        LocalCouiDarkTheme provides darkTheme,
+        LocalCouiContourGlowEnabled provides visualEffects.contourGlowEnabled,
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = materialColorScheme,
             typography = ExpressiveTypography,
             shapes = ExpressiveShapes,
             motionScheme = motion,
-            content = themedContent
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides materialColorScheme.onBackground,
+            ) {
+                CouiTheme(
+                    darkTheme = darkTheme,
+                    colorScheme = couiScheme,
+                    materialTint = Color.Transparent,
+                    content = scopedContent,
+                )
+            }
+        }
+    }
+}
+
+private fun buildCouiColorScheme(
+    dark: Boolean,
+    accentTheme: ThemeColors,
+    customBgEnabled: Boolean,
+    cardAlpha: Float,
+): CouiColorScheme {
+    val base = if (dark) CouiPresets.Dark else CouiPresets.Light
+    val accented = if (accentTheme == ThemeColors.Default) {
+        base
+    } else {
+        val accent = if (dark) accentTheme.primaryDark else accentTheme.primaryLight
+        base.copy(
+            accent = accent,
+            accentOnSurface = accent,
+            checkboxAccent = accent,
+            menuCheckboxAccent = accent,
         )
     }
+    return if (customBgEnabled) {
+        accented.copy(
+            card = accented.card.copy(
+                alpha = (accented.card.alpha * cardAlpha).coerceIn(0.15f, 1f),
+            ),
+        )
+    } else {
+        accented
+    }
+}
+
+private fun mapCouiToMaterialColorScheme(
+    dark: Boolean,
+    coui: CouiColorScheme,
+    extended: YukiExtendedColors,
+): ColorScheme {
+    val inverse = if (dark) CouiPresets.Light else CouiPresets.Dark
+    val errorColor = if (dark) CouiColor.Night.RED else CouiColor.Day.RED
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = coui.accent,
+        onPrimary = coui.onAccent,
+        primaryContainer = coui.accent.copy(alpha = if (dark) 0.22f else 0.12f),
+        onPrimaryContainer = coui.accentOnSurface,
+        inversePrimary = inverse.accent,
+        secondary = coui.onSurfaceVariant,
+        onSecondary = coui.surface,
+        secondaryContainer = coui.container,
+        onSecondaryContainer = coui.onSurface,
+        tertiary = coui.accentOnSurface,
+        onTertiary = coui.onAccent,
+        tertiaryContainer = coui.container,
+        onTertiaryContainer = coui.onSurface,
+        error = errorColor,
+        onError = Color.White,
+        errorContainer = extended.dangerContainer,
+        onErrorContainer = extended.onDangerContainer,
+        background = coui.background,
+        onBackground = coui.onSurface,
+        surface = coui.surface,
+        onSurface = coui.onSurface,
+        surfaceVariant = coui.container,
+        onSurfaceVariant = coui.onSurfaceVariant,
+        surfaceTint = Color.Transparent,
+        inverseSurface = inverse.surface,
+        inverseOnSurface = inverse.onSurface,
+        outline = coui.onSurfaceVariant,
+        outlineVariant = coui.outlineVariant,
+        surfaceBright = coui.container,
+        surfaceDim = coui.background,
+        surfaceContainer = coui.card,
+        surfaceContainerLow = coui.surface,
+        surfaceContainerLowest = coui.background,
+        surfaceContainerHigh = coui.container,
+        surfaceContainerHighest = coui.container,
+    )
 }
 
 @Composable
@@ -362,26 +491,18 @@ private fun ThemeInitializer(context: Context, systemIsDark: Boolean) {
     LaunchedEffect(context) {
         CardConfig.load(context)
         ThemeManager.loadColorSettings(context)
-        ThemeManager.loadMotionPreset(context)
-        ThemeManager.loadPageTransitionStyle(context)
         ThemeManager.loadTransPrideState(context)
     }
 }
 
 @Composable
 internal fun BackgroundLayer(darkTheme: Boolean = ThemeConfig.forceDarkMode ?: isSystemInDarkTheme()) {
-    // 默认背景
+    val baseBg = CouiTheme.colorSchemeFor(darkTheme).background
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(-2f)
-            .background(
-                if (CardConfig.isCustomBackgroundEnabled) {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                } else {
-                    MaterialTheme.colorScheme.background
-                }
-            )
+            .background(baseBg),
     )
 
     ThemeConfig.customBackgroundUri?.let { uri ->
@@ -405,37 +526,34 @@ private fun CustomBackgroundLayer(uri: Uri, darkTheme: Boolean) {
                 ThemeConfig.backgroundImageLoaded = true
                 ThemeConfig.isThemeChanging = false
             }
-        }
+        },
     )
 
     val transition = updateTransition(
         targetState = ThemeConfig.backgroundImageLoaded,
-        label = "backgroundTransition"
+        label = "backgroundTransition",
     )
 
     val motion = LocalYukiMotion.current
     val alpha by transition.animateFloat(
         label = "backgroundAlpha",
-        transitionSpec = { motion.effects() }
+        transitionSpec = { motion.effects() },
     ) { loaded -> if (loaded) 1f else 0f }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(-1f)
-            .alpha(alpha)
+            .alpha(alpha),
     ) {
-        // 背景图片
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .paint(painter = painter, contentScale = ContentScale.Crop)
                 .graphicsLayer {
                     this.alpha = (painter.state as? AsyncImagePainter.State.Success)?.let { 1f } ?: 0f
-                }
+                },
         )
-
-        // 遮罩层
         BackgroundOverlay(darkTheme = darkTheme)
     }
 }
@@ -444,7 +562,6 @@ private fun CustomBackgroundLayer(uri: Uri, darkTheme: Boolean) {
 private fun BackgroundOverlay(darkTheme: Boolean) {
     val dimFactor = CardConfig.cardDim
 
-    // 主要遮罩层
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -453,11 +570,10 @@ private fun BackgroundOverlay(darkTheme: Boolean) {
                     Color.Black.copy(alpha = 0.3f + dimFactor * 0.4f)
                 } else {
                     Color.White.copy(alpha = 0.05f + dimFactor * 0.3f)
-                }
-            )
+                },
+            ),
     )
 
-    // 边缘渐变遮罩
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -469,38 +585,18 @@ private fun BackgroundOverlay(darkTheme: Boolean) {
                             Color.Black.copy(alpha = 0.2f + dimFactor * 0.2f)
                         } else {
                             Color.Black.copy(alpha = 0.05f + dimFactor * 0.1f)
-                        }
+                        },
                     ),
-                    radius = 1000f
-                )
-            )
+                    radius = 1000f,
+                ),
+            ),
     )
-}
-
-@Composable
-private fun createColorScheme(
-    context: Context,
-    darkTheme: Boolean,
-    dynamicColor: Boolean
-): ColorScheme {
-    if (!dynamicColor) {
-        return if (darkTheme) createDarkColorScheme() else createLightColorScheme()
-    }
-    val seed = ThemeConfig.wallpaperColorSeed
-    val scheme = when {
-        seed != null -> rememberWallpaperColorScheme(context, seed, darkTheme)
-        darkTheme -> dynamicDarkColorScheme(context)
-        else -> dynamicLightColorScheme(context)
-    }
-    return if (CardConfig.isCustomBackgroundEnabled) {
-        scheme.copy(background = Color.Transparent, surface = Color.Transparent)
-    } else scheme
 }
 
 @Composable
 private fun SystemBarController(darkMode: Boolean) {
     val context = LocalContext.current
-    val activity = context as ComponentActivity
+    val activity = context as? ComponentActivity ?: return
 
     SideEffect {
         activity.enableEdgeToEdge(
@@ -513,109 +609,29 @@ private fun SystemBarController(darkMode: Boolean) {
             } else {
                 SystemBarStyle.light(
                     Color.Transparent.toArgb(),
-                    Color.Transparent.toArgb()
+                    Color.Transparent.toArgb(),
                 )
-            }
+            },
         )
     }
 }
 
-@Composable
-private fun createDarkColorScheme() = darkColorScheme(
-    primary = ThemeConfig.currentTheme.primaryDark,
-    onPrimary = ThemeConfig.currentTheme.onPrimaryDark,
-    primaryContainer = ThemeConfig.currentTheme.primaryContainerDark,
-    onPrimaryContainer = ThemeConfig.currentTheme.onPrimaryContainerDark,
-    secondary = ThemeConfig.currentTheme.secondaryDark,
-    onSecondary = ThemeConfig.currentTheme.onSecondaryDark,
-    secondaryContainer = ThemeConfig.currentTheme.secondaryContainerDark,
-    onSecondaryContainer = ThemeConfig.currentTheme.onSecondaryContainerDark,
-    tertiary = ThemeConfig.currentTheme.tertiaryDark,
-    onTertiary = ThemeConfig.currentTheme.onTertiaryDark,
-    tertiaryContainer = ThemeConfig.currentTheme.tertiaryContainerDark,
-    onTertiaryContainer = ThemeConfig.currentTheme.onTertiaryContainerDark,
-    error = ThemeConfig.currentTheme.errorDark,
-    onError = ThemeConfig.currentTheme.onErrorDark,
-    errorContainer = ThemeConfig.currentTheme.errorContainerDark,
-    onErrorContainer = ThemeConfig.currentTheme.onErrorContainerDark,
-    background = if (CardConfig.isCustomBackgroundEnabled) Color.Transparent else ThemeConfig.currentTheme.backgroundDark,
-    onBackground = ThemeConfig.currentTheme.onBackgroundDark,
-    surface = if (CardConfig.isCustomBackgroundEnabled) Color.Transparent else ThemeConfig.currentTheme.surfaceDark,
-    onSurface = ThemeConfig.currentTheme.onSurfaceDark,
-    surfaceVariant = ThemeConfig.currentTheme.surfaceVariantDark,
-    onSurfaceVariant = ThemeConfig.currentTheme.onSurfaceVariantDark,
-    outline = ThemeConfig.currentTheme.outlineDark,
-    outlineVariant = ThemeConfig.currentTheme.outlineVariantDark,
-    scrim = ThemeConfig.currentTheme.scrimDark,
-    inverseSurface = ThemeConfig.currentTheme.inverseSurfaceDark,
-    inverseOnSurface = ThemeConfig.currentTheme.inverseOnSurfaceDark,
-    inversePrimary = ThemeConfig.currentTheme.inversePrimaryDark,
-    surfaceDim = ThemeConfig.currentTheme.surfaceDimDark,
-    surfaceBright = ThemeConfig.currentTheme.surfaceBrightDark,
-    surfaceContainerLowest = ThemeConfig.currentTheme.surfaceContainerLowestDark,
-    surfaceContainerLow = ThemeConfig.currentTheme.surfaceContainerLowDark,
-    surfaceContainer = ThemeConfig.currentTheme.surfaceContainerDark,
-    surfaceContainerHigh = ThemeConfig.currentTheme.surfaceContainerHighDark,
-    surfaceContainerHighest = ThemeConfig.currentTheme.surfaceContainerHighestDark,
-)
+fun Context.saveVisualBlurEnabled(enabled: Boolean) {
+    ThemeManager.saveVisualBlurEnabled(this, enabled)
+}
 
-@Composable
-private fun createLightColorScheme() = lightColorScheme(
-    primary = ThemeConfig.currentTheme.primaryLight,
-    onPrimary = ThemeConfig.currentTheme.onPrimaryLight,
-    primaryContainer = ThemeConfig.currentTheme.primaryContainerLight,
-    onPrimaryContainer = ThemeConfig.currentTheme.onPrimaryContainerLight,
-    secondary = ThemeConfig.currentTheme.secondaryLight,
-    onSecondary = ThemeConfig.currentTheme.onSecondaryLight,
-    secondaryContainer = ThemeConfig.currentTheme.secondaryContainerLight,
-    onSecondaryContainer = ThemeConfig.currentTheme.onSecondaryContainerLight,
-    tertiary = ThemeConfig.currentTheme.tertiaryLight,
-    onTertiary = ThemeConfig.currentTheme.onTertiaryLight,
-    tertiaryContainer = ThemeConfig.currentTheme.tertiaryContainerLight,
-    onTertiaryContainer = ThemeConfig.currentTheme.onTertiaryContainerLight,
-    error = ThemeConfig.currentTheme.errorLight,
-    onError = ThemeConfig.currentTheme.onErrorLight,
-    errorContainer = ThemeConfig.currentTheme.errorContainerLight,
-    onErrorContainer = ThemeConfig.currentTheme.onErrorContainerLight,
-    background = if (CardConfig.isCustomBackgroundEnabled) Color.Transparent else ThemeConfig.currentTheme.backgroundLight,
-    onBackground = ThemeConfig.currentTheme.onBackgroundLight,
-    surface = if (CardConfig.isCustomBackgroundEnabled) Color.Transparent else ThemeConfig.currentTheme.surfaceLight,
-    onSurface = ThemeConfig.currentTheme.onSurfaceLight,
-    surfaceVariant = ThemeConfig.currentTheme.surfaceVariantLight,
-    onSurfaceVariant = ThemeConfig.currentTheme.onSurfaceVariantLight,
-    outline = ThemeConfig.currentTheme.outlineLight,
-    outlineVariant = ThemeConfig.currentTheme.outlineVariantLight,
-    scrim = ThemeConfig.currentTheme.scrimLight,
-    inverseSurface = ThemeConfig.currentTheme.inverseSurfaceLight,
-    inverseOnSurface = ThemeConfig.currentTheme.inverseOnSurfaceLight,
-    inversePrimary = ThemeConfig.currentTheme.inversePrimaryLight,
-    surfaceDim = ThemeConfig.currentTheme.surfaceDimLight,
-    surfaceBright = ThemeConfig.currentTheme.surfaceBrightLight,
-    surfaceContainerLowest = ThemeConfig.currentTheme.surfaceContainerLowestLight,
-    surfaceContainerLow = ThemeConfig.currentTheme.surfaceContainerLowLight,
-    surfaceContainer = ThemeConfig.currentTheme.surfaceContainerLight,
-    surfaceContainerHigh = ThemeConfig.currentTheme.surfaceContainerHighLight,
-    surfaceContainerHighest = ThemeConfig.currentTheme.surfaceContainerHighestLight,
-)
+fun Context.saveContourGlowEnabled(enabled: Boolean) {
+    ThemeManager.saveContourGlowEnabled(this, enabled)
+}
+
+fun Context.saveAnimationBlurEnabled(enabled: Boolean) {
+    ThemeManager.saveAnimationBlurEnabled(this, enabled)
+}
 
 fun Context.saveThemeMode(forceDark: Boolean?) {
     ThemeManager.saveThemeMode(this, forceDark)
 }
 
-
 fun Context.saveThemeColors(themeName: String) {
     ThemeManager.saveThemeColors(this, themeName)
-}
-
-
-fun Context.saveDynamicColorState(enabled: Boolean) {
-    ThemeManager.saveDynamicColorState(this, enabled)
-}
-
-fun Context.saveMotionPreset(preset: MotionPreset) {
-    ThemeManager.saveMotionPreset(this, preset)
-}
-
-fun Context.savePageTransitionStyle(style: PageTransitionStyle) {
-    ThemeManager.savePageTransitionStyle(this, style)
 }

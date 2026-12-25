@@ -14,7 +14,6 @@ import androidx.compose.ui.test.performClick
 import androidx.core.content.edit
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
 import org.rouyashiki.yukisu.ui.util.SoftRebootStatus
 import org.junit.Before
@@ -108,7 +107,7 @@ class SoftRebootStatusCardTest {
     private fun setContent(status: State<SoftRebootStatus>, shown: State<Boolean> = mutableStateOf(true)) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val motion = YukiMotion(MotionPreset.Off)
+            val motion = YukiMotion(enabled = false)
             CompositionLocalProvider(
                 LocalYukiMotion provides motion,
                 LocalAccessibilityManager provides null,

@@ -1,11 +1,7 @@
 package org.rouyashiki.yukisu.ui.screen
+import org.rouyashiki.yukisu.ui.kit.YukiLoadingIndicator
 
-import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
-import org.rouyashiki.yukisu.ui.component.rememberYukiTopAppBarScrollBehavior
-import org.rouyashiki.yukisu.ui.component.YukiLargeTopAppBar
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,26 +19,16 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,46 +46,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.rouyashiki.yukisu.R
-import org.rouyashiki.yukisu.ui.component.YukiOutlinedTextField
-import org.rouyashiki.yukisu.ui.component.YukiSwitch
-import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
-import org.rouyashiki.yukisu.ui.theme.CardStyleProvider.getTopAppBarColors
-import org.rouyashiki.yukisu.ui.theme.CardConfig
-import org.rouyashiki.yukisu.ui.theme.CardConfig.cardAlpha
-import org.rouyashiki.yukisu.ui.theme.ExpressiveListGroupMinHeight
-import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
-import org.rouyashiki.yukisu.ui.util.UTS_FIELD_DOMAINNAME
-import org.rouyashiki.yukisu.ui.util.UTS_FIELD_MACHINE
-import org.rouyashiki.yukisu.ui.util.UTS_FIELD_NODENAME
-import org.rouyashiki.yukisu.ui.util.UTS_FIELD_RELEASE
-import org.rouyashiki.yukisu.ui.util.UTS_FIELD_SYSNAME
-import org.rouyashiki.yukisu.ui.util.UTS_FIELD_VERSION
-import org.rouyashiki.yukisu.ui.util.UtsTemplate
-import org.rouyashiki.yukisu.ui.util.UtsViewStatus
-import org.rouyashiki.yukisu.ui.util.LocalNavigationLeaveGuard
-import org.rouyashiki.yukisu.ui.util.getLastPatchedUtsBootConfigurationToken
-import org.rouyashiki.yukisu.ui.util.getOrInitializePatchedUtsBootConfigurationToken
-import org.rouyashiki.yukisu.ui.util.getPendingUtsBootTemplate
-import org.rouyashiki.yukisu.ui.util.getSavedUtsBootDraft
-import org.rouyashiki.yukisu.ui.util.hasPendingUtsBootConfigFile
-import org.rouyashiki.yukisu.ui.util.normalizedForCommit
-import org.rouyashiki.yukisu.ui.util.getUtsViewConfig
-import org.rouyashiki.yukisu.ui.util.getUtsViewEffective
-import org.rouyashiki.yukisu.ui.util.getUtsViewOriginal
-import org.rouyashiki.yukisu.ui.util.getUtsViewStatus
-import org.rouyashiki.yukisu.ui.util.savePendingUtsBootTemplate
-import org.rouyashiki.yukisu.ui.util.saveUtsBootDraft
-import org.rouyashiki.yukisu.ui.util.setUtsViewMode
-import org.rouyashiki.yukisu.ui.util.setUtsViewTemplate
-import org.rouyashiki.yukisu.ui.util.utsBootConfigurationToken
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -114,8 +65,53 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
-
-private val utsHorizontalPadding = 16.dp
+import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.component.YukiIcon
+import org.rouyashiki.yukisu.ui.component.YukiSwitch
+import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
+import org.rouyashiki.yukisu.ui.kit.YukiButton
+import org.rouyashiki.yukisu.ui.kit.YukiButtonStyle
+import org.rouyashiki.yukisu.ui.kit.YukiCollapsibleTopAppBar
+import org.rouyashiki.yukisu.ui.kit.YukiControlGroup
+import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
+import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
+import org.rouyashiki.yukisu.ui.kit.YukiSection
+import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiSegmentedControl
+import org.rouyashiki.yukisu.ui.kit.YukiShapes
+import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
+import org.rouyashiki.yukisu.ui.kit.YukiTextField
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
+import org.rouyashiki.yukisu.ui.util.LocalNavigationLeaveGuard
+import org.rouyashiki.yukisu.ui.util.UTS_FIELD_DOMAINNAME
+import org.rouyashiki.yukisu.ui.util.UTS_FIELD_MACHINE
+import org.rouyashiki.yukisu.ui.util.UTS_FIELD_NODENAME
+import org.rouyashiki.yukisu.ui.util.UTS_FIELD_RELEASE
+import org.rouyashiki.yukisu.ui.util.UTS_FIELD_SYSNAME
+import org.rouyashiki.yukisu.ui.util.UTS_FIELD_VERSION
+import org.rouyashiki.yukisu.ui.util.UtsTemplate
+import org.rouyashiki.yukisu.ui.util.UtsViewStatus
+import org.rouyashiki.yukisu.ui.util.getLastPatchedUtsBootConfigurationToken
+import org.rouyashiki.yukisu.ui.util.getOrInitializePatchedUtsBootConfigurationToken
+import org.rouyashiki.yukisu.ui.util.getPendingUtsBootTemplate
+import org.rouyashiki.yukisu.ui.util.getSavedUtsBootDraft
+import org.rouyashiki.yukisu.ui.util.getUtsViewConfig
+import org.rouyashiki.yukisu.ui.util.getUtsViewEffective
+import org.rouyashiki.yukisu.ui.util.getUtsViewOriginal
+import org.rouyashiki.yukisu.ui.util.getUtsViewStatus
+import org.rouyashiki.yukisu.ui.util.hasPendingUtsBootConfigFile
+import org.rouyashiki.yukisu.ui.util.normalizedForCommit
+import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
+import org.rouyashiki.yukisu.ui.util.savePendingUtsBootTemplate
+import org.rouyashiki.yukisu.ui.util.saveUtsBootDraft
+import org.rouyashiki.yukisu.ui.util.setUtsViewMode
+import org.rouyashiki.yukisu.ui.util.setUtsViewTemplate
+import org.rouyashiki.yukisu.ui.util.utsBootConfigurationToken
 
 private data class UtsScreenState(
     val status: UtsViewStatus = UtsViewStatus(),
@@ -133,7 +129,9 @@ private enum class UtsTemplateTarget {
 @Destination<RootGraph>
 @Composable
 fun UtsViewScreen(navigator: DestinationsNavigator) {
-    val scrollBehavior = rememberYukiTopAppBarScrollBehavior()
+    val listState = rememberLazyListState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
+    val overscroll = rememberYukiLazyOverscroll()
     val snackbar = rememberSnackbarController()
     val scope = rememberCoroutineScope()
     val bootBaselineReady = remember { CompletableDeferred<Unit>() }
@@ -260,7 +258,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
             pendingBoot = templateSnapshot.takeIf { enabled }
             pendingBootFileExists = enabled
             navigator.navigate(
-                InstallScreenDestination(utsBootRepatch = true)
+                InstallScreenDestination(utsBootRepatch = true),
             )
         }
     }
@@ -377,30 +375,52 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
         }
     }
 
-    Scaffold(
+    YukiPageScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        imeAvoidance = true,
         topBar = {
-            UtsViewTopBar(
-                onBack = {
-                    requestLeave {
-                        navigator.navigateUp()
-                    }
+            YukiCollapsibleTopAppBar(
+                title = stringResource(R.string.uts_view_title),
+                navigationIcon = {
+                    YukiTopBarBackButton(
+                        onBack = {
+                            requestLeave {
+                                navigator.navigateUp()
+                            }
+                        },
+                    )
                 },
-                onRefresh = ::refreshAfterCommit,
-                refreshEnabled = !refreshing,
+                actions = {
+                    YukiTopBarIconButton(
+                        onClick = ::refreshAfterCommit,
+                        enabled = !refreshing,
+                        icon = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.uts_view_refresh),
+                    )
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(snackbar.hostState) },
         contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { padding ->
+        val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, padding)
         LazyColumn(
+            state = listState,
+            overscrollEffect = overscroll,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(bottom = 24.dp),
+                .padding(contentPadding)
+                .consumeWindowInsets(padding),
+            contentPadding = PaddingValues(
+                start = 0.dp,
+                end = 0.dp,
+                top = 8.dp,
+                bottom = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (supported == null || refreshing) {
                 item {
@@ -410,20 +430,15 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                             .padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        YukiLoadingIndicator()
                     }
                 }
             } else {
                 if (supported == false) {
                     item {
                         UtsListGroup(title = stringResource(R.string.uts_view_unavailable)) {
-                            UtsGroupItem(index = 0, count = 1) {
-                                ListItem(
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    content = {
-                                        Text(stringResource(R.string.feature_status_unsupported_summary))
-                                    },
-                                )
+                            YukiControlGroup(position = YukiItemPosition.Only) {
+                                Text(stringResource(R.string.feature_status_unsupported_summary))
                             }
                         }
                     }
@@ -457,7 +472,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                 R.string.uts_view_boot_invalid_warning
                             } else {
                                 R.string.uts_view_boot_warning
-                            }
+                            },
                         )
                     }
                     val editorEnabled = when (actionTarget) {
@@ -508,7 +523,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                             }
                                         } else {
                                             failedMessage
-                                        }
+                                        },
                                     )
                                     refresh()
                                 }
@@ -519,7 +534,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                         configured && setUtsViewMode(false, enable)
                                     }
                                     snackbar.showSnackbar(
-                                        if (ok) scopedChangedMessage else failedMessage
+                                        if (ok) scopedChangedMessage else failedMessage,
                                     )
                                     refresh()
                                 }
@@ -528,7 +543,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                     val ok = draftSaved &&
                                         (!enable || templateSnapshot.mask != 0) &&
                                         savePendingUtsBootTemplate(
-                                            if (enable) templateSnapshot else null
+                                            if (enable) templateSnapshot else null,
                                         )
                                     if (ok) {
                                         hasSavedBootDraft = true
@@ -558,7 +573,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                             }
                                             val saved = setUtsViewTemplate(
                                                 true,
-                                                templateSnapshot
+                                                templateSnapshot,
                                             )
                                             if (saved && templateSnapshot.mask == 0) {
                                                 restoredStatus = getUtsViewStatus()
@@ -587,7 +602,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                                         source = "none",
                                                         mode = screenState.status.mode and 1L.inv(),
                                                         globalMask = 0,
-                                                    )
+                                                    ),
                                                 )
                                             }
                                         }
@@ -611,7 +626,7 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
                                                 status = screenState.status.copy(
                                                     mode = screenState.status.mode and 2L.inv(),
                                                     denyMask = 0,
-                                                )
+                                                ),
                                             )
                                         }
                                         if (ok == false) {
@@ -653,56 +668,6 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UtsViewTopBar(
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    refreshEnabled: Boolean,
-    scrollBehavior: TopAppBarScrollBehavior,
-) {
-    val title: @Composable () -> Unit = {
-        Text(
-            text = stringResource(R.string.uts_view_title),
-            fontWeight = FontWeight.Normal,
-        )
-    }
-    val navigationIcon: @Composable () -> Unit = {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-        }
-    }
-    val actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        IconButton(onClick = onRefresh, enabled = refreshEnabled) {
-            Icon(
-                Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.uts_view_refresh),
-            )
-        }
-    }
-    val containerColor = if (CardConfig.isCustomBackgroundEnabled) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.background
-    }
-    val colors = getTopAppBarColors(
-        containerColor = containerColor,
-        scrolledContainerColor = containerColor,
-    )
-    val windowInsets = WindowInsets.safeDrawing.only(
-        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-    )
-
-    YukiLargeTopAppBar(
-        title = title,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        colors = colors,
-        windowInsets = windowInsets,
-        scrollBehavior = scrollBehavior,
-    )
-}
-
 @Composable
 private fun StatusGroup(status: UtsViewStatus) {
     val source = when (status.source) {
@@ -721,13 +686,11 @@ private fun StatusGroup(status: UtsViewStatus) {
     val no = stringResource(R.string.uts_view_value_no)
 
     UtsListGroup(title = stringResource(R.string.uts_view_current_status)) {
-        UtsGroupItem(index = 0, count = 1) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+        YukiControlGroup(
+            position = YukiItemPosition.Only,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -781,12 +744,12 @@ private fun StatusGroup(status: UtsViewStatus) {
                 }
                 if (status.lateCapture) {
                     UtsStatusWarning(
-                        text = stringResource(R.string.uts_view_late_capture_warning)
+                        text = stringResource(R.string.uts_view_late_capture_warning),
                     )
                 }
                 if (status.lateGaps) {
                     UtsStatusWarning(
-                        text = stringResource(R.string.uts_view_late_gaps_warning)
+                        text = stringResource(R.string.uts_view_late_gaps_warning),
                     )
                 }
             }
@@ -799,12 +762,12 @@ private fun UtsStatusWarning(text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(YukiShapes.small())
             .background(MaterialTheme.colorScheme.errorContainer)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
+        YukiIcon(
             imageVector = Icons.Filled.WarningAmber,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onErrorContainer,
@@ -847,14 +810,13 @@ private fun IdentityGroup(state: UtsScreenState) {
         IdentityItem(
             title = stringResource(R.string.uts_view_original_identity),
             template = state.original,
-            index = 0,
-            count = 2,
+            position = YukiItemPosition.First,
         )
+        YukiSectionDivider()
         IdentityItem(
             title = stringResource(R.string.uts_view_effective_identity),
             template = state.effective,
-            index = 1,
-            count = 2,
+            position = YukiItemPosition.Last,
         )
     }
 }
@@ -863,30 +825,27 @@ private fun IdentityGroup(state: UtsScreenState) {
 private fun IdentityItem(
     title: String,
     template: UtsTemplate,
-    index: Int,
-    count: Int,
+    position: YukiItemPosition,
 ) {
     val emptyValue = stringResource(R.string.uts_view_value_empty)
-    UtsGroupItem(index = index, count = count) {
+    YukiControlGroup(position = position) {
         SelectionContainer {
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                content = { Text(title) },
-                supportingContent = {
-                    Column(
-                        modifier = Modifier.padding(top = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        utsEditorFields.forEach { field ->
-                            val value = field.value(template).ifEmpty { emptyValue }
-                            Text(
-                                text = "${stringResource(field.label)} · $value",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Normal,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                utsEditorFields.forEach { field ->
+                    val value = field.value(template).ifEmpty { emptyValue }
+                    Text(
+                        text = "${stringResource(field.label)} · $value",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -908,7 +867,7 @@ private fun TemplateEditorGroup(
     val focusManager = LocalFocusManager.current
     val itemCount = 1 + utsEditorFields.size +
         if (selectedTarget == UtsTemplateTarget.BootGlobal) 1 else 0
-    UtsListGroup(title = stringResource(R.string.uts_view_configuration_group)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         UtsTemplateTargetSelector(
             selectedTarget = selectedTarget,
             runtimeTargetsEnabled = runtimeTargetsEnabled,
@@ -922,52 +881,45 @@ private fun TemplateEditorGroup(
                 onTargetSelected(target)
             },
         )
-        UtsGroupItem(index = 0, count = itemCount) {
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                content = { Text(stringResource(R.string.uts_view_enable)) },
-                supportingContent = { Text(description) },
-                trailingContent = {
-                    YukiSwitch(
-                        checked = active,
-                        onCheckedChange = { checked ->
-                            focusManager.clearFocus(force = true)
-                            onActiveChange(checked)
-                        },
-                        enabled = enabled,
-                    )
+        UtsListGroup(title = stringResource(R.string.uts_view_configuration_group)) {
+            YukiSwitchItem(
+                title = stringResource(R.string.uts_view_enable),
+                summary = description,
+                checked = active,
+                enabled = enabled,
+                position = YukiItemPosition.First,
+                onCheckedChange = { checked ->
+                    focusManager.clearFocus(force = true)
+                    onActiveChange(checked)
                 },
             )
-        }
-        key(selectedTarget) {
-            utsEditorFields.forEachIndexed { fieldIndex, field ->
-                UtsFieldEditorItem(
-                    field = field,
-                    template = template,
-                    onTemplateChange = onTemplateChange,
-                    onTemplateCommit = onTemplateCommit,
-                    enabled = enabled,
-                    index = fieldIndex + 1,
-                    count = itemCount,
-                )
-            }
-            if (selectedTarget == UtsTemplateTarget.BootGlobal) {
-                UtsGroupItem(
-                    index = itemCount - 1,
-                    count = itemCount,
-                ) {
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus(force = true)
-                            onRepatch()
-                        },
-                        enabled = enabled &&
-                            (!active || template.normalizedForCommit().mask != 0),
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.uts_view_repatch))
+            key(selectedTarget) {
+                utsEditorFields.forEachIndexed { fieldIndex, field ->
+                    YukiSectionDivider()
+                    UtsFieldEditorItem(
+                        field = field,
+                        template = template,
+                        onTemplateChange = onTemplateChange,
+                        onTemplateCommit = onTemplateCommit,
+                        enabled = enabled,
+                        position = YukiItemPosition.of(fieldIndex + 1, itemCount),
+                    )
+                }
+                if (selectedTarget == UtsTemplateTarget.BootGlobal) {
+                    YukiSectionDivider()
+                    YukiControlGroup(position = YukiItemPosition.Last) {
+                        YukiButton(
+                            onClick = {
+                                focusManager.clearFocus(force = true)
+                                onRepatch()
+                            },
+                            enabled = enabled &&
+                                (!active || template.normalizedForCommit().mask != 0),
+                            style = YukiButtonStyle.Primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.uts_view_repatch))
+                        }
                     }
                 }
             }
@@ -986,40 +938,28 @@ private fun UtsTemplateTargetSelector(
         UtsTemplateTarget.RuntimeGlobal,
         UtsTemplateTarget.DenylistScoped,
     )
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 6.dp,
-                vertical = 4.dp,
-            ),
-    ) {
-        targets.forEachIndexed { index, target ->
-            val label = when (target) {
-                UtsTemplateTarget.RuntimeGlobal ->
-                    stringResource(R.string.uts_view_runtime_global)
-                UtsTemplateTarget.DenylistScoped ->
-                    stringResource(R.string.uts_view_deny_scoped)
-                UtsTemplateTarget.BootGlobal ->
-                    stringResource(R.string.uts_view_boot_global)
-            }
-            SegmentedButton(
-                selected = selectedTarget == target,
-                onClick = { onTargetSelected(target) },
-                enabled = runtimeTargetsEnabled || target == UtsTemplateTarget.BootGlobal,
-                shape = SegmentedButtonDefaults.itemShape(index, targets.size),
-                icon = {},
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
+    val labels = targets.map { target ->
+        when (target) {
+            UtsTemplateTarget.RuntimeGlobal ->
+                stringResource(R.string.uts_view_runtime_global)
+            UtsTemplateTarget.DenylistScoped ->
+                stringResource(R.string.uts_view_deny_scoped)
+            UtsTemplateTarget.BootGlobal ->
+                stringResource(R.string.uts_view_boot_global)
         }
     }
+    YukiSegmentedControl(
+        labels = labels,
+        selectedIndex = targets.indexOf(selectedTarget).coerceAtLeast(0),
+        enabled = runtimeTargetsEnabled,
+        onSelected = { idx ->
+            val target = targets.getOrNull(idx) ?: return@YukiSegmentedControl
+            if (runtimeTargetsEnabled || target == UtsTemplateTarget.BootGlobal) {
+                onTargetSelected(target)
+            }
+        },
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
 }
 
 private data class UtsField(
@@ -1057,8 +997,7 @@ private fun UtsFieldEditorItem(
     onTemplateChange: (UtsTemplate) -> Unit,
     onTemplateCommit: (UtsTemplate) -> Unit,
     enabled: Boolean,
-    index: Int,
-    count: Int,
+    position: YukiItemPosition,
 ) {
     val selected = template.mask and field.bit != 0
     val value = field.value(template)
@@ -1077,91 +1016,83 @@ private fun UtsFieldEditorItem(
             requestInputFocus = false
         }
     }
-    UtsGroupItem(index = index, count = count) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    YukiControlGroup(position = position) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(field.label),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Normal,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                )
-                YukiSwitch(
-                    checked = selected,
-                    onCheckedChange = { checked ->
-                        focusManager.clearFocus(force = true)
-                        val base = template.normalizedForCommit()
-                        val mask = if (checked) {
-                            base.mask or field.bit
-                        } else {
-                            base.mask and field.bit.inv()
-                        }
-                        val updated = base.copy(mask = mask)
-                        requestInputFocus =
-                            checked && field.value(updated).isEmpty()
+            Text(
+                text = stringResource(field.label),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+            )
+            YukiSwitch(
+                checked = selected,
+                onCheckedChange = { checked ->
+                    focusManager.clearFocus(force = true)
+                    val base = template.normalizedForCommit()
+                    val mask = if (checked) {
+                        base.mask or field.bit
+                    } else {
+                        base.mask and field.bit.inv()
+                    }
+                    val updated = base.copy(mask = mask)
+                    requestInputFocus = checked && field.value(updated).isEmpty()
+                    onTemplateChange(updated)
+                    if (!checked || field.value(updated).isNotEmpty()) {
+                        onTemplateCommit(updated)
+                    }
+                },
+                enabled = enabled,
+            )
+        }
+        YukiExpandableContent(
+            visible = selected,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column {
+                Spacer(Modifier.height(8.dp))
+                YukiTextField(
+                    value = value,
+                    onValueChange = { text ->
+                        val updated = field.update(template, text)
+                        latestEditedTemplate = updated
+                        fieldDirty = true
                         onTemplateChange(updated)
-                        if (!checked || field.value(updated).isNotEmpty()) {
-                            onTemplateCommit(updated)
-                        }
                     },
                     enabled = enabled,
+                    singleLine = true,
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                R.string.uts_field_byte_count,
+                                value.toByteArray(Charsets.UTF_8).size,
+                            ),
+                        )
+                    },
+                    isError = value.toByteArray(Charsets.UTF_8).size > 64,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { focusState ->
+                            val lostFocus = fieldFocused && !focusState.isFocused
+                            if (!fieldFocused && focusState.isFocused) {
+                                latestEditedTemplate = template
+                                fieldDirty = false
+                            }
+                            fieldFocused = focusState.isFocused
+                            if (lostFocus) {
+                                val normalized = latestEditedTemplate.normalizedForCommit()
+                                val shouldCommit = fieldDirty || normalized != latestEditedTemplate
+                                fieldDirty = false
+                                if (shouldCommit) {
+                                    onTemplateChange(normalized)
+                                    onTemplateCommit(normalized)
+                                }
+                            }
+                        },
                 )
-            }
-            YukiExpandableContent(
-                visible = selected,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
-                    Spacer(Modifier.height(8.dp))
-                    YukiOutlinedTextField(
-                        value = value,
-                        onValueChange = { text ->
-                            val updated = field.update(template, text)
-                            latestEditedTemplate = updated
-                            fieldDirty = true
-                            onTemplateChange(updated)
-                        },
-                        enabled = enabled,
-                        singleLine = true,
-                        shape = CircleShape,
-                        supportingText = {
-                            Text(
-                                stringResource(
-                                    R.string.uts_field_byte_count,
-                                    value.toByteArray(Charsets.UTF_8).size,
-                                )
-                            )
-                        },
-                        isError = value.toByteArray(Charsets.UTF_8).size > 64,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { focusState ->
-                                val lostFocus = fieldFocused && !focusState.isFocused
-                                if (!fieldFocused && focusState.isFocused) {
-                                    latestEditedTemplate = template
-                                    fieldDirty = false
-                                }
-                                fieldFocused = focusState.isFocused
-                                if (lostFocus) {
-                                    val normalized =
-                                        latestEditedTemplate.normalizedForCommit()
-                                    val shouldCommit =
-                                        fieldDirty || normalized != latestEditedTemplate
-                                    fieldDirty = false
-                                    if (shouldCommit) {
-                                        onTemplateChange(normalized)
-                                        onTemplateCommit(normalized)
-                                    }
-                                }
-                            },
-                    )
-                }
             }
         }
     }
@@ -1172,45 +1103,5 @@ private fun UtsListGroup(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = utsHorizontalPadding, vertical = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-        Column(content = content)
-    }
-}
-
-@Composable
-private fun UtsGroupItem(
-    index: Int,
-    count: Int,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    content: @Composable () -> Unit,
-) {
-    val shape = if (count == 1) {
-        MaterialTheme.shapes.large
-    } else {
-        ListItemDefaults.segmentedShapes(index, count).shape
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 6.dp,
-                vertical = ListItemDefaults.SegmentedGap / 2,
-            )
-            .defaultMinSize(minHeight = ExpressiveListGroupMinHeight)
-            .clip(shape)
-            .background(containerColor.copy(alpha = cardAlpha)),
-    ) {
-        content()
-    }
+    YukiSection(title = title, content = content)
 }

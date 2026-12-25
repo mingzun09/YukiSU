@@ -20,7 +20,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
-import org.rouyashiki.yukisu.ui.motion.MotionPreset
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
 import kotlin.test.assertEquals
 
@@ -103,7 +102,7 @@ class YukiOutlinedTextFieldTest {
         onValueChange: (String) -> Unit,
     ) {
         compose.setContent {
-            val motion = YukiMotion(MotionPreset.Off)
+            val motion = YukiMotion(enabled = false)
             CompositionLocalProvider(
                 LocalYukiMotion provides motion,
                 LocalAccessibilityManager provides null,
