@@ -3,6 +3,9 @@ package org.rouyashiki.yukisu.ui.screen
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Paint
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.os.Build
 import android.os.PowerManager
 import android.system.Os
@@ -13,13 +16,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -29,11 +37,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -48,12 +65,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.drawCouiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.effect.CouiContour
+import com.itos.coui.effect.CouiContourStyle
+import com.itos.coui.effect.CouiGlassPanelDefaults
+import com.itos.coui.effect.SpotlightPreset
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.effect.couiGlassPanel
+import com.itos.coui.effect.rememberCouiMaterialEffect
+import com.itos.coui.effect.rememberCouiSpotlight
 import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.icons.CouiIcons
 import com.itos.coui.shape.CouiCapsuleShape
+import com.itos.coui.shape.CouiShape
 import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiContentColor
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.generated.NavGraphs
@@ -67,6 +96,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import org.rouyashiki.yukisu.KernelVersion
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
+import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
 import org.rouyashiki.yukisu.integrity.KsudIntegrity
 import org.rouyashiki.yukisu.integrity.KsudIntegrityStatus
@@ -92,9 +122,14 @@ import org.rouyashiki.yukisu.ui.kit.YukiMetricCard
 import org.rouyashiki.yukisu.ui.kit.YukiNoticeCard
 import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
 import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.canUseCouiDisplayEffects
+import org.rouyashiki.yukisu.ui.kit.supportsCouiFloatingEffects
 import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
+import org.rouyashiki.yukisu.ui.theme.CardConfig
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
+import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
 import org.rouyashiki.yukisu.ui.util.LocalSnackbarHost
 import org.rouyashiki.yukisu.ui.util.SoftRebootStatus
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -119,6 +154,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 
 private const val SOFT_REBOOT_COMPLETED_NOTICE = "soft_reboot_completed_notice"
 private const val SOFT_REBOOT_FAILED_NOTICE = "soft_reboot_failed_notice"
@@ -666,10 +702,30 @@ private fun StatusCard(
         needsSuperKeyAuth -> extendedColors.onWarningContainer
         else -> extendedColors.onDangerContainer
     }
-    YukiCard(
-        variant = YukiCardVariant.Elevated,
+    val heroAccent = when {
+        systemStatus.ksuVersion != null -> extendedColors.info
+        needsSuperKeyAuth -> extendedColors.warning
+        else -> extendedColors.danger
+    }
+    val secondaryAccent = when {
+        systemStatus.ksuVersion != null -> extendedColors.success
+        needsSuperKeyAuth -> extendedColors.info
+        else -> extendedColors.warning
+    }
+    val statusKey = remember(
+        systemStatus.ksuVersion != null,
+        needsSuperKeyAuth,
+        isSignatureOk,
+        isSuperKeyMode,
+    ) {
+        "${systemStatus.ksuVersion != null}:$needsSuperKeyAuth:$isSignatureOk:$isSuperKeyMode"
+    }
+    StatusVisualEffectsCard(
         containerColor = heroContainer,
         contentColor = heroContent,
+        accentColor = heroAccent,
+        secondaryAccentColor = secondaryAccent,
+        statusKey = statusKey,
         onClick = if (systemStatus.ksuVersion == null || systemStatus.canInstallKernelUpdate) {
             onClickInstall
         } else {
@@ -901,6 +957,316 @@ private fun StatusCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * ColorOS 17 质感视效容器，专用于主页运行状态卡片：
+ * - 视觉模糊 (`visualBlurEnabled`): API 34+ 使用独立兄弟氛围背景源 + COUI 原生 `couiGlassPanel` 实时毛玻璃；
+ *   API 33 回退 `drawCouiBackdrop` + `RenderEffect` 链式模糊。
+ * - 流光轮廓 (`contourGlowEnabled`): API 34+ 玻璃态走原厂 3D 轮廓与内晕；纯色态走 `CouiContour(Panel)`
+ *   AGSL 着色器并叠加 `rememberCouiSpotlight` 交互跟手光。
+ * - 动画模糊 (`animationBlurEnabled`): 状态切换入场与点击按压时触发短暂动态模糊，静止时自动归零为 `null` RenderEffect 保证文字锐利。
+ */
+@Composable
+private fun StatusVisualEffectsCard(
+    containerColor: Color,
+    contentColor: Color,
+    accentColor: Color,
+    secondaryAccentColor: Color,
+    statusKey: String,
+    onClick: (() -> Unit)?,
+    contentPadding: PaddingValues,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val dark = CouiTheme.isDark
+    val density = LocalDensity.current
+    val visualEffects = LocalYukiVisualEffects.current
+    val motionEnabled = LocalYukiMotion.current.enabled
+    val canDisplayEffects = canUseCouiDisplayEffects()
+    val blurActive = visualEffects.visualBlurEnabled && canDisplayEffects
+    val contourActive = visualEffects.contourGlowEnabled
+    val animationBlurActive = visualEffects.animationBlurEnabled && motionEnabled
+    val cardShape = remember { YukiShapes.CouiCard as? CouiShape ?: CouiShape(24.dp, 3f) }
+
+    val resolvedContainer = containerColor.copy(
+        alpha = if (CardConfig.isCustomBackgroundEnabled) {
+            (containerColor.alpha * CardConfig.cardAlpha).coerceIn(0.18f, 1f)
+        } else {
+            containerColor.alpha
+        },
+    )
+
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    // ColorOS 17 Animation Blur on status transitions & press interaction (always settles to 0f at rest)
+    val transitionBlur = remember { Animatable(if (animationBlurActive) 9f else 0f) }
+    val transitionScale = remember { Animatable(if (animationBlurActive) 0.985f else 1f) }
+    LaunchedEffect(statusKey, animationBlurActive) {
+        if (animationBlurActive) {
+            transitionBlur.snapTo(9f)
+            transitionScale.snapTo(0.985f)
+            launch {
+                transitionBlur.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                transitionScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                )
+            }
+        } else {
+            transitionBlur.snapTo(0f)
+            transitionScale.snapTo(1f)
+        }
+    }
+    val pressBlurPx by animateFloatAsState(
+        targetValue = if (animationBlurActive && onClick != null && pressed) 3.5f else 0f,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "StatusCardPressMotionBlur",
+    )
+    val totalMotionBlurPx = maxOf(transitionBlur.value, pressBlurPx)
+
+    val (spotlightInput, drawSpotlight) = if (contourActive && canDisplayEffects) {
+        rememberCouiSpotlight(
+            interactive = true,
+            preset = SpotlightPreset.OpaqueMedium2,
+            dark = dark,
+        )
+    } else {
+        Modifier to null
+    }
+
+    val panelContour = remember(contourActive, blurActive) {
+        if (contourActive && !blurActive && Build.VERSION.SDK_INT >= 33 && canDisplayEffects) {
+            runCatching { CouiContour(style = CouiContourStyle.Panel) }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val contourPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+
+    val clickMod = if (onClick != null) {
+        Modifier
+            .couiButtonFeedback(dark, interaction, enabled = true, list = true)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+    } else {
+        Modifier
+    }
+
+    val fallbackContourMod = if (contourActive && !blurActive && panelContour == null) {
+        Modifier.border(
+            BorderStroke(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        if (dark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.85f),
+                        accentColor.copy(alpha = if (dark) 0.42f else 0.28f),
+                        if (dark) Color.White.copy(alpha = 0.08f) else accentColor.copy(alpha = 0.10f),
+                    ),
+                ),
+            ),
+            cardShape,
+        )
+    } else {
+        Modifier
+    }
+
+    CompositionLocalProvider(
+        LocalContentColor provides contentColor,
+        LocalCouiContentColor provides contentColor,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = transitionScale.value
+                    scaleY = transitionScale.value
+                    renderEffect = if (totalMotionBlurPx > 0.5f) {
+                        BlurEffect(null, totalMotionBlurPx, totalMotionBlurPx, TileMode.Clamp)
+                    } else {
+                        null
+                    }
+                },
+        ) {
+            if (blurActive && supportsCouiFloatingEffects()) {
+                val backdrop = rememberCouiBackdrop()
+                // Isolated sibling atmospheric backdrop sampled by CouiGlassPanel (never self-sampled)
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(cardShape)
+                        .couiBackdrop(backdrop),
+                ) {
+                    drawRect(resolvedContainer)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = if (dark) 0.44f else 0.26f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.16f, size.height * 0.18f),
+                            radius = size.maxDimension * 0.62f,
+                        ),
+                        radius = size.maxDimension * 0.62f,
+                        center = Offset(size.width * 0.16f, size.height * 0.18f),
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                secondaryAccentColor.copy(alpha = if (dark) 0.24f else 0.16f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.88f, size.height * 0.88f),
+                            radius = size.maxDimension * 0.55f,
+                        ),
+                        radius = size.maxDimension * 0.55f,
+                        center = Offset(size.width * 0.88f, size.height * 0.88f),
+                    )
+                }
+
+                val glassMaterial = CouiGlassPanelDefaults.material(
+                    dark = dark,
+                    themeTint = accentColor,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .couiGlassPanel(
+                            backdrop = backdrop,
+                            shape = cardShape,
+                            dark = dark,
+                            material = glassMaterial,
+                            contourGlowEnabled = contourActive,
+                        )
+                        .then(spotlightInput)
+                        .drawWithContent {
+                            drawContent()
+                            drawSpotlight?.invoke(this)
+                        }
+                        .then(clickMod)
+                        .padding(contentPadding),
+                    content = content,
+                )
+            } else if (blurActive && Build.VERSION.SDK_INT >= 33) {
+                val backdrop = rememberCouiBackdrop()
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(cardShape)
+                        .couiBackdrop(backdrop),
+                ) {
+                    drawRect(resolvedContainer)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = if (dark) 0.40f else 0.24f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.16f, size.height * 0.20f),
+                            radius = size.maxDimension * 0.60f,
+                        ),
+                        radius = size.maxDimension * 0.60f,
+                        center = Offset(size.width * 0.16f, size.height * 0.20f),
+                    )
+                }
+                val optical = rememberCouiMaterialEffect(
+                    mix = if (dark) Color(0x38FFFFFF) else Color(0x55FFFFFF),
+                    blend = accentColor.copy(alpha = if (dark) 0.16f else 0.12f),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawCouiBackdrop(
+                            backdrop = backdrop,
+                            shape = { cardShape },
+                            effects = {
+                                val blurPx = with(density) { 18.dp.toPx() }
+                                padding = ceil(blurPx)
+                                renderEffect = RenderEffect.createChainEffect(
+                                    optical,
+                                    RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
+                                ).asComposeRenderEffect()
+                            },
+                        )
+                        .clip(cardShape)
+                        .background(resolvedContainer.copy(alpha = if (dark) 0.52f else 0.58f))
+                        .then(
+                            if (contourActive) {
+                                Modifier.border(
+                                    1.dp,
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = if (dark) 0.34f else 0.85f),
+                                            accentColor.copy(alpha = if (dark) 0.45f else 0.30f),
+                                        ),
+                                    ),
+                                    cardShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(spotlightInput)
+                        .drawWithContent {
+                            drawContent()
+                            drawSpotlight?.invoke(this)
+                        }
+                        .then(clickMod)
+                        .padding(contentPadding),
+                    content = content,
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(resolvedContainer)
+                        .then(
+                            if (panelContour != null && Build.VERSION.SDK_INT >= 33) {
+                                Modifier.drawWithContent {
+                                    contourPaint.shader = panelContour.shader(
+                                        size = size,
+                                        density = density.density,
+                                        radiusPx = cardShape.radius.toPx(),
+                                        cornerWeight = cardShape.cornerWeight,
+                                        surfaceColor = Color.Transparent,
+                                        innerGlowAlpha = if (dark) 0.12f else 0.14f,
+                                        lineAlpha = if (dark) 0.55f else 0.35f,
+                                        effectAlpha = 1f,
+                                        lineWidthPx = 2.5f * density.density,
+                                    )
+                                    drawContent()
+                                    drawIntoCanvas {
+                                        it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, contourPaint)
+                                    }
+                                    drawSpotlight?.invoke(this)
+                                }
+                            } else {
+                                Modifier
+                                    .then(fallbackContourMod)
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawSpotlight?.invoke(this)
+                                    }
+                            },
+                        )
+                        .then(spotlightInput)
+                        .then(clickMod)
+                        .padding(contentPadding),
+                    content = content,
+                )
             }
         }
     }
