@@ -7,27 +7,21 @@ import android.text.method.LinkMovementMethod
 import android.util.Log
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.theme.CouiTheme
 import io.noties.markwon.Markwon
 import io.noties.markwon.utils.NoCopySpannableFactory
 import kotlinx.coroutines.*
@@ -174,9 +168,12 @@ private class ConfirmDialogHandleImpl(
     visible: MutableState<Boolean>,
     coroutineScope: CoroutineScope,
     callback: ConfirmCallback,
-    override var visuals: ConfirmDialogVisuals = ConfirmDialogVisualsImpl.Empty,
+    initialVisuals: ConfirmDialogVisuals = ConfirmDialogVisualsImpl.Empty,
     private val resultFlow: ReceiveChannel<ConfirmResult>
 ) : ConfirmDialogHandle, DialogHandleBase(visible, coroutineScope) {
+    private var _visuals by mutableStateOf(initialVisuals)
+    override val visuals: ConfirmDialogVisuals
+        get() = _visuals
     private class ResultCollector(
         private val callback: ConfirmCallback
     ) : FlowCollector<ConfirmResult> {
@@ -237,11 +234,11 @@ private class ConfirmDialogHandleImpl(
     }
 
     fun updateVisuals(visuals: ConfirmDialogVisuals) {
-        this.visuals = visuals
+        _visuals = visuals
     }
 
     override fun show() {
-        if (visuals !== ConfirmDialogVisualsImpl.Empty) {
+        if (_visuals !== ConfirmDialogVisualsImpl.Empty) {
             super.show()
         } else {
             throw UnsupportedOperationException("can't show confirm dialog with the Empty visuals")
@@ -257,7 +254,7 @@ private class ConfirmDialogHandleImpl(
     ) {
         coroutineScope.launch {
             updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, confirm, dismiss))
-            show()
+            visible.value = true
         }
     }
 
@@ -270,7 +267,7 @@ private class ConfirmDialogHandleImpl(
     ): ConfirmResult {
         coroutineScope.launch {
             updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, confirm, dismiss))
-            show()
+            visible.value = true
         }
         return awaitResult()
     }
@@ -408,21 +405,26 @@ private fun ConfirmDialog(
 
 @Composable
 private fun MarkdownContent(content: String) {
-    val contentColor = LocalContentColor.current
-    val scrollState = rememberScrollState()
+    val context = LocalContext.current
+    val dark = CouiTheme.isDark
+    val textColor = CouiDialogDefaults.themeColors(dark).message
+    val linkColor = CouiTheme.colorScheme.accent
+    val markwon = remember(context) { Markwon.create(context) }
 
+    // CouiDialog already wraps its body slot in a verticalScroll container; never nest an unbounded
+    // verticalScroll here or Compose throws IllegalStateException on infinite height constraints.
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(
-                state = scrollState,
-                flingBehavior = ScrollableDefaults.flingBehavior()
+            .padding(
+                horizontal = CouiDialogDefaults.contentPadding,
+                vertical = 4.dp,
             )
-            .padding(12.dp)
     ) {
         AndroidView(
-            factory = { context ->
-                TextView(context).apply {
+            modifier = Modifier.fillMaxWidth(),
+            factory = { viewContext ->
+                TextView(viewContext).apply {
                     movementMethod = LinkMovementMethod.getInstance()
                     setSpannableFactory(NoCopySpannableFactory.getInstance())
                     breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
@@ -433,9 +435,15 @@ private fun MarkdownContent(content: String) {
                     )
                 }
             },
-            update = {
-                Markwon.create(it.context).setMarkdown(it, content)
-                it.setTextColor(contentColor.toArgb())
+            update = { textView ->
+                textView.setTextColor(textColor.toArgb())
+                textView.setLinkTextColor(linkColor.toArgb())
+                runCatching {
+                    markwon.setMarkdown(textView, content)
+                }.onFailure {
+                    Log.w(TAG, "Failed to render markdown changelog, falling back to plain text", it)
+                    textView.text = content
+                }
             }
         )
     }

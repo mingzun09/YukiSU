@@ -922,19 +922,30 @@ private fun ModuleList(
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
 
-        val changelogResult = if (verification is UpdateVerification.Registry) {
-            Result.success(
-                HtmlCompat.fromHtml(verification.release.changelogHtml.orEmpty(), HtmlCompat.FROM_HTML_MODE_LEGACY)
-                    .toString().ifBlank { "${module.name} ${update.version}" }
-            )
-        } else loadingDialog.withLoading {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val request = okhttp3.Request.Builder()
-                        .url(update.changelog)
-                        .header("User-Agent", "YukiSU/${BuildConfig.VERSION_NAME}")
-                        .build()
-                    client.newCall(request).execute().use { it.body.string() }
+        val changelogResult = when {
+            verification is UpdateVerification.Registry -> {
+                Result.success(
+                    HtmlCompat.fromHtml(verification.release.changelogHtml.orEmpty(), HtmlCompat.FROM_HTML_MODE_LEGACY)
+                        .toString().ifBlank { "${module.name} ${update.version}" }
+                )
+            }
+            update.changelog.isBlank() -> {
+                Result.success("${module.name} ${update.version}")
+            }
+            else -> loadingDialog.withLoading {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val request = okhttp3.Request.Builder()
+                            .url(update.changelog)
+                            .header("User-Agent", "YukiSU/${BuildConfig.VERSION_NAME}")
+                            .build()
+                        client.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) {
+                                error("HTTP ${response.code}")
+                            }
+                            response.body.string()
+                        }
+                    }
                 }
             }
         }
@@ -960,7 +971,7 @@ private fun ModuleList(
         val confirmResult = confirmDialog.awaitConfirm(
             changelogText,
             content = changelog,
-            markdown = verification !is UpdateVerification.Registry,
+            markdown = verification !is UpdateVerification.Registry && update.changelog.isNotBlank(),
             confirm = updateText,
         )
 
