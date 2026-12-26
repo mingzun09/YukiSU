@@ -48,7 +48,6 @@ import androidx.core.net.toUri
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
-import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.CouiColor
 import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiPresets
@@ -391,23 +390,22 @@ fun KernelSUTheme(
     val currentDarkTheme by rememberUpdatedState(darkTheme)
     val scopedContent = remember {
         movableContentOf {
-            ProvideCouiMenuBackdrop(isolateContent = !currentShowBackground) { backdropModifier ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(backdropModifier)
-                        .clickHapticFeedback(),
-                ) {
-                    if (currentShowBackground) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            BackgroundLayer(currentDarkTheme)
-                            Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
-                                currentContent()
-                            }
+            // Do not wrap the entire app in a redundant full-screen CouiBackdrop recording layer;
+            // YukiPageScaffold shares its single active page backdrop via ProvideCouiMenuBackdrop(backdrop).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickHapticFeedback(),
+            ) {
+                if (currentShowBackground) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        BackgroundLayer(currentDarkTheme)
+                        Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
+                            currentContent()
                         }
-                    } else {
-                        currentContent()
                     }
+                } else {
+                    currentContent()
                 }
             }
         }

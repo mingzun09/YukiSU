@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import org.rouyashiki.yukisu.ui.kit.LocalSharedPageBackdropHost
 import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
 import org.rouyashiki.yukisu.ui.kit.SharedPageBackdropHost
@@ -96,6 +97,7 @@ fun ManagerScaffold(
             LocalCompactWindow provides compactHeight,
             LocalSharedPageBackdropHost provides sharedBackdropHost,
         ) {
+            ProvideCouiMenuBackdrop(sharedBackdropHost.activeBackdrop) {
             Row(Modifier.fillMaxSize()) {
                 if (showNavigation && useRail) {
                     BottomBar(navController = navController, vertical = true)
@@ -162,6 +164,7 @@ fun ManagerScaffold(
                         }
                     }
                 }
+            }
             }
         }
     }

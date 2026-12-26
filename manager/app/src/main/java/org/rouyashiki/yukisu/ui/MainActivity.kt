@@ -22,7 +22,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +46,7 @@ import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.integrity.KsudIntegrity
 import org.rouyashiki.yukisu.ui.activity.component.LocalHideOtherInfo
 import org.rouyashiki.yukisu.ui.activity.component.ManagerScaffold
+import org.rouyashiki.yukisu.ui.activity.component.PrimaryTabsHost
 import org.rouyashiki.yukisu.ui.activity.util.DataRefreshUtils
 import org.rouyashiki.yukisu.ui.activity.util.IntentDispatcher
 import org.rouyashiki.yukisu.ui.activity.util.DisplayUtils
@@ -281,6 +284,14 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val settingsState by settingsStateFlow.collectAsState()
+                    val visibleEntries by navController.visibleEntries.collectAsState()
+                    val currentRoute = currentDestination?.route
+                    var lastPrimaryRoute by remember { mutableStateOf(HomeScreenDestination.route) }
+                    if (currentRoute != null && currentRoute in bottomBarRoutes) {
+                        lastPrimaryRoute = currentRoute
+                    }
+                    val showPrimaryTabsLayer = (currentRoute != null && currentRoute in bottomBarRoutes) ||
+                        visibleEntries.any { it.destination.route in bottomBarRoutes }
                     val scaffoldSurfaceColor = CouiTheme.colorScheme.background
                     CompositionLocalProvider(
                         LocalUriHandler provides safeUriHandler,
@@ -290,20 +301,31 @@ class MainActivity : ComponentActivity() {
                     ) {
                         ManagerScaffold(
                             navController = navController,
-                            showNavigation = currentDestination?.route in bottomBarRoutes,
+                            showNavigation = currentRoute in bottomBarRoutes,
                             containerColor = scaffoldSurfaceColor,
                             snackbarHost = {
                                 SnackbarHost(hostState = snackBarHostState.hostState)
                             },
                         ) { outerPadding ->
-                            DestinationsNavHost(
-                                modifier = Modifier.fillMaxSize().padding(outerPadding),
-                                navGraph = NavGraphs.root as NavHostGraphSpec,
-                                navController = navController,
-                                engine = rememberPredictiveBackNavHostEngine(bottomBarRoutes, predictiveBackEnabled),
-                            ) {
-                                predictiveBackSurfaces(NavGraphs.root) { _, contentModifier, content ->
-                                    Box(Modifier.fillMaxSize().then(contentModifier)) { content() }
+                            Box(Modifier.fillMaxSize().padding(outerPadding)) {
+                                PrimaryTabsHost(
+                                    navigator = navigator,
+                                    activeRoute = lastPrimaryRoute,
+                                    layerVisible = showPrimaryTabsLayer,
+                                )
+                                DestinationsNavHost(
+                                    modifier = Modifier.fillMaxSize(),
+                                    navGraph = NavGraphs.root as NavHostGraphSpec,
+                                    navController = navController,
+                                    engine = rememberPredictiveBackNavHostEngine(bottomBarRoutes, predictiveBackEnabled),
+                                ) {
+                                    predictiveBackSurfaces(NavGraphs.root) { route, contentModifier, content ->
+                                        if (route != null && route in bottomBarRoutes) {
+                                            Box(Modifier.fillMaxSize())
+                                        } else {
+                                            Box(Modifier.fillMaxSize().then(contentModifier)) { content() }
+                                        }
+                                    }
                                 }
                             }
                         }

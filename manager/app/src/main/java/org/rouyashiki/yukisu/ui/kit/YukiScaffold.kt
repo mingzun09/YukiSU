@@ -44,6 +44,7 @@ import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.backdrop.ProvideCouiBackdrop
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.CouiCollapsingAppBarState
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
@@ -75,6 +76,15 @@ internal val LocalSharedPageBackdropHost = staticCompositionLocalOf<SharedPageBa
 
 /** True for the currently targeted navigation destination (false while a destination is exiting). */
 internal val LocalIsActivePage = compositionLocalOf { true }
+
+/** True while a persistent tab is placed on screen (active); false when hidden off-stage. */
+internal val LocalIsTabPlaced = compositionLocalOf { true }
+
+/** True only inside [org.rouyashiki.yukisu.ui.activity.component.PrimaryTabsHost] so secondary sliding routes never overwrite the root BottomBar backdrop. */
+internal val LocalIsPrimaryTabHost = compositionLocalOf { false }
+
+/** Optional graphicsLayer transition applied to page content INSIDE the stationary full-screen opaque backdrop. */
+internal val LocalTabContentTransitionModifier = compositionLocalOf<Modifier> { Modifier }
 
 /**
  * Pure COUI-Kit app bar scroll behavior wrapping [CouiTopAppBarScrollBehavior] / [CouiCollapsingAppBarState]
@@ -192,10 +202,14 @@ fun YukiPageScaffold(
 
     val backdrop = rememberCouiBackdrop()
     val sharedHost = LocalSharedPageBackdropHost.current
+    val isPrimaryTabHost = LocalIsPrimaryTabHost.current
     val isActivePage = LocalIsActivePage.current
-    if (sharedHost != null && isActivePage) {
+    val isTabPlaced = LocalIsTabPlaced.current
+    val contentTransitionModifier = LocalTabContentTransitionModifier.current
+    val recordBackdrop = blurEnabled && isTabPlaced
+    if (sharedHost != null && isPrimaryTabHost && isActivePage) {
         SideEffect {
-            sharedHost.activeBackdrop = if (blurEnabled) backdrop else null
+            sharedHost.activeBackdrop = if (recordBackdrop) backdrop else null
         }
     }
     DisposableEffect(sharedHost, backdrop) {
@@ -211,14 +225,15 @@ fun YukiPageScaffold(
     val body: @Composable () -> Unit = remember(
         content,
         backdrop,
-        blurEnabled,
+        recordBackdrop,
         scaffoldContainer,
         surfaceStyle.isCustomBackgroundEnabled,
         surfaceStyle.isDark,
         containerColor,
+        contentTransitionModifier,
     ) {
         {
-            val bodyModifier = if (blurEnabled) {
+            val bodyModifier = if (recordBackdrop) {
                 Modifier
                     .fillMaxSize()
                     .couiBackdrop(backdrop)
@@ -232,78 +247,83 @@ fun YukiPageScaffold(
                 if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
                     BackgroundLayer(surfaceStyle.isDark)
                 }
-                content(contentPadding)
+                Box(Modifier.fillMaxSize().then(contentTransitionModifier)) {
+                    content(contentPadding)
+                }
             }
         }
     }
 
-    // Use COUI-Kit's cached Compose BlurRadiusSpec progressive blur (zero per-frame RenderEffect churn).
-    ProvideCouiTopAppBarBlur(useComposeBlur = true) {
-        SubcomposeLayout(
-            modifier = rootModifier
-                .onConsumedWindowInsetsChanged { remainingInsets.insets = contentWindowInsets.exclude(it) }
-                .drawBehind {
-                    val left = remainingInsets.getLeft(this, layoutDirection).toFloat().coerceAtMost(size.width)
-                    val right = remainingInsets.getRight(this, layoutDirection).toFloat().coerceAtMost(size.width - left)
-                    if (left > 0f) drawRect(scaffoldContainer, size = Size(left, size.height))
-                    if (right > 0f) drawRect(scaffoldContainer, topLeft = Offset(size.width - right, 0f), size = Size(right, size.height))
-                }
-                .windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Horizontal)),
-        ) { constraints ->
-            val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-            val top = subcompose(YukiScaffoldSlot.TopBar) {
-                ProvideCouiBackdrop(backdrop) {
-                    CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
-                        topBar()
+    // Reuse this single page backdrop for menus/dialogs/sheets (zero duplicate root window backdrop pass),
+    // and use COUI's 2-pass top-bar blur backend which proved lower IssueDraw latency on Android 17 hardware.
+    ProvideCouiMenuBackdrop(if (recordBackdrop) backdrop else null) {
+        ProvideCouiTopAppBarBlur(useComposeBlur = false) {
+            SubcomposeLayout(
+                modifier = rootModifier
+                    .onConsumedWindowInsetsChanged { remainingInsets.insets = contentWindowInsets.exclude(it) }
+                    .drawBehind {
+                        val left = remainingInsets.getLeft(this, layoutDirection).toFloat().coerceAtMost(size.width)
+                        val right = remainingInsets.getRight(this, layoutDirection).toFloat().coerceAtMost(size.width - left)
+                        if (left > 0f) drawRect(scaffoldContainer, size = Size(left, size.height))
+                        if (right > 0f) drawRect(scaffoldContainer, topLeft = Offset(size.width - right, 0f), size = Size(right, size.height))
                     }
-                }
-            }.map { it.measure(looseConstraints) }
-            val bottom = subcompose(YukiScaffoldSlot.BottomBar) {
-                ProvideCouiBackdrop(backdrop) {
-                    CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
-                        bottomBar()
+                    .windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Horizontal)),
+            ) { constraints ->
+                val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+                val top = subcompose(YukiScaffoldSlot.TopBar) {
+                    ProvideCouiBackdrop(backdrop) {
+                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                            topBar()
+                        }
                     }
-                }
-            }.map { it.measure(looseConstraints) }
-            val topHeight = top.maxOfOrNull { it.height } ?: 0
-            val bottomHeight = bottom.maxOfOrNull { it.height } ?: 0
-            contentPadding.value = PaddingValues(
-                top = (if (topHeight > 0) topHeight else remainingInsets.getTop(this)).toDp(),
-                bottom = (if (bottomHeight > 0) bottomHeight else remainingInsets.getBottom(this)).toDp(),
-            )
-            val bodyPlaceables = subcompose(YukiScaffoldSlot.Content, body).map { it.measure(looseConstraints) }
-            val floating = subcompose(YukiScaffoldSlot.FloatingAction) {
-                ProvideCouiBackdrop(backdrop) {
-                    CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(contentPadding)
-                                .consumeWindowInsets(contentPadding),
-                        ) {
+                }.map { it.measure(looseConstraints) }
+                val bottom = subcompose(YukiScaffoldSlot.BottomBar) {
+                    ProvideCouiBackdrop(backdrop) {
+                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                            bottomBar()
+                        }
+                    }
+                }.map { it.measure(looseConstraints) }
+                val topHeight = top.maxOfOrNull { it.height } ?: 0
+                val bottomHeight = bottom.maxOfOrNull { it.height } ?: 0
+                contentPadding.value = PaddingValues(
+                    top = (if (topHeight > 0) topHeight else remainingInsets.getTop(this)).toDp(),
+                    bottom = (if (bottomHeight > 0) bottomHeight else remainingInsets.getBottom(this)).toDp(),
+                )
+                val bodyPlaceables = subcompose(YukiScaffoldSlot.Content, body).map { it.measure(looseConstraints) }
+                val floating = subcompose(YukiScaffoldSlot.FloatingAction) {
+                    ProvideCouiBackdrop(backdrop) {
+                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .fillMaxSize()
+                                    .padding(contentPadding)
+                                    .consumeWindowInsets(contentPadding),
                             ) {
-                                snackbarHost()
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(floatingActionButtonAlignment)
-                                    .padding(16.dp),
-                            ) {
-                                floatingActionButton()
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                ) {
+                                    snackbarHost()
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(floatingActionButtonAlignment)
+                                        .padding(16.dp),
+                                ) {
+                                    floatingActionButton()
+                                }
                             }
                         }
                     }
+                }.map { it.measure(looseConstraints) }
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    bodyPlaceables.forEach { it.placeRelative(0, 0) }
+                    top.forEach { it.placeRelative(0, 0) }
+                    bottom.forEach { it.placeRelative(0, constraints.maxHeight - bottomHeight) }
+                    floating.forEach { it.placeRelative(0, 0) }
                 }
-            }.map { it.measure(looseConstraints) }
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                bodyPlaceables.forEach { it.placeRelative(0, 0) }
-                top.forEach { it.placeRelative(0, 0) }
-                bottom.forEach { it.placeRelative(0, constraints.maxHeight - bottomHeight) }
-                floating.forEach { it.placeRelative(0, 0) }
             }
         }
     }

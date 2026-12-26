@@ -12,7 +12,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +87,9 @@ fun SingleChoiceDialog(
     onDismiss: () -> Unit,
     visible: Boolean = true,
 ) {
+    var everOpened by remember { mutableStateOf(visible) }
+    if (visible) everOpened = true
+    if (!everOpened) return
     YukiSingleChoiceDialog(
         visible = visible,
         title = title,
@@ -107,6 +113,9 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     visible: Boolean = true,
 ) {
+    var everOpened by remember { mutableStateOf(visible) }
+    if (visible) everOpened = true
+    if (!everOpened) return
     val fullMessage = if (!summaryText.isNullOrBlank()) "$message\n\n$summaryText" else message
     YukiDialog(
         visible = visible,
@@ -125,6 +134,9 @@ fun LanguageSelectionDialog(
     onLanguageSelected: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var everOpened by remember { mutableStateOf(visible) }
+    if (visible) everOpened = true
+    if (!everOpened) return
     val context = LocalContext.current
     val resources = LocalResources.current
     val feedbackView = LocalView.current
@@ -212,6 +224,9 @@ fun ThemeColorDialog(
     onColorSelected: (ThemeColors) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var everOpened by remember { mutableStateOf(visible) }
+    if (visible) everOpened = true
+    if (!everOpened) return
     val baseThemeColorOptions = listOf(
         stringResource(R.string.color_default) to ThemeColors.Default,
         stringResource(R.string.color_green) to ThemeColors.Green,
