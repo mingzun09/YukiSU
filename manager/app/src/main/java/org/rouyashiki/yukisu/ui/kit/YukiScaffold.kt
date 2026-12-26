@@ -22,7 +22,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -56,6 +58,7 @@ import com.itos.coui.topappbar.rememberCouiCollapsingAppBarState
 import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
 import org.rouyashiki.yukisu.ui.theme.LocalYukiSurfaceStyle
 import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
+import kotlin.math.roundToInt
 
 /**
  * Bottom clearance occupied by the top-level floating COUI NavigationBar on primary tabs.
@@ -90,7 +93,7 @@ internal val LocalTabContentTransitionModifier = compositionLocalOf<Modifier> { 
 
 /**
  * Pure COUI-Kit app bar scroll behavior wrapping [CouiTopAppBarScrollBehavior] / [CouiCollapsingAppBarState]
- * with exact top [contentPadding] compensation.
+ * with coordinated top-edge overscroll handoff and exact top [contentPadding] compensation.
  */
 @Stable
 class YukiAppBarScrollBehavior internal constructor(
@@ -132,8 +135,11 @@ class YukiAppBarScrollBehavior internal constructor(
             ?: couiCollapsingState?.collapsedFraction
             ?: 0f
 
+    internal val collapsingState: CouiCollapsingAppBarState?
+        get() = coui?.state ?: couiCollapsingState
+
     fun contentPadding(insets: PaddingValues, density: Density): PaddingValues {
-        val state = coui?.state ?: couiCollapsingState
+        val state = collapsingState
         return state?.contentPadding(insets, density) ?: insets
     }
 }
@@ -174,14 +180,42 @@ fun rememberYukiCollapsingSearchScrollBehavior(
     }
 }
 
+/**
+ * Stabilized top-bar compensated [PaddingValues]:
+ * Uses [derivedStateOf] on integer pixel sum (`topBarPx + contentTranslationY`) so during the
+ * ~25 spring frames where `LargeTopAppBar` expands while `contentOffsetPx` is already settled,
+ * `topBarPx` (+delta) and `contentTranslationY` (-delta) cancel out to the exact same integer px
+ * and NEVER trigger redundant relayout/redraw of the body `LazyColumn`.
+ */
 @Composable
 fun rememberYukiCompensatedPadding(
     scrollBehavior: YukiAppBarScrollBehavior?,
     insets: PaddingValues,
 ): PaddingValues {
     val density = LocalDensity.current
-    return remember(scrollBehavior, insets, density) {
-        scrollBehavior?.contentPadding(insets, density) ?: insets
+    val state = scrollBehavior?.collapsingState
+    return remember(state, insets, density) {
+        if (state == null) {
+            insets
+        } else {
+            val stabilizedTopPx = derivedStateOf {
+                val baseTopPx = with(density) { insets.calculateTopPadding().roundToPx() }
+                (baseTopPx + state.contentTranslationY.roundToInt()).coerceAtLeast(0)
+            }
+            object : PaddingValues {
+                override fun calculateLeftPadding(layoutDirection: LayoutDirection) =
+                    insets.calculateLeftPadding(layoutDirection)
+
+                override fun calculateTopPadding(): Dp =
+                    with(density) { stabilizedTopPx.value.toDp() }
+
+                override fun calculateRightPadding(layoutDirection: LayoutDirection) =
+                    insets.calculateRightPadding(layoutDirection)
+
+                override fun calculateBottomPadding() =
+                    insets.calculateBottomPadding()
+            }
+        }
     }
 }
 
@@ -214,26 +248,39 @@ fun PaddingValues.plus(
     }
 }
 
-private enum class YukiScaffoldSlot { TopBar, BottomBar, Content, FloatingAction }
-
+@OptIn(ExperimentalLayoutApi::class)
 @Stable
-private class YukiScaffoldPadding : PaddingValues {
-    var top by mutableStateOf(0.dp)
-    var bottom by mutableStateOf(0.dp)
+private class YukiScaffoldPadding(
+    private val density: Density,
+    private val fallbackInsets: MutableWindowInsets,
+) : PaddingValues {
+    var topBarHeightPx by mutableIntStateOf(0)
+    var bottomBarHeightPx by mutableIntStateOf(0)
 
     override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
-    override fun calculateTopPadding() = top
+
+    override fun calculateTopPadding(): Dp {
+        val px = if (topBarHeightPx > 0) topBarHeightPx else fallbackInsets.getTop(density)
+        return with(density) { px.toDp() }
+    }
+
     override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
-    override fun calculateBottomPadding() = bottom
+
+    override fun calculateBottomPadding(): Dp {
+        val px = if (bottomBarHeightPx > 0) bottomBarHeightPx else fallbackInsets.getBottom(density)
+        return with(density) { px.toDp() }
+    }
 }
 
 /**
- * High-performance ColorOS 17 Page Scaffold:
- * - Records at most ONE body [CouiBackdrop] per active screen (zero recording when `visualBlurEnabled == false`)
- *   and shares that exact backdrop with both its own TopAppBar/FAB slots AND the root floating BottomBar via
- *   [LocalSharedPageBackdropHost], eliminating double full-screen `CompositingStrategy.Offscreen` FBO nesting.
- * - Uses COUI-Kit's hardware-accelerated cached progressive blur backend (`useComposeBlur = true`) so scrolling
- *   never allocates per-frame `RenderEffect` objects or runs un-downsampled 2-pass AGSL convolution.
+ * High-performance ColorOS 17 Page Scaffold with strict relayout isolation:
+ * - Isolates `topBar`, `bottomBar`, and `body` inside fixed `fillMaxSize()` containers instead of
+ *   re-subcomposing the entire scaffold on every pixel of `LargeTopAppBar` collapse/expand.
+ * - Combined with [rememberYukiCompensatedPadding]'s `derivedStateOf` integer-px stabilization,
+ *   expanding/collapsing the large title bar no longer invalidates or redraws the body `LazyColumn`.
+ * - Records at most ONE body [CouiBackdrop] per active placed screen (zero recording when hidden or
+ *   when `visualBlurEnabled == false`) and shares it with TopAppBar, menus/dialogs/sheets, and the
+ *   root floating BottomBar via [LocalSharedPageBackdropHost].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -253,6 +300,7 @@ fun YukiPageScaffold(
 ) {
     val surfaceStyle = LocalYukiSurfaceStyle.current
     val visualEffects = LocalYukiVisualEffects.current
+    val density = LocalDensity.current
     val blurEnabled = visualEffects.visualBlurEnabled && canUseCouiDisplayEffects()
     val pageBg = if (containerColor != Color.Unspecified) containerColor else CouiTheme.colorScheme.background
     val scaffoldContainer = if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
@@ -287,45 +335,28 @@ fun YukiPageScaffold(
     }
 
     val remainingInsets = remember(contentWindowInsets) { MutableWindowInsets(contentWindowInsets) }
-    val contentPadding = remember { YukiScaffoldPadding() }
-    val body: @Composable () -> Unit = remember(
-        content,
-        backdrop,
-        recordBackdrop,
-        scaffoldContainer,
-        surfaceStyle.isCustomBackgroundEnabled,
-        surfaceStyle.isDark,
-        containerColor,
-        contentTransitionModifier,
-    ) {
-        {
-            val bodyModifier = if (recordBackdrop) {
-                Modifier
-                    .fillMaxSize()
-                    .couiBackdrop(backdrop)
-                    .background(scaffoldContainer)
-            } else {
-                Modifier
-                    .fillMaxSize()
-                    .background(scaffoldContainer)
-            }
-            Box(bodyModifier) {
-                if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
-                    BackgroundLayer(surfaceStyle.isDark)
-                }
-                Box(Modifier.fillMaxSize().then(contentTransitionModifier)) {
-                    content(contentPadding)
-                }
-            }
-        }
+    val contentPadding = remember(density, remainingInsets) {
+        YukiScaffoldPadding(density, remainingInsets)
+    }
+
+    val bodyModifier = if (recordBackdrop) {
+        Modifier
+            .fillMaxSize()
+            .couiBackdrop(backdrop)
+            .background(scaffoldContainer)
+    } else {
+        Modifier
+            .fillMaxSize()
+            .background(scaffoldContainer)
     }
 
     // Reuse this single page backdrop for menus/dialogs/sheets (zero duplicate root window backdrop pass),
     // and use COUI's 2-pass top-bar blur backend which proved lower IssueDraw latency on Android 17 hardware.
     ProvideCouiMenuBackdrop(if (recordBackdrop) backdrop else null) {
         ProvideCouiTopAppBarBlur(useComposeBlur = false) {
-            SubcomposeLayout(
+            Box(
                 modifier = rootModifier
+                    .fillMaxSize()
                     .onConsumedWindowInsetsChanged { remainingInsets.insets = contentWindowInsets.exclude(it) }
                     .drawBehind {
                         val left = remainingInsets.getLeft(this, layoutDirection).toFloat().coerceAtMost(size.width)
@@ -334,61 +365,82 @@ fun YukiPageScaffold(
                         if (right > 0f) drawRect(scaffoldContainer, topLeft = Offset(size.width - right, 0f), size = Size(right, size.height))
                     }
                     .windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Horizontal)),
-            ) { constraints ->
-                val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-                val top = subcompose(YukiScaffoldSlot.TopBar) {
-                    ProvideCouiBackdrop(backdrop) {
-                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
-                            topBar()
-                        }
+            ) {
+                // Layer 0: Scrollable page body (isolated from TopBar/BottomBar height changes)
+                Box(bodyModifier) {
+                    if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
+                        BackgroundLayer(surfaceStyle.isDark)
                     }
-                }.map { it.measure(looseConstraints) }
-                val bottom = subcompose(YukiScaffoldSlot.BottomBar) {
-                    ProvideCouiBackdrop(backdrop) {
-                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
-                            bottomBar()
-                        }
+                    Box(Modifier.fillMaxSize().then(contentTransitionModifier)) {
+                        content(contentPadding)
                     }
-                }.map { it.measure(looseConstraints) }
-                val topHeight = top.maxOfOrNull { it.height } ?: 0
-                val bottomHeight = bottom.maxOfOrNull { it.height } ?: 0
-                val nextTop = (if (topHeight > 0) topHeight else remainingInsets.getTop(this)).toDp()
-                val nextBottom = (if (bottomHeight > 0) bottomHeight else remainingInsets.getBottom(this)).toDp()
-                if (contentPadding.top != nextTop) contentPadding.top = nextTop
-                if (contentPadding.bottom != nextBottom) contentPadding.bottom = nextBottom
-                val bodyPlaceables = subcompose(YukiScaffoldSlot.Content, body).map { it.measure(looseConstraints) }
-                val floating = subcompose(YukiScaffoldSlot.FloatingAction) {
-                    ProvideCouiBackdrop(backdrop) {
-                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(contentPadding)
-                                    .consumeWindowInsets(contentPadding),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                ) {
-                                    snackbarHost()
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(floatingActionButtonAlignment)
-                                        .padding(16.dp),
-                                ) {
-                                    floatingActionButton()
-                                }
+                }
+
+                // Layer 1: TopBar inside fixed fillMaxSize relayout boundary
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(
+                        modifier = Modifier.onSizeChanged { size ->
+                            if (size.height != contentPadding.topBarHeightPx) {
+                                contentPadding.topBarHeightPx = size.height
+                            }
+                        },
+                    ) {
+                        ProvideCouiBackdrop(backdrop) {
+                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                                topBar()
                             }
                         }
                     }
-                }.map { it.measure(looseConstraints) }
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    bodyPlaceables.forEach { it.placeRelative(0, 0) }
-                    top.forEach { it.placeRelative(0, 0) }
-                    bottom.forEach { it.placeRelative(0, constraints.maxHeight - bottomHeight) }
-                    floating.forEach { it.placeRelative(0, 0) }
+                }
+
+                // Layer 2: BottomBar inside fixed fillMaxSize relayout boundary
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier.onSizeChanged { size ->
+                            if (size.height != contentPadding.bottomBarHeightPx) {
+                                contentPadding.bottomBarHeightPx = size.height
+                            }
+                        },
+                    ) {
+                        ProvideCouiBackdrop(backdrop) {
+                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                                bottomBar()
+                            }
+                        }
+                    }
+                }
+
+                // Layer 3: Floating Snackbar + FAB overlay
+                ProvideCouiBackdrop(backdrop) {
+                    CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(contentPadding)
+                                .consumeWindowInsets(contentPadding),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                snackbarHost()
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(floatingActionButtonAlignment)
+                                    .padding(16.dp),
+                            ) {
+                                floatingActionButton()
+                            }
+                        }
+                    }
                 }
             }
         }
