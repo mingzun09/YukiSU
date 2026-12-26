@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
@@ -283,17 +284,58 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         }
     }
 
-    LaunchedEffect(session, transition.currentState, transition.targetState, transition.isRunning) {
-        if (transition.targetState == EnterExitState.Visible && !transition.isRunning &&
+    val cancelFallback = remember(session?.sessionId) { Animatable(0f) }
+    var cancelFallbackDone by remember(session?.sessionId) { mutableStateOf(false) }
+
+    LaunchedEffect(session?.sessionId, session?.phase) {
+        val active = session ?: return@LaunchedEffect
+        if (active.phase == BackGesturePhase.Cancelling) {
+            cancelFallbackDone = false
+            cancelFallback.snapTo(active.releaseProgress)
+            val durationMs = (active.releaseProgress * 260f).toInt().coerceIn(80, 260)
+            cancelFallback.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+            )
+            cancelFallbackDone = true
+        }
+    }
+
+    LaunchedEffect(
+        session,
+        transition.currentState,
+        transition.targetState,
+        transition.isRunning,
+        cancelFallbackDone,
+    ) {
+        val active = session ?: return@LaunchedEffect
+        val cancelReady = active.phase != BackGesturePhase.Cancelling || cancelFallbackDone
+        if (cancelReady &&
+            transition.targetState == EnterExitState.Visible &&
+            !transition.isRunning &&
             transition.currentState != EnterExitState.PreEnter
         ) {
-            gestures?.onPageSettled(entryId)
+            gestures.onPageSettled(entryId)
         }
     }
 
     val view = LocalView.current
     var screenShape by remember { mutableStateOf(ScreenShape()) }
     var viewportHeightPx by remember { mutableFloatStateOf(2400f) }
+
+    fun effectiveProgress(): Float {
+        val active = session ?: return 0f
+        return when (active.phase) {
+            BackGesturePhase.Dragging -> gestures.dragProgress
+            BackGesturePhase.Cancelling -> {
+                val fallback = if (cancelFallbackDone) 0f else {
+                    if (cancelFallback.isRunning) cancelFallback.value else active.releaseProgress
+                }
+                maxOf(progress.value, fallback)
+            }
+            BackGesturePhase.Completing -> progress.value.coerceAtLeast(active.releaseProgress)
+        }
+    }
 
     Box(
         Modifier
@@ -306,10 +348,11 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
             }
             .graphicsLayer {
                 if (session != null) {
+                    val currentProgress = effectiveProgress()
                     val current = predictivePageTransform(
                         session = session,
                         outgoing = outgoing,
-                        progress = progress.value,
+                        progress = currentProgress,
                         viewportHeightPx = viewportHeightPx,
                         isDark = surfaceStyle.isDark,
                         animationBlurEnabled = animationBlurActive,
@@ -321,7 +364,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                     alpha = current.alpha
                     shape = screenShape
                     clip = true
-                    shadowElevation = if (outgoing) 16.dp.toPx() * progress.value else 0f
+                    shadowElevation = if (outgoing) 16.dp.toPx() * currentProgress else 0f
                     renderEffect = if (current.blurRadiusPx > 0.5f) {
                         BlurEffect(null, current.blurRadiusPx, current.blurRadiusPx, TileMode.Clamp)
                     } else {
@@ -341,7 +384,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                     val dim = predictivePageTransform(
                         session = session,
                         outgoing = false,
-                        progress = progress.value,
+                        progress = effectiveProgress(),
                         viewportHeightPx = viewportHeightPx,
                         isDark = surfaceStyle.isDark,
                         animationBlurEnabled = false,

@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
@@ -195,6 +196,7 @@ internal data class BackGestureSession(
     val releaseProgress: Float = 0f,
     val initialTouchY: Float = 0f,
     val currentTouchY: Float = 0f,
+    val sessionId: Long = 0L,
 ) {
     fun matches(fromId: String, toId: String) = outgoingId == fromId && incomingId == toId
     fun contains(entryId: String) = entryId == outgoingId || entryId == incomingId
@@ -209,7 +211,9 @@ internal class BackGestureState(
 ) : BackGestureObserver {
     var session by mutableStateOf<BackGestureSession?>(null)
         private set
-    private var progress = 0f
+    var dragProgress by mutableFloatStateOf(0f)
+        private set
+    private var nextSessionId = 0L
     private val progressKeys = mutableMapOf<String, Pair<String, String>>()
 
     fun progressKey(entryId: String): Pair<String, String>? =
@@ -221,7 +225,8 @@ internal class BackGestureState(
         val progressKey = current to previous
         progressKeys[current] = progressKey
         progressKeys[previous] = progressKey
-        progress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
+        val initialProgress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
+        dragProgress = initialProgress
         val startY = if (event.touchY.isFinite()) event.touchY else 0f
         session = BackGestureSession(
             outgoingId = current,
@@ -229,29 +234,45 @@ internal class BackGestureState(
             swipeEdge = event.swipeEdge,
             initialTouchY = startY,
             currentTouchY = startY,
+            sessionId = ++nextSessionId,
         )
     }
 
     override fun onProgressed(event: NavigationEvent) {
-        progress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
-        if (event.touchY.isFinite()) {
-            session = session?.copy(currentTouchY = event.touchY)
+        val nextProgress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
+        dragProgress = nextProgress
+        val active = session
+        if (active == null) {
+            onStarted(event)
+            return
+        }
+        if (event.touchY.isFinite() && active.currentTouchY != event.touchY) {
+            session = active.copy(currentTouchY = event.touchY)
         }
     }
 
     override fun onCompleted() {
-        session = session?.copy(phase = BackGesturePhase.Completing, releaseProgress = progress)
+        session = session?.copy(phase = BackGesturePhase.Completing, releaseProgress = dragProgress)
     }
 
     override fun onCancelled() {
-        session = session?.copy(phase = BackGesturePhase.Cancelling, releaseProgress = progress)
+        val active = session ?: return
+        if (dragProgress <= 0.001f) {
+            dragProgress = 0f
+            session = null
+        } else {
+            session = active.copy(phase = BackGesturePhase.Cancelling, releaseProgress = dragProgress)
+        }
     }
 
     fun onPageSettled(entryId: String) {
         val active = session ?: return
         if (active.phase == BackGesturePhase.Dragging) return
         val current = currentEntryId()
-        if (entryId == current && active.contains(entryId)) session = null
+        if (entryId == current && active.contains(entryId)) {
+            dragProgress = 0f
+            session = null
+        }
     }
 
     fun retainVisibleEntries(entryIds: Set<String>) {
@@ -261,11 +282,13 @@ internal class BackGestureState(
         if ((current != null && !active.contains(current)) ||
             (active.outgoingId !in entryIds && active.incomingId !in entryIds)
         ) {
+            dragProgress = 0f
             session = null
         }
     }
 
     fun clear() {
+        dragProgress = 0f
         session = null
         progressKeys.clear()
     }

@@ -3,7 +3,12 @@ package org.rouyashiki.yukisu.ui.activity.util
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.NavigationEventInput
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
+import org.rouyashiki.yukisu.ui.util.NavigationLeaveGuard
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -104,5 +109,79 @@ class NavigationMotionTest {
         assertEquals(0f, outgoingEnd.alpha, 0.0001f)
         assertEquals(1f, incomingEnd.scale, 0.0001f)
         assertEquals(0f, incomingEnd.dim, 0.0001f)
+    }
+
+    @Test
+    fun dragProgressTracksReverseDragZeroCancelAndSessionIds() {
+        val gestures = BackGestureState({ "detail" }, { "home" })
+        gestures.onStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT, progress = 0.05f))
+        val firstId = checkNotNull(gestures.session).sessionId
+        assertEquals(0.05f, gestures.dragProgress, 0.0001f)
+
+        gestures.onProgressed(NavigationEvent(progress = 0.65f, swipeEdge = NavigationEvent.EDGE_LEFT))
+        assertEquals(0.65f, gestures.dragProgress, 0.0001f)
+        gestures.onProgressed(NavigationEvent(progress = 0.2f, swipeEdge = NavigationEvent.EDGE_LEFT))
+        assertEquals(0.2f, gestures.dragProgress, 0.0001f)
+
+        gestures.onProgressed(NavigationEvent(progress = 0f, swipeEdge = NavigationEvent.EDGE_LEFT))
+        gestures.onCancelled()
+        assertNull(gestures.session)
+        assertEquals(0f, gestures.dragProgress, 0.0001f)
+
+        // Recover defensively if progress arrives before start
+        gestures.onProgressed(NavigationEvent(progress = 0.35f, swipeEdge = NavigationEvent.EDGE_RIGHT))
+        val second = checkNotNull(gestures.session)
+        assertTrue(second.sessionId > firstId)
+        assertEquals(0.35f, gestures.dragProgress, 0.0001f)
+    }
+
+    @Test
+    fun guardedBackHandlerRecoversAfterHostRestartAndStaleRouteTarget() {
+        val childDispatcher = NavigationEventDispatcher()
+        val parentDispatcher = NavigationEventDispatcher()
+        val systemInput = object : NavigationEventInput() {
+            fun start() = dispatchOnBackStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT))
+            fun complete() = dispatchOnBackCompleted()
+        }
+        val forwardInput = ForwardedBackInput()
+        val leaveGuard = NavigationLeaveGuard()
+        var current = BackTarget("detail-1", "detail")
+        var completedCount = 0
+        val childHandler = object : NavigationEventHandler<NavigationEventInfo>(
+            NavigationEventInfo.None,
+            isBackEnabled = true,
+        ) {
+            override fun onBackCompleted() {
+                completedCount++
+            }
+        }
+        // Register child handler BEFORE input to verify onAdded syncs enabled state
+        childDispatcher.addHandler(childHandler)
+        childDispatcher.addInput(forwardInput)
+        val guarded = GuardedBackHandler(
+            input = forwardInput,
+            leaveGuard = leaveGuard,
+            predictiveBackEnabled = { true },
+            currentTarget = { current },
+        )
+        parentDispatcher.addInput(systemInput)
+        parentDispatcher.addHandler(guarded)
+        guarded.setHostStarted(true)
+
+        // Start a gesture, change route mid-gesture without OS sending cancel, then stop/restart host
+        systemInput.start()
+        current = BackTarget("detail-2", "detail")
+        guarded.onTargetChanged()
+        guarded.setHostStarted(false)
+        guarded.setHostStarted(true)
+
+        // Next fast back press must NOT be swallowed by stale ignoredGesture
+        systemInput.complete()
+        assertEquals(1, completedCount)
+
+        guarded.remove()
+        childHandler.remove()
+        childDispatcher.removeInput(forwardInput)
+        parentDispatcher.removeInput(systemInput)
     }
 }

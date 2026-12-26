@@ -12,7 +12,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,7 +78,6 @@ import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
-import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
 import org.rouyashiki.yukisu.ui.screen.moreSettings.component.ColorCircle
 import org.rouyashiki.yukisu.ui.screen.moreSettings.component.LanguageSelectionDialog
@@ -645,19 +643,15 @@ private fun DpiSliderControls(
     handlers: MoreSettingsHandlers,
 ) {
     SettingsControlGroup {
-        val sliderValue by animateFloatAsState(
-            targetValue = state.tempDpi.toFloat(),
-            animationSpec = LocalYukiMotion.current.effects(),
-            label = "DPI Slider Animation",
-        )
         YukiSlider(
-            value = sliderValue,
+            value = state.tempDpi.toFloat(),
             onValueChange = { newValue ->
                 state.tempDpi = newValue.roundToInt()
                 state.isDpiCustom = !state.dpiPresets.containsValue(state.tempDpi)
             },
             valueRange = 160f..600f,
-            steps = 11,
+            steps = 21,
+            showTickMarks = false,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -791,13 +785,8 @@ private fun AlphaSlider(
         )
     }
 
-    val alphaSliderValue by animateFloatAsState(
-        targetValue = state.cardAlpha,
-        animationSpec = LocalYukiMotion.current.effects(),
-        label = "Alpha Slider Animation",
-    )
     YukiSlider(
-        value = alphaSliderValue,
+        value = state.cardAlpha,
         onValueChange = { newValue -> handlers.handleCardAlphaChange(newValue) },
         valueRange = 0f..1f,
         steps = 20,
@@ -839,13 +828,8 @@ private fun DimSlider(
         )
     }
 
-    val dimSliderValue by animateFloatAsState(
-        targetValue = state.cardDim,
-        animationSpec = LocalYukiMotion.current.effects(),
-        label = "Dim Slider Animation",
-    )
     YukiSlider(
-        value = dimSliderValue,
+        value = state.cardDim,
         onValueChange = { newValue -> handlers.handleCardDimChange(newValue) },
         valueRange = 0f..1f,
         steps = 20,

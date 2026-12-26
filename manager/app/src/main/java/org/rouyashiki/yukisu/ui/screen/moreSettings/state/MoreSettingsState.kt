@@ -62,21 +62,21 @@ class MoreSettingsState(
     var cardAlpha by mutableFloatStateOf(CardConfig.cardAlpha)
     var cardDim by mutableFloatStateOf(CardConfig.cardDim)
 
-    val systemDpi = context.resources.displayMetrics.densityDpi
-    var currentDpi by mutableIntStateOf(prefs.getInt("app_dpi", systemDpi))
-    var tempDpi by mutableIntStateOf(currentDpi)
-    var isDpiCustom by mutableStateOf(true)
-
-    val themeOptions = listOf(
-        context.getString(R.string.theme_follow_system),
-        context.getString(R.string.theme_light),
-        context.getString(R.string.theme_dark),
-    )
-
     val dpiPresets = mapOf(
         context.getString(R.string.dpi_size_small) to 240,
         context.getString(R.string.dpi_size_medium) to 320,
         context.getString(R.string.dpi_size_large) to 420,
         context.getString(R.string.dpi_size_extra_large) to 560,
+    )
+
+    val systemDpi = context.resources.displayMetrics.densityDpi
+    var currentDpi by mutableIntStateOf(prefs.getInt("app_dpi", systemDpi))
+    var tempDpi by mutableIntStateOf(currentDpi)
+    var isDpiCustom by mutableStateOf(!dpiPresets.containsValue(currentDpi))
+
+    val themeOptions = listOf(
+        context.getString(R.string.theme_follow_system),
+        context.getString(R.string.theme_light),
+        context.getString(R.string.theme_dark),
     )
 }

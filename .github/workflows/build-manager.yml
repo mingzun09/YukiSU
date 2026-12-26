@@ -329,7 +329,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Require signing keys for main nightly
-        if: github.ref_name == 'main' && (steps.gpg_check.outputs.available != 'true' || (steps.gpg_check.outputs.legacy_enabled == 'true' && steps.gpg_check.outputs.legacy_available != 'true'))
+        if: github.repository == 'Rouyashiki/YukiSU' && github.ref_name == 'main' && (steps.gpg_check.outputs.available != 'true' || (steps.gpg_check.outputs.legacy_enabled == 'true' && steps.gpg_check.outputs.legacy_available != 'true'))
         env:
           AVAILABLE: ${{ steps.gpg_check.outputs.available }}
           LEGACY_ENABLED: ${{ steps.gpg_check.outputs.legacy_enabled }}
@@ -444,12 +444,7 @@ jobs:
             echo "GNUPGHOME_LEGACY=$gnupghome_legacy" >> "$GITHUB_ENV"
           fi
 
-      - name: Sign APK with GPG
-        if: steps.gpg_check.outputs.available == 'true'
-        env:
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          GPG_LEGACY_PASSPHRASE: ${{ secrets.GPG_LEGACY_PASSPHRASE }}
-          LEGACY_AVAILABLE: ${{ steps.gpg_check.outputs.legacy_available }}
+      - name: Stage repacked APK
         run: |
           set -euo pipefail
           mapfile -t APKS < <(find dist -maxdepth 1 -type f -name '*.apk')
@@ -464,6 +459,16 @@ jobs:
           rm -rf dist-v2
           mkdir -p dist-v2
           cp -- dist/app-release.apk dist-v2/app-release.apk
+          test -s dist-v2/app-release.apk
+
+      - name: Sign APK with GPG
+        if: steps.gpg_check.outputs.available == 'true'
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_LEGACY_PASSPHRASE: ${{ secrets.GPG_LEGACY_PASSPHRASE }}
+          LEGACY_AVAILABLE: ${{ steps.gpg_check.outputs.legacy_available }}
+        run: |
+          set -euo pipefail
           GNUPGHOME="$GNUPGHOME_V2" gpg --detach-sign \
             --local-user 'E8FC863C4CE036A4EB0A770B48926F583409B7A6!' \
             --digest-algo SHA512 \
@@ -484,7 +489,6 @@ jobs:
           fi
 
       - name: Upload v2 build artifact
-        if: steps.gpg_check.outputs.available == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Manager-arm64-v8a-v2
@@ -666,7 +670,7 @@ jobs:
           command: pages deploy pages-payload --project-name=yukisuupdates --branch=main
 
       - name: Restore APK filename for Telegram
-        if: steps.gpg_check.outputs.available == 'true'
+        if: steps.need_upload.outputs.UPLOAD == 'true' || steps.gpg_check.outputs.available == 'true'
         run: |
           test -n "$TG_APK_NAME"
           if [[ "$TG_APK_NAME" != 'app-release.apk' ]]; then

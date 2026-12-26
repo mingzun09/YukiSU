@@ -159,7 +159,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val navigator = navController.rememberDestinationsNavigator()
-                    BackHandler(currentDestination != null && currentDestination.route != HomeScreenDestination.route) {
+                    val isNonHomeBottomTab = currentDestination?.route in bottomBarRoutes &&
+                        currentDestination?.route != HomeScreenDestination.route
+                    BackHandler(isNonHomeBottomTab) {
                         navigationLeaveGuard.navigateOrIntercept(currentDestination?.route) {
                             navigator.navigate(HomeScreenDestination) {
                                 navigator.clearBackStack(NavGraphs.root as NavHostGraphSpec)

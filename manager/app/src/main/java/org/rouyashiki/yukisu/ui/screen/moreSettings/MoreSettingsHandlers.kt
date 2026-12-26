@@ -67,6 +67,7 @@ class MoreSettingsHandlers(
 
         state.currentDpi = prefs.getInt("app_dpi", state.systemDpi)
         state.tempDpi = state.currentDpi
+        state.isDpiCustom = !state.dpiPresets.containsValue(state.currentDpi)
 
         CardConfig.save(context)
 

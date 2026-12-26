@@ -149,6 +149,51 @@ class NavigationHostUiTest {
         assertColor(Color.Blue)
     }
 
+    @Test
+    fun predictiveBackWorksImmediatelyDuringInterruptedEnterAndAfterZeroCancel() {
+        mount()
+        val viewport = bounds("viewport")
+        // Open detail and swipe back while pushEnter is still running
+        compose.onNodeWithTag("open").performClick()
+        frames(3)
+        assertEquals("detail", controller.currentDestination?.route)
+
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_LEFT) }
+        frames(1)
+        compose.runOnIdle { input.progress(0.55f, NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        val midEnterPreview = bounds("detail")
+        assertTrue(
+            midEnterPreview.width < viewport.width * 0.96f,
+            "Predictive back must shrink even while enter transition is still running",
+        )
+
+        compose.runOnIdle { input.cancel() }
+        frames(35)
+        assertFullPage("detail", viewport)
+        assertColor(Color.Red)
+
+        // Zero-progress micro-cancel followed immediately by a full predictive back swipe
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_RIGHT) }
+        frames(1)
+        compose.runOnIdle { input.cancel() }
+        frames(4)
+
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_RIGHT) }
+        frames(1)
+        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_RIGHT) }
+        frames(2)
+        val secondPreview = bounds("detail")
+        assertTrue(
+            secondPreview.width < viewport.width * 0.96f,
+            "Second predictive back swipe after zero-progress cancel did not shrink",
+        )
+        compose.runOnIdle { input.complete() }
+        frames(40)
+        assertEquals("home", controller.currentDestination?.route)
+        assertColor(Color.Blue)
+    }
+
     private fun mount() {
         owner.navigationEventDispatcher.addInput(input)
         compose.mainClock.autoAdvance = false

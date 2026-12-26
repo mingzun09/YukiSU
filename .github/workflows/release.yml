@@ -4,6 +4,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (optional when dispatched from a branch)"
+        required: false
+        type: string
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -53,7 +58,9 @@ jobs:
               echo "----- Rename $dir -----"
               ksud_platform_name=$(basename "$dir")
               mv "$dir/ksud" "ksud/$ksud_platform_name"
-              mv "$dir/ksud.sig" "ksud/$ksud_platform_name.sig"
+              if [ -f "$dir/ksud.sig" ]; then
+                mv "$dir/ksud.sig" "ksud/$ksud_platform_name.sig"
+              fi
             fi
           done
       - name: Zip AnyKernel3
@@ -83,7 +90,19 @@ jobs:
             fi
           done
 
+      - name: Check GPG signing key
+        id: gpg_check
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          if [ -n "$GPG_PRIVATE_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Import GPG key
+        if: steps.gpg_check.outputs.available == 'true'
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -94,6 +113,7 @@ jobs:
           rm -f key.asc
 
       - name: Sign APKs with GPG
+        if: steps.gpg_check.outputs.available == 'true'
         env:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
@@ -111,15 +131,37 @@ jobs:
           echo "Signatures created:"
           find . -name "*.asc" -ls
 
+      - name: Resolve release tag
+        id: release_tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            tag="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="v1.9.0-coui-${SHORT_SHA:0:8}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Display structure of downloaded files
         run: ls -R
 
       - name: release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          generate_release_notes: true
+          fail_on_unmatched_files: false
           files: |
             Manager/*.apk
             Manager/*.apk.asc
+            Manager/*.sig
             android*-lkm/*_kernelsu.ko
             android*-lkm/*_kernelsu.ko.sig
             ksud/ksud-*

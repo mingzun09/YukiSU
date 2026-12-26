@@ -33,19 +33,35 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
     private var attached = false
     private var started = false
     private var pageGesture = false
+    var hasEnabledChildren = false
+        private set
+    var latestHistory: NavigationEventHistory? = null
+        private set
     var onEnabledChanged: (Boolean) -> Unit = {}
     var onHistoryUpdated: (NavigationEventHistory) -> Unit = {}
 
-    override fun onAdded(dispatcher: NavigationEventDispatcher) { attached = true }
+    override fun onAdded(dispatcher: NavigationEventDispatcher) {
+        attached = true
+        val history = dispatcher.history.value
+        latestHistory = history
+        onHistoryUpdated(history)
+    }
     override fun onRemoved() {
         if (pageGesture) gestureObserver?.onCancelled()
         pageGesture = false
         attached = false
         started = false
+        hasEnabledChildren = false
         onEnabledChanged(false)
     }
-    override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) = onEnabledChanged(hasEnabledHandlers)
-    override fun onHistoryChanged(history: NavigationEventHistory) = onHistoryUpdated(history)
+    override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
+        hasEnabledChildren = hasEnabledHandlers
+        onEnabledChanged(hasEnabledHandlers)
+    }
+    override fun onHistoryChanged(history: NavigationEventHistory) {
+        latestHistory = history
+        onHistoryUpdated(history)
+    }
 
     fun start(event: NavigationEvent, pageGesture: Boolean = false) {
         if (!attached) return
@@ -94,11 +110,7 @@ internal class GuardedBackHandler(
     private var childEnabled = false
 
     init {
-        input.onEnabledChanged = {
-            childEnabled = it
-            isBackEnabled = hostStarted && childEnabled
-        }
-        input.onHistoryUpdated = { history ->
+        fun applyHistory(history: NavigationEventHistory) {
             val index = history.currentIndex
             val entries = history.mergedHistory
             setInfo(
@@ -107,15 +119,25 @@ internal class GuardedBackHandler(
                 forwardInfo = if (index >= 0) entries.drop(index + 1) else emptyList(),
             )
         }
+        childEnabled = input.hasEnabledChildren
+        isBackEnabled = hostStarted && childEnabled
+        input.latestHistory?.let(::applyHistory)
+        input.onEnabledChanged = {
+            childEnabled = it
+            isBackEnabled = hostStarted && childEnabled
+        }
+        input.onHistoryUpdated = ::applyHistory
     }
 
     override fun onBackStarted(event: NavigationEvent) {
+        onTargetChanged()
         ignoredGesture = pendingTarget != null
         if (ignoredGesture) return
         cancelPending()
         gestureTarget = currentTarget()
-        if (currentInfo !is NavBackStackEntryInfo || predictiveBackEnabled()) {
-            input.start(event, pageGesture = currentInfo is NavBackStackEntryInfo)
+        val isPageBack = currentInfo is NavBackStackEntryInfo
+        if (!isPageBack || predictiveBackEnabled()) {
+            input.start(event, pageGesture = isPageBack)
         }
     }
 
@@ -177,7 +199,13 @@ internal class GuardedBackHandler(
 
     fun setHostStarted(started: Boolean) {
         hostStarted = started
-        if (!started) cancelPending()
+        if (!started) {
+            cancelPending()
+            ignoredGesture = false
+        } else {
+            ignoredGesture = false
+            onTargetChanged()
+        }
         isBackEnabled = hostStarted && childEnabled
     }
 }
