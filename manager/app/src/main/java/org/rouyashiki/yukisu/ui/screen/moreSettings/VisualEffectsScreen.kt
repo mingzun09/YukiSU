@@ -243,6 +243,7 @@ private fun CardHaloSettingsSection(
                             val selected = option == palette
                             val interaction = remember { MutableInteractionSource() }
                             val label = when (option) {
+                                HaloPalette.Dynamic -> stringResource(R.string.card_halo_palette_dynamic)
                                 HaloPalette.Gemini -> stringResource(R.string.card_halo_palette_gemini)
                                 HaloPalette.Aurora -> stringResource(R.string.card_halo_palette_aurora)
                                 HaloPalette.Vibrant -> stringResource(R.string.card_halo_palette_vibrant)

@@ -1165,6 +1165,7 @@
     <string name="card_halo_enable_summary" tools:ignore="MissingTranslation">Render an animated luminous halo around the Home running status card.</string>
     <string name="card_halo_palette_title" tools:ignore="MissingTranslation">Halo palette</string>
     <string name="card_halo_palette_summary" tools:ignore="MissingTranslation">Choose the color palette for the Home status card flowing light halo.</string>
+    <string name="card_halo_palette_dynamic" tools:ignore="MissingTranslation">Dynamic</string>
     <string name="card_halo_palette_gemini" tools:ignore="MissingTranslation">Gemini</string>
     <string name="card_halo_palette_aurora" tools:ignore="MissingTranslation">Aurora</string>
     <string name="card_halo_palette_vibrant" tools:ignore="MissingTranslation">Vibrant</string>

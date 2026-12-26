@@ -1160,6 +1160,7 @@
     <string name="card_halo_enable_summary">为主页运行状态卡片边缘叠加动态流光光环效果</string>
     <string name="card_halo_palette_title">流光配色</string>
     <string name="card_halo_palette_summary">选择主页运行状态卡片流光光环的色板。</string>
+    <string name="card_halo_palette_dynamic">动态取色</string>
     <string name="card_halo_palette_gemini">Gemini</string>
     <string name="card_halo_palette_aurora">极光</string>
     <string name="card_halo_palette_vibrant">炫彩</string>

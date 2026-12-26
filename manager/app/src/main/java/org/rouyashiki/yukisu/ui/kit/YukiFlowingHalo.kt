@@ -1,15 +1,20 @@
 package org.rouyashiki.yukisu.ui.kit
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BlurMaskFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.SweepGradient
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -28,11 +33,201 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.itos.coui.theme.CouiTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.theme.HaloPalette
+import org.rouyashiki.yukisu.ui.theme.ThemeConfig
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Extracts up to 3 visually distinct vibrant accent colors from an ARGB pixel buffer
+ * (used when the user sets a custom background image). Returns an empty list if the image
+ * has no usable chromatic pixels so callers fall back cleanly to system Monet dynamic colors.
+ */
+internal fun extractVibrantColorsFromPixels(pixels: IntArray): List<Color> {
+    if (pixels.isEmpty()) return emptyList()
+    val bucketCount = 12
+    val weightSum = FloatArray(bucketCount)
+    val rSum = FloatArray(bucketCount)
+    val gSum = FloatArray(bucketCount)
+    val bSum = FloatArray(bucketCount)
+    val hsv = FloatArray(3)
+
+    for (argb in pixels) {
+        val alpha = (argb ushr 24) and 0xFF
+        if (alpha < 128) continue
+        android.graphics.Color.colorToHSV(argb, hsv)
+        val s = hsv[1]
+        val v = hsv[2]
+        if (s < 0.22f || v < 0.18f || (v > 0.97f && s < 0.30f)) continue
+        val bucket = (((hsv[0] % 360f) + 360f) % 360f / 30f).toInt().coerceIn(0, bucketCount - 1)
+        val weight = s * s * (0.4f + 0.6f * v)
+        weightSum[bucket] += weight
+        rSum[bucket] += ((argb ushr 16) and 0xFF) * weight
+        gSum[bucket] += ((argb ushr 8) and 0xFF) * weight
+        bSum[bucket] += (argb and 0xFF) * weight
+    }
+
+    val ranked = (0 until bucketCount)
+        .filter { weightSum[it] > 0.5f }
+        .sortedByDescending { weightSum[it] }
+
+    if (ranked.isEmpty()) return emptyList()
+
+    val chosenBuckets = mutableListOf<Int>()
+    for (bucket in ranked) {
+        val isDistinct = chosenBuckets.all { prev ->
+            val diff = abs(prev - bucket)
+            minOf(diff, bucketCount - diff) >= 2
+        }
+        if (isDistinct) {
+            chosenBuckets += bucket
+            if (chosenBuckets.size == 3) break
+        }
+    }
+    if (chosenBuckets.isEmpty()) chosenBuckets += ranked.first()
+
+    return chosenBuckets.map { b ->
+        val w = weightSum[b]
+        val r = (rSum[b] / w).roundToInt().coerceIn(0, 255)
+        val g = (gSum[b] / w).roundToInt().coerceIn(0, 255)
+        val bl = (bSum[b] / w).roundToInt().coerceIn(0, 255)
+        Color(android.graphics.Color.rgb(r, g, bl))
+    }
+}
+
+private fun boostHaloVibrancy(color: Color, dark: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceIn(if (dark) 0.56f else 0.62f, 0.96f)
+    hsv[2] = hsv[2].coerceIn(if (dark) 0.84f else 0.72f, 1.0f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun shiftHaloHue(color: Color, deltaDeg: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[0] = ((hsv[0] + deltaDeg) % 360f + 360f) % 360f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/**
+ * Expands 1..3 dynamic seed colors into a luminous 5-stop gradient suitable for the flowing halo.
+ */
+internal fun buildDynamicHaloStops(seeds: List<Color>, dark: Boolean): List<Color> {
+    if (seeds.isEmpty()) {
+        return listOf(
+            Color(0xFF4285F4),
+            Color(0xFF38BDF8),
+            Color(0xFF00E5FF),
+            Color(0xFF2CE5A7),
+            Color(0xFF6366F1),
+        )
+    }
+    return when (seeds.size) {
+        1 -> {
+            val base = boostHaloVibrancy(seeds[0], dark)
+            val left = shiftHaloHue(base, -38f)
+            val right = shiftHaloHue(base, 38f)
+            val peak = lerp(base, Color.White, if (dark) 0.30f else 0.22f)
+            listOf(left, base, peak, right, base)
+        }
+        2 -> {
+            val c0 = boostHaloVibrancy(seeds[0], dark)
+            val c1 = boostHaloVibrancy(seeds[1], dark)
+            val mid = lerp(c0, c1, 0.5f)
+            val peak = lerp(c1, Color.White, if (dark) 0.26f else 0.18f)
+            listOf(c0, mid, peak, c1, lerp(c0, c1, 0.72f))
+        }
+        else -> {
+            val c0 = boostHaloVibrancy(seeds[0], dark)
+            val c1 = boostHaloVibrancy(seeds[1], dark)
+            val c2 = boostHaloVibrancy(seeds[2], dark)
+            val peak = lerp(c1, Color.White, if (dark) 0.24f else 0.16f)
+            listOf(c0, c1, peak, c2, lerp(c0, c2, 0.5f))
+        }
+    }
+}
+
+/**
+ * Reads Android 12+ (API 31+) system wallpaper dynamic accent colors (Monet / ColorOS wallpaper palette).
+ */
+internal fun readSystemDynamicSeedColors(context: Context): List<Color> = runCatching {
+    val a1 = Color(ContextCompat.getColor(context, android.R.color.system_accent1_400))
+    val a2 = Color(ContextCompat.getColor(context, android.R.color.system_accent2_400))
+    val a3 = Color(ContextCompat.getColor(context, android.R.color.system_accent3_400))
+    // Put accent3 (complementary highlight) in the center for richer gradient contrast
+    listOf(a1, a3, a2)
+}.getOrDefault(emptyList())
+
+private fun extractBackgroundSeedColors(context: Context, uri: Uri): List<Color> = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, bounds)
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching emptyList()
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 96 || bounds.outHeight / sampleSize > 96) {
+        sampleSize *= 2
+    }
+    val decodeOpts = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, decodeOpts)
+    } ?: return@runCatching emptyList()
+
+    try {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        extractVibrantColorsFromPixels(pixels)
+    } finally {
+        bitmap.recycle()
+    }
+}.getOrDefault(emptyList())
+
+@Composable
+internal fun rememberDynamicHaloColors(
+    themeAccent: Color,
+    statusAccent: Color,
+    secondaryStatusAccent: Color,
+): List<Color> {
+    val context = LocalContext.current
+    val dark = CouiTheme.isDark
+    val configuration = LocalConfiguration.current
+    val customBgUri = ThemeConfig.customBackgroundUri
+
+    val bgSeedColors by produceState<List<Color>>(initialValue = emptyList(), key1 = customBgUri) {
+        value = if (customBgUri != null) {
+            withContext(Dispatchers.IO) { extractBackgroundSeedColors(context, customBgUri) }
+        } else {
+            emptyList()
+        }
+    }
+
+    val systemSeedColors = remember(context, configuration, dark) {
+        readSystemDynamicSeedColors(context)
+    }
+
+    return remember(bgSeedColors, systemSeedColors, themeAccent, statusAccent, secondaryStatusAccent, dark) {
+        val seeds = when {
+            bgSeedColors.isNotEmpty() -> bgSeedColors
+            systemSeedColors.isNotEmpty() -> systemSeedColors
+            else -> listOf(themeAccent, statusAccent, secondaryStatusAccent)
+        }
+        buildDynamicHaloStops(seeds, dark = dark)
+    }
+}
 
 /**
  * Resolves the 5-stop luminous colors for a [HaloPalette].
@@ -42,7 +237,18 @@ internal fun resolveHaloColors(
     themeAccent: Color,
     statusAccent: Color,
     secondaryStatusAccent: Color,
+    dynamicColors: List<Color> = emptyList(),
 ): List<Color> = when (palette) {
+    HaloPalette.Dynamic -> {
+        if (dynamicColors.size >= 5) {
+            dynamicColors.take(5)
+        } else {
+            buildDynamicHaloStops(
+                seeds = dynamicColors.ifEmpty { listOf(themeAccent, statusAccent, secondaryStatusAccent) },
+                dark = true,
+            )
+        }
+    }
     HaloPalette.Gemini -> listOf(
         Color(0xFF4285F4),
         Color(0xFF9B72CB),
@@ -102,6 +308,15 @@ fun Modifier.yukiFlowingHalo(
 
     val dark = CouiTheme.isDark
     val themeAccent = CouiTheme.colorScheme.accent
+    val dynamicColors = if (palette == HaloPalette.Dynamic) {
+        rememberDynamicHaloColors(
+            themeAccent = themeAccent,
+            statusAccent = statusAccent,
+            secondaryStatusAccent = secondaryStatusAccent,
+        )
+    } else {
+        emptyList()
+    }
     val motionEnabled = LocalYukiMotion.current.enabled
     val animate = motionEnabled && canUseCouiDisplayEffects()
     val currentSpeed by rememberUpdatedState(speed.coerceIn(0.3f, 2.5f))
@@ -124,8 +339,8 @@ fun Modifier.yukiFlowingHalo(
         }
     }
 
-    val colors = remember(palette, themeAccent, statusAccent, secondaryStatusAccent) {
-        resolveHaloColors(palette, themeAccent, statusAccent, secondaryStatusAccent)
+    val colors = remember(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors) {
+        resolveHaloColors(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors)
     }
     val clampedThickness = thicknessScale.coerceIn(0.5f, 2.0f)
 
@@ -217,8 +432,17 @@ fun HaloPaletteSwatch(
     modifier: Modifier = Modifier,
     size: Dp = 14.dp,
 ) {
-    val swatchColors = remember(palette, themeAccent, statusAccent, secondaryStatusAccent) {
-        val base = resolveHaloColors(palette, themeAccent, statusAccent, secondaryStatusAccent)
+    val dynamicColors = if (palette == HaloPalette.Dynamic) {
+        rememberDynamicHaloColors(
+            themeAccent = themeAccent,
+            statusAccent = statusAccent,
+            secondaryStatusAccent = secondaryStatusAccent,
+        )
+    } else {
+        emptyList()
+    }
+    val swatchColors = remember(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors) {
+        val base = resolveHaloColors(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors)
         base + base.first()
     }
     Canvas(modifier = modifier.size(size)) {

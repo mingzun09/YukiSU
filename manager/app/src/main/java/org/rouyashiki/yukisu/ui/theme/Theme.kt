@@ -86,7 +86,7 @@ object ThemeConfig {
     var visualBlurEnabled by mutableStateOf(true)
     var contourGlowEnabled by mutableStateOf(true)
     var animationBlurEnabled by mutableStateOf(true)
-    var cardHaloEnabled by mutableStateOf(true)
+    var cardHaloEnabled by mutableStateOf(false)
     var cardHaloPalette by mutableStateOf(HaloPalette.Aurora)
     var cardHaloSpeed by mutableFloatStateOf(1.0f)
     var cardHaloThickness by mutableFloatStateOf(1.0f)
@@ -127,7 +127,7 @@ object ThemeConfig {
         visualBlurEnabled = true
         contourGlowEnabled = true
         animationBlurEnabled = true
-        cardHaloEnabled = true
+        cardHaloEnabled = false
         cardHaloPalette = HaloPalette.Aurora
         cardHaloSpeed = 1.0f
         cardHaloThickness = 1.0f
@@ -157,7 +157,7 @@ object ThemeManager {
         ThemeConfig.visualBlurEnabled = prefs.getBoolean(VISUAL_BLUR_KEY, true)
         ThemeConfig.contourGlowEnabled = prefs.getBoolean(CONTOUR_GLOW_KEY, true)
         ThemeConfig.animationBlurEnabled = prefs.getBoolean(ANIMATION_BLUR_KEY, true)
-        ThemeConfig.cardHaloEnabled = prefs.getBoolean(CARD_HALO_ENABLED_KEY, true)
+        ThemeConfig.cardHaloEnabled = prefs.getBoolean(CARD_HALO_ENABLED_KEY, false)
         ThemeConfig.cardHaloPalette = HaloPalette.fromKey(prefs.getString(CARD_HALO_PALETTE_KEY, null))
         ThemeConfig.cardHaloSpeed = prefs.getFloat(CARD_HALO_SPEED_KEY, 1.0f).coerceIn(0.3f, 2.5f)
         ThemeConfig.cardHaloThickness = prefs.getFloat(CARD_HALO_THICKNESS_KEY, 1.0f).coerceIn(0.5f, 2.0f)

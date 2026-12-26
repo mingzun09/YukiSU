@@ -22,10 +22,21 @@ class YukiFlowingHaloTest {
 
     @After
     fun resetThemeConfig() {
+        ThemeConfig.reset()
+    }
+
+    @Test
+    fun cardHaloIsDisabledByDefaultOnFreshPreferences() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         ThemeConfig.cardHaloEnabled = true
-        ThemeConfig.cardHaloPalette = HaloPalette.Aurora
-        ThemeConfig.cardHaloSpeed = 1.0f
-        ThemeConfig.cardHaloThickness = 1.0f
+
+        ThemeManager.loadVisualEffects(context)
+
+        assertFalse(ThemeConfig.cardHaloEnabled)
+        assertEquals(HaloPalette.Aurora, ThemeConfig.cardHaloPalette)
+        assertEquals(1.0f, ThemeConfig.cardHaloSpeed)
+        assertEquals(1.0f, ThemeConfig.cardHaloThickness)
     }
 
     @Test
@@ -33,6 +44,7 @@ class YukiFlowingHaloTest {
         HaloPalette.entries.forEach { palette ->
             assertEquals(palette, HaloPalette.fromKey(palette.key))
         }
+        assertEquals(HaloPalette.Dynamic, HaloPalette.fromKey("dynamic"))
         assertEquals(HaloPalette.Aurora, HaloPalette.fromKey(null))
         assertEquals(HaloPalette.Aurora, HaloPalette.fromKey("unknown_key"))
     }
@@ -42,6 +54,10 @@ class YukiFlowingHaloTest {
         val themeAccent = Color(0xFF2563EB)
         val statusAccent = Color(0xFFF59E0B)
         val secondaryStatus = Color(0xFF10B981)
+        val dynamicStops = buildDynamicHaloStops(
+            seeds = listOf(Color(0xFFEF4444), Color(0xFF06B6D4), Color(0xFFA855F7)),
+            dark = true,
+        )
 
         HaloPalette.entries.forEach { palette ->
             val colors = resolveHaloColors(
@@ -49,10 +65,20 @@ class YukiFlowingHaloTest {
                 themeAccent = themeAccent,
                 statusAccent = statusAccent,
                 secondaryStatusAccent = secondaryStatus,
+                dynamicColors = dynamicStops,
             )
             assertEquals(5, colors.size, "Palette $palette must return 5 stops")
             assertTrue(colors.all { it.alpha == 1f }, "Palette $palette stops should be opaque")
         }
+
+        val resolvedDynamic = resolveHaloColors(
+            palette = HaloPalette.Dynamic,
+            themeAccent = themeAccent,
+            statusAccent = statusAccent,
+            secondaryStatusAccent = secondaryStatus,
+            dynamicColors = dynamicStops,
+        )
+        assertEquals(dynamicStops, resolvedDynamic)
 
         val themeStops = resolveHaloColors(HaloPalette.Theme, themeAccent, statusAccent, secondaryStatus)
         assertTrue(themeStops.contains(themeAccent))
@@ -63,29 +89,52 @@ class YukiFlowingHaloTest {
     }
 
     @Test
+    fun extractVibrantColorsFromPixelsSeparatesDistinctHuesAndIgnoresGrayscale() {
+        val grayOnly = IntArray(64) { android.graphics.Color.rgb(120, 120, 120) }
+        assertTrue(extractVibrantColorsFromPixels(grayOnly).isEmpty())
+
+        val mixed = IntArray(90) { index ->
+            when {
+                index < 30 -> android.graphics.Color.rgb(235, 64, 52)   // vibrant red
+                index < 60 -> android.graphics.Color.rgb(24, 198, 214)  // vibrant cyan
+                index < 80 -> android.graphics.Color.rgb(142, 68, 255)  // vibrant violet
+                else -> android.graphics.Color.rgb(245, 245, 245)       // near-white noise
+            }
+        }
+        val extracted = extractVibrantColorsFromPixels(mixed)
+        assertEquals(3, extracted.size)
+
+        listOf(1, 2, 3).forEach { count ->
+            val stops = buildDynamicHaloStops(extracted.take(count), dark = false)
+            assertEquals(5, stops.size)
+            assertTrue(stops.all { it.alpha == 1f })
+        }
+    }
+
+    @Test
     fun themeManagerPersistsAndClampsHaloPreferences() {
         val context: Context = ApplicationProvider.getApplicationContext()
 
-        ThemeManager.saveCardHaloEnabled(context, false)
-        ThemeManager.saveCardHaloPalette(context, HaloPalette.Neon)
+        ThemeManager.saveCardHaloEnabled(context, true)
+        ThemeManager.saveCardHaloPalette(context, HaloPalette.Dynamic)
         ThemeManager.saveCardHaloSpeed(context, 9.9f)
         ThemeManager.saveCardHaloThickness(context, 0.1f)
 
-        assertFalse(ThemeConfig.cardHaloEnabled)
-        assertEquals(HaloPalette.Neon, ThemeConfig.cardHaloPalette)
+        assertTrue(ThemeConfig.cardHaloEnabled)
+        assertEquals(HaloPalette.Dynamic, ThemeConfig.cardHaloPalette)
         assertEquals(2.5f, ThemeConfig.cardHaloSpeed)
         assertEquals(0.5f, ThemeConfig.cardHaloThickness)
 
         // Mutate in-memory state and reload from SharedPreferences to verify persistence
-        ThemeConfig.cardHaloEnabled = true
+        ThemeConfig.cardHaloEnabled = false
         ThemeConfig.cardHaloPalette = HaloPalette.Gemini
         ThemeConfig.cardHaloSpeed = 1.0f
         ThemeConfig.cardHaloThickness = 1.0f
 
         ThemeManager.loadVisualEffects(context)
 
-        assertFalse(ThemeConfig.cardHaloEnabled)
-        assertEquals(HaloPalette.Neon, ThemeConfig.cardHaloPalette)
+        assertTrue(ThemeConfig.cardHaloEnabled)
+        assertEquals(HaloPalette.Dynamic, ThemeConfig.cardHaloPalette)
         assertEquals(2.5f, ThemeConfig.cardHaloSpeed)
         assertEquals(0.5f, ThemeConfig.cardHaloThickness)
     }

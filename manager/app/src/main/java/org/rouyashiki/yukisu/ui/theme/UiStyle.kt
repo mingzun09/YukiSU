@@ -23,6 +23,7 @@ val LocalYukiSurfaceStyle = staticCompositionLocalOf { YukiSurfaceStyle() }
  * Flowing light halo color palettes for the Home status card.
  */
 enum class HaloPalette(val key: String) {
+    Dynamic("dynamic"),
     Gemini("gemini"),
     Aurora("aurora"),
     Vibrant("vibrant"),
@@ -49,7 +50,7 @@ data class YukiVisualEffects(
     val visualBlurEnabled: Boolean = true,
     val contourGlowEnabled: Boolean = true,
     val animationBlurEnabled: Boolean = true,
-    val cardHaloEnabled: Boolean = true,
+    val cardHaloEnabled: Boolean = false,
     val cardHaloPalette: HaloPalette = HaloPalette.Aurora,
     val cardHaloSpeed: Float = 1.0f,
     val cardHaloThickness: Float = 1.0f,
