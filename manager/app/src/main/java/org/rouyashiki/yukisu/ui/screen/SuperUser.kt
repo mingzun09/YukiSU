@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -206,11 +207,21 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
     }
 
     val appCounts = remember(viewModel.appGroupList, viewModel.showSystemApps) {
+        var rootCount = 0
+        var customCount = 0
+        var defaultCount = 0
+        for (group in viewModel.appGroupList) {
+            when {
+                group.allowSu || group.isDynamicManager -> rootCount++
+                group.hasCustomProfile -> customCount++
+                else -> defaultCount++
+            }
+        }
         mapOf(
             AppCategory.ALL to viewModel.appGroupList.size,
-            AppCategory.ROOT to viewModel.appGroupList.count { it.allowSu || it.isDynamicManager },
-            AppCategory.CUSTOM to viewModel.appGroupList.count { !it.allowSu && !it.isDynamicManager && it.hasCustomProfile },
-            AppCategory.DEFAULT to viewModel.appGroupList.count { !it.allowSu && !it.isDynamicManager && !it.hasCustomProfile }
+            AppCategory.ROOT to rootCount,
+            AppCategory.CUSTOM to customCount,
+            AppCategory.DEFAULT to defaultCount,
         )
     }
 
@@ -388,7 +399,7 @@ private fun SuperUserContent(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "category_tabs") {
+            item(key = "category_tabs", contentType = "category_tabs") {
                 YukiChipTabRow(
                     items = categoryTabs,
                     selectedKey = viewModel.selectedCategory,
@@ -399,26 +410,32 @@ private fun SuperUserContent(
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            filteredAndSortedAppGroups.forEachIndexed { index, appGroup ->
-                if (recentAppCount > 0 && (index == 0 || index == recentAppCount)) {
-                    item(key = if (index == 0) "recent_apps" else "other_apps") {
-                        Text(
-                            text = stringResource(
-                                if (index == 0) R.string.recently_installed_or_updated else R.string.other_apps
-                            ),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, top = if (index == 0) 0.dp else 16.dp, bottom = 8.dp)
-                                .semantics { heading() }
-                        )
-                    }
+            val recentGroups = if (recentAppCount > 0) filteredAndSortedAppGroups.subList(0, recentAppCount) else emptyList()
+            val regularGroups = if (recentAppCount > 0) {
+                filteredAndSortedAppGroups.subList(recentAppCount, filteredAndSortedAppGroups.size)
+            } else {
+                filteredAndSortedAppGroups
+            }
+            if (recentGroups.isNotEmpty()) {
+                item(key = "recent_apps", contentType = "section_header") {
+                    Text(
+                        text = stringResource(R.string.recently_installed_or_updated),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, bottom = 8.dp)
+                            .semantics { heading() }
+                    )
                 }
-                item(key = "${appGroup.uid}-${appGroup.mainApp.displayIdentifier}") {
+                items(
+                    items = recentGroups,
+                    key = { "${it.uid}-${it.mainApp.displayIdentifier}" },
+                    contentType = { "app_group" },
+                ) { appGroup ->
                     AppGroupItem(
                         appGroup = appGroup,
-                        isSelected = appGroup.displayIdentifiers.any { viewModel.selectedApps.contains(it) },
+                        isSelected = viewModel.showBatchActions && appGroup.displayIdentifiers.any { viewModel.selectedApps.contains(it) },
                         onToggleSelection = {
                             appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
                         },
@@ -438,6 +455,46 @@ private fun SuperUserContent(
                         viewModel = viewModel
                     )
                 }
+                if (regularGroups.isNotEmpty()) {
+                    item(key = "other_apps", contentType = "section_header") {
+                        Text(
+                            text = stringResource(R.string.other_apps),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 16.dp, bottom = 8.dp)
+                                .semantics { heading() }
+                        )
+                    }
+                }
+            }
+            items(
+                items = regularGroups,
+                key = { "${it.uid}-${it.mainApp.displayIdentifier}" },
+                contentType = { "app_group" },
+            ) { appGroup ->
+                AppGroupItem(
+                    appGroup = appGroup,
+                    isSelected = viewModel.showBatchActions && appGroup.displayIdentifiers.any { viewModel.selectedApps.contains(it) },
+                    onToggleSelection = {
+                        appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
+                    },
+                    onClick = {
+                        if (viewModel.showBatchActions) {
+                            appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
+                        } else {
+                            navigator.navigate(AppProfileScreenDestination(appGroup.mainApp))
+                        }
+                    },
+                    onLongClick = {
+                        if (!viewModel.showBatchActions) {
+                            viewModel.toggleBatchMode()
+                            appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
+                        }
+                    },
+                    viewModel = viewModel
+                )
             }
 
             if (filteredAndSortedAppGroups.isEmpty()) {
@@ -1154,19 +1211,8 @@ private fun AppGroupItem(
                     modifier = Modifier.padding(2.dp).size(44.dp),
                 )
             },
-            trailingContent = {
-                val motion = LocalYukiMotion.current
-                AnimatedVisibility(
-                    visible = viewModel.showBatchActions,
-                    enter = fadeIn(animationSpec = motion.effects()) + scaleIn(
-                        animationSpec = motion.spatial(MotionRole.Scale),
-                        initialScale = 0.6f,
-                    ),
-                    exit = fadeOut(animationSpec = motion.effects()) + scaleOut(
-                        animationSpec = motion.effects(),
-                        targetScale = 0.6f,
-                    ),
-                ) {
+            trailingContent = if (viewModel.showBatchActions) {
+                {
                     val selectDescription = stringResource(
                         if (isSelected) R.string.selected else R.string.select,
                     )
@@ -1176,6 +1222,8 @@ private fun AppGroupItem(
                         modifier = Modifier.semantics { contentDescription = selectDescription },
                     )
                 }
+            } else {
+                null
             },
         )
     }

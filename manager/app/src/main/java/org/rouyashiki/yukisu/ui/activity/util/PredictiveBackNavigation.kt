@@ -19,6 +19,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,6 +48,7 @@ import com.ramcosta.composedestinations.spec.Direction
 import com.ramcosta.composedestinations.spec.NavGraphSpec
 import com.ramcosta.composedestinations.spec.NavHostEngine
 import com.ramcosta.composedestinations.spec.TypedDestinationSpec
+import org.rouyashiki.yukisu.ui.kit.LocalIsActivePage
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
 import org.rouyashiki.yukisu.ui.theme.LocalYukiSurfaceStyle
@@ -262,11 +264,12 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         }
     }
 
-    // ColorOS 17 Animation Blur during non-gesture secondary transitions (always settles to 0f = null RenderEffect at rest)
+    // Lightweight ColorOS 17 Animation Blur during non-gesture secondary entry only
+    // (avoids simultaneously running two full-screen 1272x2772 BlurEffect FBOs on push/pop).
     val transitionBlurPx by transition.animateFloat(
         transitionSpec = {
             if (animationBlurActive && session == null && !isPrimaryTab) {
-                tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                tween(durationMillis = 180, easing = FastOutSlowInEasing)
             } else {
                 snap()
             }
@@ -277,9 +280,8 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
             0f
         } else {
             when (state) {
-                EnterExitState.Visible -> 0f
-                EnterExitState.PreEnter -> 10f
-                EnterExitState.PostExit -> 12f
+                EnterExitState.PreEnter -> 5f
+                EnterExitState.Visible, EnterExitState.PostExit -> 0f
             }
         }
     }
@@ -320,8 +322,11 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
     }
 
     val view = LocalView.current
-    var screenShape by remember { mutableStateOf(ScreenShape()) }
+    var screenShape by remember(view) { mutableStateOf(ScreenShape.fromInsets(view.rootWindowInsets)) }
     var viewportHeightPx by remember { mutableFloatStateOf(2400f) }
+    var lastMeasuredWidth by remember { mutableIntStateOf(0) }
+    var lastMeasuredHeight by remember { mutableIntStateOf(0) }
+    val isActivePage = transition.targetState == EnterExitState.Visible
 
     fun effectiveProgress(): Float {
         val active = session ?: return 0f
@@ -341,9 +346,13 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { coords ->
-                screenShape = ScreenShape.fromInsets(view.rootWindowInsets)
-                if (coords.size.height > 0) {
-                    viewportHeightPx = coords.size.height.toFloat()
+                val w = coords.size.width
+                val h = coords.size.height
+                if (h > 0 && (w != lastMeasuredWidth || h != lastMeasuredHeight)) {
+                    lastMeasuredWidth = w
+                    lastMeasuredHeight = h
+                    viewportHeightPx = h.toFloat()
+                    screenShape = ScreenShape.fromInsets(view.rootWindowInsets)
                 }
             }
             .graphicsLayer {
@@ -396,6 +405,8 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         if (session != null || !isPrimaryTab) {
             BackgroundLayer(surfaceStyle.isDark)
         }
-        content()
+        CompositionLocalProvider(LocalIsActivePage provides isActivePage) {
+            content()
+        }
     }
 }

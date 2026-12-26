@@ -38,6 +38,9 @@ class HomeViewModel(
         val isRootAvailable: Boolean = false,
         val isLkmMode: Boolean? = null,
         val isLkmBundled: Boolean = false,
+        val isSuperKeyConfigured: Boolean = false,
+        val isSignatureOk: Boolean = false,
+        val workingMode: String? = null,
         val isLateLoadMode: Boolean = true,
         val kernelUapiVersion: Int = 0,
         val managerUapiVersion: Int = 0,
@@ -104,6 +107,23 @@ class HomeViewModel(
         private set
     var isExtendedDataLoaded by mutableStateOf(false)
         private set
+    var ksudApkVersion by mutableStateOf<String?>(null)
+        private set
+    var ksudInstalledVersion by mutableStateOf<String?>(null)
+        private set
+
+    fun refreshKsudVersions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (apk, installed) = KsuCli.getKsudVersionsForUi()
+            ksudApkVersion = apk
+            ksudInstalledVersion = installed
+        }
+    }
+
+    fun updateKsudVersions(apk: String?, installed: String?) {
+        ksudApkVersion = apk
+        ksudInstalledVersion = installed
+    }
     var isRefreshing by mutableStateOf(false)
         private set
 
@@ -205,6 +225,20 @@ class HomeViewModel(
                     null
                 }
                 val isLkmBundled = isManager && runCatching { Natives.isLkmBundled }.getOrDefault(false)
+                val isSuperKeyConfigured = runCatching { Natives.isSuperKeyConfigured() }.getOrDefault(false)
+                val isSignatureOk = runCatching { Natives.isSignatureOk() }.getOrDefault(false)
+                val workingMode = if (isManager && ksuVersion != null) {
+                    val hookType = runCatching(Natives::getHookType).getOrNull()?.takeIf(String::isNotBlank)
+                    val patchType = when (runCatching(Natives::getLoadMode).getOrDefault(Natives.LOAD_MODE_UNKNOWN)) {
+                        Natives.LOAD_MODE_RAMDISK -> "Ramdisk"
+                        Natives.LOAD_MODE_IMAGE_PATCH -> "ImgPatch"
+                        Natives.LOAD_MODE_LATE -> "Lateload"
+                        else -> null
+                    }
+                    hookType?.let { hook -> patchType?.let { patch -> "$hook | $patch" } ?: hook }
+                } else {
+                    null
+                }
 
                 val kernelUapiVersion = if (isManager) {
                     try { Natives.getUapiVersion() } catch (_: Exception) { 0 }
@@ -222,6 +256,9 @@ class HomeViewModel(
                     isRootAvailable = isRootAvailable,
                     isLkmMode = isLkmMode,
                     isLkmBundled = isLkmBundled,
+                    isSuperKeyConfigured = isSuperKeyConfigured,
+                    isSignatureOk = isSignatureOk,
+                    workingMode = workingMode,
                     isLateLoadMode = runCatching { Natives.isLateLoadMode }.getOrDefault(true),
                     kernelUapiVersion = kernelUapiVersion,
                     managerUapiVersion = managerUapiVersion

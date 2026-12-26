@@ -1060,11 +1060,13 @@ private fun ModuleList(
         },
         isRefreshing = viewModel.isRefreshing,
     ) {
-        val visibleModules = viewModel.moduleList.filter { module ->
-            when (mountFilter) {
-                "all" -> true
-                "kasumi-active" -> mountState?.activeKasumiIds?.contains(module.dirId) == true
-                else -> mountState?.modules?.get(module.dirId)?.mode == mountFilter
+        val visibleModules = remember(viewModel.moduleList, mountFilter, mountState) {
+            viewModel.moduleList.filter { module ->
+                when (mountFilter) {
+                    "all" -> true
+                    "kasumi-active" -> mountState?.activeKasumiIds?.contains(module.dirId) == true
+                    else -> mountState?.modules?.get(module.dirId)?.mode == mountFilter
+                }
             }
         }
         val tabBottomPadding = LocalTabBottomPadding.current
@@ -1129,7 +1131,8 @@ private fun ModuleList(
                 else -> {
                     items(
                         items = visibleModules,
-                        key = { it.dirId }
+                        key = { it.dirId },
+                        contentType = { "module" },
                     ) { module ->
                         val updatedModule = viewModel.updateInfo[module.dirId] ?: ModuleUpdateInfo()
 

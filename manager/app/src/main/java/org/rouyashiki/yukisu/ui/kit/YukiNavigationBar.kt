@@ -152,12 +152,15 @@ private fun <T> CouiBottomNavigationChrome(
         renderer != null &&
         canUseCouiDisplayEffects()
     ) {
-        val couiItems = remember(items) {
-            items.map { item ->
+        val itemDescriptors = items.map { item ->
+            Triple(item.label, item.couiIcon, item.couiSelectedIcon)
+        }
+        val couiItems = remember(itemDescriptors) {
+            itemDescriptors.map { (label, icon, selectedIcon) ->
                 CouiNavigationItem(
-                    title = item.label,
-                    icon = item.couiIcon,
-                    selectedIcon = item.couiSelectedIcon,
+                    title = label,
+                    icon = icon,
+                    selectedIcon = selectedIcon,
                 )
             }
         }

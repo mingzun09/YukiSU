@@ -1,5 +1,6 @@
 package org.rouyashiki.yukisu.ui.activity.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -14,19 +16,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.itos.coui.layout.Scaffold as CouiScaffold
+import org.rouyashiki.yukisu.ui.kit.LocalSharedPageBackdropHost
 import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
-import org.rouyashiki.yukisu.ui.kit.LocalYukiHasCouiBackdrop
+import org.rouyashiki.yukisu.ui.kit.SharedPageBackdropHost
 import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
 import org.rouyashiki.yukisu.ui.theme.LocalCompactWindow
 import org.rouyashiki.yukisu.ui.theme.LocalYukiSurfaceStyle
@@ -39,13 +45,13 @@ val LocalHideOtherInfo = staticCompositionLocalOf { false }
 val LocalFloatingBottomBarPadding = staticCompositionLocalOf<Dp> { 0.dp }
 
 /**
- * Pure COUI-Kit Root Application Shell:
- * - Mounted ONCE at app root (never per-destination!), keeping the single [CouiNavigationBar]
+ * Zero-redundant-FBO ColorOS 17 Root Application Shell:
+ * - Mounted ONCE at app root, keeping the single [com.itos.coui.navigation.NavigationBar]
  *   and its [com.itos.coui.effect.CouiFloatingRenderer] permanently alive across tab switches
- *   and push/pop navigation for zero-jank 120fps transitions.
- * - On phones (< 600.dp): single [CouiScaffold] recording the viewport backdrop directly for
- *   the floating glass [BottomBar] (`visible = showNavigation`).
- * - On tablets / foldables (>= 600.dp): ColorOS 17 side navigation rail + width-capped body.
+ *   and push/pop navigation.
+ * - Eliminates the redundant outer full-screen `CouiScaffold` offscreen FBO: the active
+ *   [org.rouyashiki.yukisu.ui.kit.YukiPageScaffold] publishes its single body `CouiBackdrop`
+ *   through [LocalSharedPageBackdropHost], which the floating [BottomBar] samples directly.
  */
 @Composable
 fun ManagerScaffold(
@@ -56,9 +62,12 @@ fun ManagerScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val surfaceStyle = LocalYukiSurfaceStyle.current
+    val density = LocalDensity.current
+    val sharedBackdropHost = remember { SharedPageBackdropHost() }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val windowHeight = with(LocalDensity.current) {
+        val windowHeight = with(density) {
             LocalWindowInfo.current.containerSize.height.toDp()
         }
         val compactHeight = windowHeight < 480.dp
@@ -68,50 +77,37 @@ fun ManagerScaffold(
         } else {
             WindowInsets(0, 0, 0, 0)
         }
+        val resolvedContainer = if (surfaceStyle.isCustomBackgroundEnabled) {
+            Color.Transparent
+        } else {
+            containerColor
+        }
+        val floatingClearance = if (showNavigation && !useRail) {
+            if (bottomBarHeightPx > 0) {
+                with(density) { bottomBarHeightPx.toDp() }
+            } else {
+                88.dp
+            }
+        } else {
+            0.dp
+        }
+
         CompositionLocalProvider(
             LocalCompactWindow provides compactHeight,
+            LocalSharedPageBackdropHost provides sharedBackdropHost,
         ) {
             Row(Modifier.fillMaxSize()) {
                 if (showNavigation && useRail) {
                     BottomBar(navController = navController, vertical = true)
                 }
-                val resolvedContainer = if (surfaceStyle.isCustomBackgroundEnabled) {
-                    Color.Transparent
-                } else {
-                    containerColor
-                }
-                CouiScaffold(
+                Box(
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxSize()
+                        .background(resolvedContainer)
                         .windowInsetsPadding(bottomInsets),
-                    containerColor = resolvedContainer,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        if (!useRail) {
-                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
-                                BottomBar(
-                                    navController = navController,
-                                    vertical = false,
-                                    visible = showNavigation,
-                                )
-                            }
-                        }
-                    },
-                    floatingActionButton = {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        ) {
-                            snackbarHost()
-                        }
-                    },
-                ) { couiPadding ->
-                    val floatingClearance = if (showNavigation && !useRail) {
-                        couiPadding.calculateBottomPadding()
-                    } else {
-                        0.dp
-                    }
+                ) {
+                    // Main navigation viewport (bottom layer, records the single active page CouiBackdrop)
                     CompositionLocalProvider(
                         LocalTabBottomPadding provides floatingClearance,
                         LocalFloatingBottomBarPadding provides floatingClearance,
@@ -129,6 +125,40 @@ fun ManagerScaffold(
                             ) {
                                 content(PaddingValues(0.dp))
                             }
+                        }
+                    }
+
+                    // Snackbar overlay above bottom navigation bar
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                bottom = floatingClearance + 8.dp,
+                            ),
+                    ) {
+                        snackbarHost()
+                    }
+
+                    // Floating ColorOS 17 glass BottomBar sampling the active page's single CouiBackdrop directly
+                    if (!useRail) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .onSizeChanged { size ->
+                                    if (size.height > 0 && size.height != bottomBarHeightPx) {
+                                        bottomBarHeightPx = size.height
+                                    }
+                                },
+                        ) {
+                            BottomBar(
+                                navController = navController,
+                                vertical = false,
+                                visible = showNavigation,
+                                backdrop = sharedBackdropHost.activeBackdrop,
+                            )
                         }
                     }
                 }

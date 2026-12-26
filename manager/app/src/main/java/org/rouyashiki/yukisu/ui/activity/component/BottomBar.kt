@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import com.itos.coui.backdrop.CouiBackdrop
 import com.ramcosta.composedestinations.generated.NavGraphs
 import com.ramcosta.composedestinations.utils.isRouteOnBackStackAsState
 import com.ramcosta.composedestinations.utils.rememberDestinationsNavigator
@@ -21,6 +22,7 @@ fun BottomBar(
     navController: NavHostController,
     vertical: Boolean = false,
     visible: Boolean = true,
+    backdrop: CouiBackdrop? = null,
 ) {
     val navigator = navController.rememberDestinationsNavigator()
     val navigationLeaveGuard = LocalNavigationLeaveGuard.current
@@ -69,6 +71,7 @@ fun BottomBar(
         items = items,
         vertical = vertical,
         visible = visible,
+        backdrop = backdrop,
         onSelect = { item ->
             val destination = item.id
             if (currentRoute == destination.direction.route) return@YukiNavigationChrome

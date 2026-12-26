@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -65,16 +66,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.drawCouiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.effect.CouiContour
 import com.itos.coui.effect.CouiContourStyle
-import com.itos.coui.effect.CouiGlassPanelDefaults
 import com.itos.coui.effect.SpotlightPreset
 import com.itos.coui.effect.couiButtonFeedback
-import com.itos.coui.effect.couiGlassPanel
 import com.itos.coui.effect.rememberCouiMaterialEffect
 import com.itos.coui.effect.rememberCouiSpotlight
 import com.itos.coui.icon.Icon as CouiIcon
@@ -129,7 +125,6 @@ import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
 import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
 import org.rouyashiki.yukisu.ui.kit.canUseCouiDisplayEffects
-import org.rouyashiki.yukisu.ui.kit.supportsCouiFloatingEffects
 import org.rouyashiki.yukisu.ui.kit.yukiFlowingHalo
 import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import org.rouyashiki.yukisu.ui.theme.CardConfig
@@ -159,7 +154,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.ceil
 
 private const val SOFT_REBOOT_COMPLETED_NOTICE = "soft_reboot_completed_notice"
 private const val SOFT_REBOOT_FAILED_NOTICE = "soft_reboot_failed_notice"
@@ -274,21 +268,9 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                     }
                 }
 
-                // 检查内核是否配置了 SuperKey / 签名（异步，避免阻塞主线程；认证状态变化后自动重查）
-                val isSuperKeyConfigured by produceState(
-                    initialValue = false,
-                    key1 = superKeyAuthSuccess,
-                    key2 = viewModel.systemStatus.isManager,
-                ) {
-                    value = withContext(Dispatchers.IO) { Natives.isSuperKeyConfigured() }
-                }
-                val isSignatureOk by produceState(
-                    initialValue = false,
-                    key1 = superKeyAuthSuccess,
-                    key2 = viewModel.systemStatus.isManager,
-                ) {
-                    value = withContext(Dispatchers.IO) { Natives.isSignatureOk() }
-                }
+                // 直接使用 HomeViewModel 在 IO 线程缓存的 SuperKey / 签名状态，避免每次切回主页重复触发异步重组
+                val isSuperKeyConfigured = viewModel.systemStatus.isSuperKeyConfigured
+                val isSignatureOk = viewModel.systemStatus.isSignatureOk
                 SuperKeyDialog(
                     state = superKeyDialog,
                     onAuthenticate = { superKey ->
@@ -378,6 +360,7 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                         // 显示规则交给 StatusCard 内部根据 isSuperKeyMode + isSignatureOk 决定徽章组合。
                         isSuperKeyMode = isSuperKeyConfigured || superKeyAuthSuccess,
                         needsSuperKeyAuth = needsSuperKeyAuth,
+                        isHideVersion = viewModel.isHideVersion,
                         onClickInstall = {
                             navigator.navigate(InstallScreenDestination())
                         },
@@ -499,8 +482,11 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                     InfoCard(
                         systemInfo = viewModel.systemInfo,
                         isSimpleMode = viewModel.isSimpleMode,
-                        canReadHookType = viewModel.systemStatus.isManager &&
-                            viewModel.systemStatus.ksuVersion != null,
+                        cachedWorkingMode = viewModel.systemStatus.workingMode,
+                        ksudApkVersion = viewModel.ksudApkVersion,
+                        ksudInstalledVersion = viewModel.ksudInstalledVersion,
+                        onRefreshKsudVersions = viewModel::refreshKsudVersions,
+                        onUpdateKsudVersions = viewModel::updateKsudVersions,
                         isHideZygiskImplement = viewModel.isHideZygiskImplement,
                         isHideMetaModuleImplement = viewModel.isHideMetaModuleImplement,
                         isHideSeccompStatus = viewModel.isHideSeccompStatus,
@@ -566,6 +552,8 @@ private fun UpdateCard(newVersion: LatestVersionInfo) {
     }
 }
 
+private var hasPlayedSnowflakeIntro = false
+
 private data class RebootMenuOption(
     @param:StringRes val label: Int,
     val reason: String = "",
@@ -588,16 +576,19 @@ private fun TopBar(
             reboot(reason)
         }
     }
-    val snowflakeRotation = remember { Animatable(0f) }
+    val snowflakeRotation = remember { Animatable(if (hasPlayedSnowflakeIntro) 360f else 0f) }
 
     LaunchedEffect(Unit) {
-        snowflakeRotation.animateTo(
-            targetValue = 360f,
-            animationSpec = tween(
-                durationMillis = 1200,
-                easing = FastOutSlowInEasing,
-            ),
-        )
+        if (!hasPlayedSnowflakeIntro) {
+            hasPlayedSnowflakeIntro = true
+            snowflakeRotation.animateTo(
+                targetValue = 360f,
+                animationSpec = tween(
+                    durationMillis = 1200,
+                    easing = FastOutSlowInEasing,
+                ),
+            )
+        }
     }
 
     val topBarContext = LocalContext.current
@@ -689,6 +680,7 @@ private fun StatusCard(
     systemStatus: HomeViewModel.SystemStatus,
     isSuperKeyMode: Boolean = false,
     needsSuperKeyAuth: Boolean = false,
+    isHideVersion: Boolean = false,
     isSignatureOk: Boolean = false,
     canJailbreak: Boolean = false,
     onClickInstall: () -> Unit = {},
@@ -811,14 +803,6 @@ private fun StatusCard(
                                     containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
                                     contentColor = extendedColors.info,
                                 )
-                            }
-                        }
-
-                        val ctx = LocalContext.current
-                        val isHideVersion by produceState(initialValue = false) {
-                            value = withContext(Dispatchers.IO) {
-                                ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                                    .getBoolean("is_hide_version", false)
                             }
                         }
 
@@ -1048,8 +1032,8 @@ private fun StatusVisualEffectsCard(
         Modifier to null
     }
 
-    val panelContour = remember(contourActive, blurActive) {
-        if (contourActive && !blurActive && Build.VERSION.SDK_INT >= 33 && canDisplayEffects) {
+    val panelContour = remember(contourActive) {
+        if (contourActive && Build.VERSION.SDK_INT >= 33 && canDisplayEffects) {
             runCatching { CouiContour(style = CouiContourStyle.Panel) }.getOrNull()
         } else {
             null
@@ -1134,146 +1118,112 @@ private fun StatusVisualEffectsCard(
                     secondaryStatusAccent = secondaryAccentColor,
                 ),
         ) {
-            if (blurActive && supportsCouiFloatingEffects()) {
-                val backdrop = rememberCouiBackdrop()
-                // Isolated sibling atmospheric backdrop sampled by CouiGlassPanel (never self-sampled)
-                Canvas(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(cardShape)
-                        .couiBackdrop(backdrop),
-                ) {
-                    drawRect(resolvedContainer)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = if (dark) 0.44f else 0.26f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.18f),
-                            radius = size.maxDimension * 0.62f,
-                        ),
-                        radius = size.maxDimension * 0.62f,
-                        center = Offset(size.width * 0.16f, size.height * 0.18f),
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                secondaryAccentColor.copy(alpha = if (dark) 0.24f else 0.16f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.88f, size.height * 0.88f),
-                            radius = size.maxDimension * 0.55f,
-                        ),
-                        radius = size.maxDimension * 0.55f,
-                        center = Offset(size.width * 0.88f, size.height * 0.88f),
-                    )
-                }
-
-                val glassMaterial = CouiGlassPanelDefaults.material(
-                    dark = dark,
-                    themeTint = accentColor,
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .couiGlassPanel(
-                            backdrop = backdrop,
-                            shape = cardShape,
-                            dark = dark,
-                            material = glassMaterial,
-                            contourGlowEnabled = contourActive,
-                        ),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .then(spotlightInput)
-                            .drawWithContent {
-                                drawContent()
-                                drawSpotlight?.invoke(this)
-                            }
-                            .then(clickMod)
-                            .then(innerMotionBlurMod)
-                            .padding(contentPadding),
-                        content = content,
-                    )
-                }
-            } else if (blurActive && Build.VERSION.SDK_INT >= 33) {
-                val backdrop = rememberCouiBackdrop()
-                Canvas(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(cardShape)
-                        .couiBackdrop(backdrop),
-                ) {
-                    drawRect(resolvedContainer)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = if (dark) 0.40f else 0.24f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.20f),
-                            radius = size.maxDimension * 0.60f,
-                        ),
-                        radius = size.maxDimension * 0.60f,
-                        center = Offset(size.width * 0.16f, size.height * 0.20f),
-                    )
-                }
+            if (blurActive && Build.VERSION.SDK_INT >= 33) {
+                // Static frosted glass atmospheric surface cached via a single Offscreen RenderEffect layer
+                // (avoids CouiBackdrop's per-frame OnPreDraw invalidation & multi-pass Kawase shader re-execution on scroll).
                 val optical = rememberCouiMaterialEffect(
-                    mix = if (dark) Color(0x38FFFFFF) else Color(0x55FFFFFF),
-                    blend = accentColor.copy(alpha = if (dark) 0.16f else 0.12f),
+                    mix = if (dark) Color(0x2EFFFFFF) else Color(0x52FFFFFF),
+                    blend = accentColor.copy(alpha = if (dark) 0.16f else 0.11f),
                 )
+                val frostedEffect = remember(optical, density) {
+                    val blurPx = with(density) { 20.dp.toPx() }
+                    RenderEffect.createChainEffect(
+                        optical,
+                        RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
+                    ).asComposeRenderEffect()
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawCouiBackdrop(
-                            backdrop = backdrop,
-                            shape = { cardShape },
-                            effects = {
-                                val blurPx = with(density) { 18.dp.toPx() }
-                                padding = ceil(blurPx)
-                                renderEffect = RenderEffect.createChainEffect(
-                                    optical,
-                                    RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
-                                ).asComposeRenderEffect()
-                            },
-                        )
-                        .clip(cardShape)
-                        .background(resolvedContainer.copy(alpha = if (dark) 0.52f else 0.58f))
-                        .then(
-                            if (contourActive) {
-                                Modifier.border(
-                                    1.dp,
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = if (dark) 0.34f else 0.85f),
-                                            accentColor.copy(alpha = if (dark) 0.45f else 0.30f),
-                                        ),
-                                    ),
-                                    cardShape,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .clip(cardShape),
                 ) {
-                    Column(
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                                renderEffect = frostedEffect
+                            },
+                    ) {
+                        drawRect(resolvedContainer)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = if (dark) 0.44f else 0.26f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.16f, size.height * 0.18f),
+                                radius = size.maxDimension * 0.62f,
+                            ),
+                            radius = size.maxDimension * 0.62f,
+                            center = Offset(size.width * 0.16f, size.height * 0.18f),
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    secondaryAccentColor.copy(alpha = if (dark) 0.24f else 0.16f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.88f, size.height * 0.88f),
+                                radius = size.maxDimension * 0.55f,
+                            ),
+                            radius = size.maxDimension * 0.55f,
+                            center = Offset(size.width * 0.88f, size.height * 0.88f),
+                        )
+                    }
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(cardShape)
-                            .then(spotlightInput)
-                            .drawWithContent {
-                                drawContent()
-                                drawSpotlight?.invoke(this)
-                            }
-                            .then(clickMod)
-                            .then(innerMotionBlurMod)
-                            .padding(contentPadding),
-                        content = content,
-                    )
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = if (dark) {
+                                        listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
+                                    } else {
+                                        listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))
+                                    },
+                                ),
+                            )
+                            .then(
+                                if (panelContour != null) {
+                                    Modifier.drawWithContent {
+                                        contourPaint.shader = panelContour.shader(
+                                            size = size,
+                                            density = density.density,
+                                            radiusPx = cardShape.radius.toPx(),
+                                            cornerWeight = cardShape.cornerWeight,
+                                            surfaceColor = Color.Transparent,
+                                            innerGlowAlpha = if (dark) 0.14f else 0.18f,
+                                            lineAlpha = if (dark) 0.58f else 0.42f,
+                                            effectAlpha = 1f,
+                                            lineWidthPx = 2.5f * density.density,
+                                        )
+                                        drawContent()
+                                        drawIntoCanvas {
+                                            it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, contourPaint)
+                                        }
+                                        drawSpotlight?.invoke(this)
+                                    }
+                                } else {
+                                    Modifier
+                                        .then(fallbackContourMod)
+                                        .drawWithContent {
+                                            drawContent()
+                                            drawSpotlight?.invoke(this)
+                                        }
+                                },
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(cardShape)
+                                .then(spotlightInput)
+                                .then(clickMod)
+                                .then(innerMotionBlurMod)
+                                .padding(contentPadding),
+                            content = content,
+                        )
+                    }
                 }
             } else {
                 Box(
@@ -1505,7 +1455,11 @@ private data class HomeInfoEntry(
 private fun InfoCard(
     systemInfo: HomeViewModel.SystemInfo,
     isSimpleMode: Boolean,
-    canReadHookType: Boolean,
+    cachedWorkingMode: String?,
+    ksudApkVersion: String?,
+    ksudInstalledVersion: String?,
+    onRefreshKsudVersions: () -> Unit,
+    onUpdateKsudVersions: (String?, String?) -> Unit,
     isHideZygiskImplement: Boolean,
     isHideMetaModuleImplement: Boolean,
     isHideSeccompStatus: Boolean = false,
@@ -1513,18 +1467,14 @@ private fun InfoCard(
     onYukiZygiskClick: () -> Unit = {},
 ) {
     var showKsudDialog by remember { mutableStateOf(false) }
-    var ksudApkVersion by remember { mutableStateOf<String?>(null) }
-    var ksudInstalledVersion by remember { mutableStateOf<String?>(null) }
     var showOriginalKernelRelease by remember(systemInfo.originalKernelRelease) {
         mutableStateOf(false)
     }
 
     LaunchedEffect(ksudIntegrityStatus) {
-        val (apk, installed) = withContext(Dispatchers.IO) {
-            KsuCli.getKsudVersionsForUi()
+        if (ksudApkVersion == null && ksudInstalledVersion == null || ksudIntegrityStatus == KsudIntegrityStatus.MISMATCH) {
+            onRefreshKsudVersions()
         }
-        ksudApkVersion = apk
-        ksudInstalledVersion = installed
     }
 
     val ksudUnknown = stringResource(id = R.string.home_ksud_daemon_unknown)
@@ -1546,28 +1496,7 @@ private fun InfoCard(
         2 -> stringResource(R.string.seccomp_status_filter)
         else -> stringResource(R.string.seccomp_status_unknown)
     }
-    val hookType = remember(canReadHookType) {
-        if (canReadHookType) {
-            runCatching(Natives::getHookType).getOrNull()?.takeIf(String::isNotBlank)
-        } else {
-            null
-        }
-    }
-    val patchType = remember(canReadHookType) {
-        if (canReadHookType) {
-            when (runCatching(Natives::getLoadMode).getOrDefault(Natives.LOAD_MODE_UNKNOWN)) {
-                Natives.LOAD_MODE_RAMDISK -> "Ramdisk"
-                Natives.LOAD_MODE_IMAGE_PATCH -> "ImgPatch"
-                Natives.LOAD_MODE_LATE -> "Lateload"
-                else -> null
-            }
-        } else {
-            null
-        }
-    }
-    val workingMode = hookType?.let { hook ->
-        patchType?.let { patch -> "$hook | $patch" } ?: hook
-    }
+    val workingMode = cachedWorkingMode
     val originalKernelRelease = systemInfo.originalKernelRelease
     val displayedKernelRelease = if (showOriginalKernelRelease && originalKernelRelease != null) {
         originalKernelRelease
@@ -1699,10 +1628,7 @@ private fun InfoCard(
     KsudVersionDialog(
         visible = showKsudDialog,
         onDismiss = { showKsudDialog = false },
-        onVersionsUpdated = { apk, installed ->
-            ksudApkVersion = apk
-            ksudInstalledVersion = installed
-        },
+        onVersionsUpdated = onUpdateKsudVersions,
     )
 }
 
