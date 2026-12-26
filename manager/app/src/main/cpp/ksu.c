@@ -221,6 +221,11 @@ bool is_manager() {
   return (get_info(true).flags & KSU_GET_INFO_FLAG_MANAGER) != 0;
 }
 
+bool is_lkm_mode() {
+  auto info = get_info(false);
+  return info.version > 0 && (info.flags & KSU_GET_INFO_FLAG_LKM) != 0;
+}
+
 bool is_lkm_bundled() {
   auto info = get_info(false);
   return (info.flags & KSU_GET_INFO_FLAG_LKM) != 0 &&

@@ -321,6 +321,8 @@
     <string name="enable_web_debugging_summary">Can be used to debug WebUI. Please enable only when needed</string>
     <string name="home_auth_superkey_tag">SuperKey</string>
     <string name="home_auth_signature_tag">Signature</string>
+    <string name="home_kernel_mode_lkm" tools:ignore="MissingTranslation">LKM</string>
+    <string name="home_kernel_mode_gki" tools:ignore="MissingTranslation">GKI</string>
     <string name="direct_install">Direct install (Recommended)</string>
     <string name="select_file">Select an image to patch</string>
     <string name="install_direct_lkm_title" tools:ignore="MissingTranslation">Embed LKM directly into boot kernel</string>

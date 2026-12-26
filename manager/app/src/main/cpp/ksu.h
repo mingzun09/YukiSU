@@ -48,6 +48,7 @@ bool is_zygisk_enabled(void);
 
 bool is_manager();
 bool is_late_load_mode();
+bool is_lkm_mode();
 bool is_lkm_bundled();
 bool is_image_patch_mode();
 int get_load_mode();

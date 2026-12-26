@@ -79,6 +79,9 @@ object Natives {
     val isLateLoadMode: Boolean
         external get
 
+    val isLkmMode: Boolean
+        external get
+
     val isLkmBundled: Boolean
         external get
 

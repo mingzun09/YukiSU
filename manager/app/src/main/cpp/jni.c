@@ -58,6 +58,8 @@ NativeBridgeNP(isManager, jboolean) { return is_manager(); }
 
 NativeBridgeNP(isLateLoadMode, jboolean) { return is_late_load_mode(); }
 
+NativeBridgeNP(isLkmMode, jboolean) { return is_lkm_mode(); }
+
 NativeBridgeNP(isLkmBundled, jboolean) { return is_lkm_bundled(); }
 
 NativeBridgeNP(isImagePatchMode, jboolean) { return is_image_patch_mode(); }

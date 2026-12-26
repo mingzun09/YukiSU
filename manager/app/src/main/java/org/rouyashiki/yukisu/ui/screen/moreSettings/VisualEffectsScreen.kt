@@ -420,9 +420,14 @@ private fun CardHaloSettingsSection(
                                             color = extendedColors.onInfoContainer,
                                         )
                                         YukiBadge(
-                                            text = stringResource(R.string.home_auth_signature_tag),
+                                            text = stringResource(R.string.home_kernel_mode_lkm),
                                             containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
                                             contentColor = extendedColors.info,
+                                        )
+                                        YukiBadge(
+                                            text = stringResource(R.string.home_auth_signature_tag),
+                                            containerColor = extendedColors.success.copy(alpha = if (dark) 0.26f else 0.14f),
+                                            contentColor = extendedColors.success,
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(3.dp))

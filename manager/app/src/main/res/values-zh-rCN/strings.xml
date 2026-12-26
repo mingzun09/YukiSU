@@ -642,8 +642,10 @@
     <string name="settings_clear_super_key_dialog">确定要清除已存储的超级密钥吗？</string>
     <string name="signature_bypass_title">仅超级密钥模式</string>
     <string name="signature_bypass_desc">禁用 APK 签名验证。管理器将仅通过超级密钥认证来识别。</string>
-    <string name="home_auth_superkey_tag">SuperKey</string>
-    <string name="home_auth_signature_tag">Signature</string>
+    <string name="home_auth_superkey_tag">超级密钥</string>
+    <string name="home_auth_signature_tag">签名认证</string>
+    <string name="home_kernel_mode_lkm">LKM</string>
+    <string name="home_kernel_mode_gki">GKI</string>
 
 
     <!-- Partition Manager -->

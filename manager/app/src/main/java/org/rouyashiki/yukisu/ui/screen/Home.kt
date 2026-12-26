@@ -719,11 +719,12 @@ private fun StatusCard(
     }
     val statusKey = remember(
         systemStatus.ksuVersion != null,
+        systemStatus.isLkmMode,
         needsSuperKeyAuth,
         isSignatureOk,
         isSuperKeyMode,
     ) {
-        "${systemStatus.ksuVersion != null}:$needsSuperKeyAuth:$isSignatureOk:$isSuperKeyMode"
+        "${systemStatus.ksuVersion != null}:${systemStatus.isLkmMode}:$needsSuperKeyAuth:$isSignatureOk:$isSuperKeyMode"
     }
     StatusVisualEffectsCard(
         containerColor = heroContainer,
@@ -778,33 +779,29 @@ private fun StatusCard(
                                 color = extendedColors.onInfoContainer,
                             )
 
-                            when {
-                                isSignatureOk && isSuperKeyMode -> {
-                                    YukiBadge(
-                                        text = stringResource(id = R.string.home_auth_signature_tag),
-                                        containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
-                                        contentColor = extendedColors.info,
-                                    )
-                                    YukiBadge(
-                                        text = stringResource(id = R.string.home_auth_superkey_tag),
-                                        containerColor = extendedColors.success.copy(alpha = if (dark) 0.26f else 0.14f),
-                                        contentColor = extendedColors.success,
-                                    )
-                                }
-                                isSignatureOk && !isSuperKeyMode -> {
-                                    YukiBadge(
-                                        text = stringResource(id = R.string.home_auth_signature_tag),
-                                        containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
-                                        contentColor = extendedColors.info,
-                                    )
-                                }
-                                !isSignatureOk && isSuperKeyMode -> {
-                                    YukiBadge(
-                                        text = stringResource(id = R.string.home_auth_superkey_tag),
-                                        containerColor = extendedColors.success.copy(alpha = if (dark) 0.26f else 0.14f),
-                                        contentColor = extendedColors.success,
-                                    )
-                                }
+                            systemStatus.isLkmMode?.let { isLkm ->
+                                YukiBadge(
+                                    text = stringResource(
+                                        id = if (isLkm) R.string.home_kernel_mode_lkm else R.string.home_kernel_mode_gki,
+                                    ),
+                                    containerColor = extendedColors.info.copy(alpha = if (dark) 0.26f else 0.14f),
+                                    contentColor = extendedColors.info,
+                                )
+                            }
+
+                            if (isSignatureOk) {
+                                YukiBadge(
+                                    text = stringResource(id = R.string.home_auth_signature_tag),
+                                    containerColor = extendedColors.success.copy(alpha = if (dark) 0.26f else 0.14f),
+                                    contentColor = extendedColors.success,
+                                )
+                            }
+                            if (isSuperKeyMode) {
+                                YukiBadge(
+                                    text = stringResource(id = R.string.home_auth_superkey_tag),
+                                    containerColor = extendedColors.warning.copy(alpha = if (dark) 0.26f else 0.14f),
+                                    contentColor = extendedColors.warning,
+                                )
                             }
 
                             val machine = remember { Os.uname().machine }

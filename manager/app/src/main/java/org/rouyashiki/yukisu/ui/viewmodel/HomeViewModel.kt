@@ -36,6 +36,7 @@ class HomeViewModel(
         val ksuFullVersion : String? = null,
         val kernelVersion: KernelVersion = getKernelVersion(),
         val isRootAvailable: Boolean = false,
+        val isLkmMode: Boolean? = null,
         val isLkmBundled: Boolean = false,
         val isLateLoadMode: Boolean = true,
         val kernelUapiVersion: Int = 0,
@@ -198,6 +199,11 @@ class HomeViewModel(
                     false
                 }
 
+                val isLkmMode = if (isManager) {
+                    runCatching { Natives.isLkmMode }.getOrNull()
+                } else {
+                    null
+                }
                 val isLkmBundled = isManager && runCatching { Natives.isLkmBundled }.getOrDefault(false)
 
                 val kernelUapiVersion = if (isManager) {
@@ -214,6 +220,7 @@ class HomeViewModel(
                     ksuFullVersion = ksuFullVersion,
                     kernelVersion = kernelVersion,
                     isRootAvailable = isRootAvailable,
+                    isLkmMode = isLkmMode,
                     isLkmBundled = isLkmBundled,
                     isLateLoadMode = runCatching { Natives.isLateLoadMode }.getOrDefault(true),
                     kernelUapiVersion = kernelUapiVersion,
