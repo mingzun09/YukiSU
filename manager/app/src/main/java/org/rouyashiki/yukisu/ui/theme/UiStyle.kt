@@ -20,16 +20,39 @@ data class YukiSurfaceStyle(
 val LocalYukiSurfaceStyle = staticCompositionLocalOf { YukiSurfaceStyle() }
 
 /**
+ * Flowing light halo color palettes for the Home status card.
+ */
+enum class HaloPalette(val key: String) {
+    Gemini("gemini"),
+    Aurora("aurora"),
+    Vibrant("vibrant"),
+    Neon("neon"),
+    Theme("theme"),
+    Status("status");
+
+    companion object {
+        fun fromKey(key: String?): HaloPalette =
+            entries.firstOrNull { it.key == key } ?: Aurora
+    }
+}
+
+/**
  * ColorOS 17 Visual Effects (质感视效):
  * - [visualBlurEnabled]: real-time frosted glass / Kawase / progressive blur on bars, dialogs, sheets, menus.
  * - [contourGlowEnabled]: edge contour lighting & inner glow (`LocalCouiContourGlowEnabled`).
  * - [animationBlurEnabled]: dynamic foreground motion blur during page transitions, predictive back, and overlays.
+ * - [cardHaloEnabled] / [cardHaloPalette] / [cardHaloSpeed] / [cardHaloThickness]:
+ *   customizable flowing light halo around the Home status card.
  */
 @Immutable
 data class YukiVisualEffects(
     val visualBlurEnabled: Boolean = true,
     val contourGlowEnabled: Boolean = true,
     val animationBlurEnabled: Boolean = true,
+    val cardHaloEnabled: Boolean = true,
+    val cardHaloPalette: HaloPalette = HaloPalette.Aurora,
+    val cardHaloSpeed: Float = 1.0f,
+    val cardHaloThickness: Float = 1.0f,
 )
 
 val LocalYukiVisualEffects = staticCompositionLocalOf { YukiVisualEffects() }

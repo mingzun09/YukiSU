@@ -25,6 +25,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,6 +68,10 @@ import java.io.IOException
 private const val VISUAL_BLUR_KEY = "coui_visual_blur"
 private const val CONTOUR_GLOW_KEY = "coui_contour_glow"
 private const val ANIMATION_BLUR_KEY = "coui_animation_blur"
+private const val CARD_HALO_ENABLED_KEY = "coui_card_halo_enabled"
+private const val CARD_HALO_PALETTE_KEY = "coui_card_halo_palette"
+private const val CARD_HALO_SPEED_KEY = "coui_card_halo_speed"
+private const val CARD_HALO_THICKNESS_KEY = "coui_card_halo_thickness"
 
 internal data class CustomBackground(val uri: Uri)
 
@@ -81,6 +86,10 @@ object ThemeConfig {
     var visualBlurEnabled by mutableStateOf(true)
     var contourGlowEnabled by mutableStateOf(true)
     var animationBlurEnabled by mutableStateOf(true)
+    var cardHaloEnabled by mutableStateOf(true)
+    var cardHaloPalette by mutableStateOf(HaloPalette.Aurora)
+    var cardHaloSpeed by mutableFloatStateOf(1.0f)
+    var cardHaloThickness by mutableFloatStateOf(1.0f)
 
     // 背景状态
     var isTransPrideUnlocked by mutableStateOf(false)
@@ -118,6 +127,10 @@ object ThemeConfig {
         visualBlurEnabled = true
         contourGlowEnabled = true
         animationBlurEnabled = true
+        cardHaloEnabled = true
+        cardHaloPalette = HaloPalette.Aurora
+        cardHaloSpeed = 1.0f
+        cardHaloThickness = 1.0f
         backgroundImageLoaded = false
         isThemeChanging = false
         preventBackgroundRefresh = false
@@ -144,6 +157,10 @@ object ThemeManager {
         ThemeConfig.visualBlurEnabled = prefs.getBoolean(VISUAL_BLUR_KEY, true)
         ThemeConfig.contourGlowEnabled = prefs.getBoolean(CONTOUR_GLOW_KEY, true)
         ThemeConfig.animationBlurEnabled = prefs.getBoolean(ANIMATION_BLUR_KEY, true)
+        ThemeConfig.cardHaloEnabled = prefs.getBoolean(CARD_HALO_ENABLED_KEY, true)
+        ThemeConfig.cardHaloPalette = HaloPalette.fromKey(prefs.getString(CARD_HALO_PALETTE_KEY, null))
+        ThemeConfig.cardHaloSpeed = prefs.getFloat(CARD_HALO_SPEED_KEY, 1.0f).coerceIn(0.3f, 2.5f)
+        ThemeConfig.cardHaloThickness = prefs.getFloat(CARD_HALO_THICKNESS_KEY, 1.0f).coerceIn(0.5f, 2.0f)
     }
 
     fun saveVisualBlurEnabled(context: Context, enabled: Boolean) {
@@ -165,6 +182,36 @@ object ThemeManager {
             putBoolean(ANIMATION_BLUR_KEY, enabled)
         }
         ThemeConfig.animationBlurEnabled = enabled
+    }
+
+    fun saveCardHaloEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(CARD_HALO_ENABLED_KEY, enabled)
+        }
+        ThemeConfig.cardHaloEnabled = enabled
+    }
+
+    fun saveCardHaloPalette(context: Context, palette: HaloPalette) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(CARD_HALO_PALETTE_KEY, palette.key)
+        }
+        ThemeConfig.cardHaloPalette = palette
+    }
+
+    fun saveCardHaloSpeed(context: Context, speed: Float) {
+        val clamped = speed.coerceIn(0.3f, 2.5f)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putFloat(CARD_HALO_SPEED_KEY, clamped)
+        }
+        ThemeConfig.cardHaloSpeed = clamped
+    }
+
+    fun saveCardHaloThickness(context: Context, thickness: Float) {
+        val clamped = thickness.coerceIn(0.5f, 2.0f)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putFloat(CARD_HALO_THICKNESS_KEY, clamped)
+        }
+        ThemeConfig.cardHaloThickness = clamped
     }
 
     fun saveThemeMode(context: Context, forceDark: Boolean?) {
@@ -331,6 +378,10 @@ fun KernelSUTheme(
         visualBlurEnabled = ThemeConfig.visualBlurEnabled,
         contourGlowEnabled = ThemeConfig.contourGlowEnabled,
         animationBlurEnabled = ThemeConfig.animationBlurEnabled,
+        cardHaloEnabled = ThemeConfig.cardHaloEnabled,
+        cardHaloPalette = ThemeConfig.cardHaloPalette,
+        cardHaloSpeed = ThemeConfig.cardHaloSpeed,
+        cardHaloThickness = ThemeConfig.cardHaloThickness,
     )
 
     SystemBarController(darkTheme)
@@ -626,6 +677,22 @@ fun Context.saveContourGlowEnabled(enabled: Boolean) {
 
 fun Context.saveAnimationBlurEnabled(enabled: Boolean) {
     ThemeManager.saveAnimationBlurEnabled(this, enabled)
+}
+
+fun Context.saveCardHaloEnabled(enabled: Boolean) {
+    ThemeManager.saveCardHaloEnabled(this, enabled)
+}
+
+fun Context.saveCardHaloPalette(palette: HaloPalette) {
+    ThemeManager.saveCardHaloPalette(this, palette)
+}
+
+fun Context.saveCardHaloSpeed(speed: Float) {
+    ThemeManager.saveCardHaloSpeed(this, speed)
+}
+
+fun Context.saveCardHaloThickness(thickness: Float) {
+    ThemeManager.saveCardHaloThickness(this, thickness)
 }
 
 fun Context.saveThemeMode(forceDark: Boolean?) {

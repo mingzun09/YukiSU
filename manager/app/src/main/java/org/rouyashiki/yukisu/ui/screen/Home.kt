@@ -79,6 +79,10 @@ import com.itos.coui.effect.rememberCouiMaterialEffect
 import com.itos.coui.effect.rememberCouiSpotlight
 import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.icons.CouiIcons
+import com.itos.coui.motion.couiPressMotion
+import com.itos.coui.motion.couiTouchMotion
+import com.itos.coui.motion.rememberCouiPressMotion
+import com.itos.coui.motion.rememberCouiTouchMotion
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.theme.CouiTheme
@@ -126,6 +130,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
 import org.rouyashiki.yukisu.ui.kit.canUseCouiDisplayEffects
 import org.rouyashiki.yukisu.ui.kit.supportsCouiFloatingEffects
+import org.rouyashiki.yukisu.ui.kit.yukiFlowingHalo
 import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import org.rouyashiki.yukisu.ui.theme.CardConfig
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
@@ -1001,6 +1006,9 @@ private fun StatusVisualEffectsCard(
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val qBounceEnabled = motionEnabled && canDisplayEffects
+    val touchMotion = rememberCouiTouchMotion(expanded = qBounceEnabled)
+    val pressMotion = rememberCouiPressMotion()
 
     // ColorOS 17 Animation Blur on status transitions & press interaction (always settles to 0f at rest)
     val transitionBlur = remember { Animatable(if (animationBlurActive) 9f else 0f) }
@@ -1065,6 +1073,17 @@ private fun StatusVisualEffectsCard(
         Modifier
     }
 
+    // Inner motion-blur modifier clipped strictly to cardShape (TileMode.Decal prevents any square-corner halo)
+    val innerMotionBlurMod = Modifier.graphicsLayer {
+        shape = cardShape
+        clip = true
+        renderEffect = if (totalMotionBlurPx > 0.5f) {
+            BlurEffect(null, totalMotionBlurPx, totalMotionBlurPx, TileMode.Decal)
+        } else {
+            null
+        }
+    }
+
     val fallbackContourMod = if (contourActive && !blurActive && panelContour == null) {
         Modifier.border(
             BorderStroke(
@@ -1090,15 +1109,33 @@ private fun StatusVisualEffectsCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .couiTouchMotion(touchMotion, expanded = qBounceEnabled)
+                .couiPressMotion(pressMotion, enabled = qBounceEnabled, cancelOnConsumedMove = true)
                 .graphicsLayer {
-                    scaleX = transitionScale.value
-                    scaleY = transitionScale.value
-                    renderEffect = if (totalMotionBlurPx > 0.5f) {
-                        BlurEffect(null, totalMotionBlurPx, totalMotionBlurPx, TileMode.Clamp)
+                    val touchScaleX = if (qBounceEnabled) {
+                        touchMotion.scaleX.value + pressMotion.scale.value - 1f
                     } else {
-                        null
+                        1f
                     }
-                },
+                    val touchScaleY = if (qBounceEnabled) {
+                        touchMotion.scaleY.value + pressMotion.scale.value - 1f
+                    } else {
+                        1f
+                    }
+                    scaleX = transitionScale.value * touchScaleX
+                    scaleY = transitionScale.value * touchScaleY
+                    translationX = if (qBounceEnabled) touchMotion.translationX.value else 0f
+                    translationY = if (qBounceEnabled) touchMotion.translationY.value else 0f
+                }
+                .yukiFlowingHalo(
+                    shape = cardShape,
+                    enabled = visualEffects.cardHaloEnabled,
+                    palette = visualEffects.cardHaloPalette,
+                    speed = visualEffects.cardHaloSpeed,
+                    thicknessScale = visualEffects.cardHaloThickness,
+                    statusAccent = accentColor,
+                    secondaryStatusAccent = secondaryAccentColor,
+                ),
         ) {
             if (blurActive && supportsCouiFloatingEffects()) {
                 val backdrop = rememberCouiBackdrop()
@@ -1140,7 +1177,7 @@ private fun StatusVisualEffectsCard(
                     dark = dark,
                     themeTint = accentColor,
                 )
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .couiGlassPanel(
@@ -1149,16 +1186,23 @@ private fun StatusVisualEffectsCard(
                             dark = dark,
                             material = glassMaterial,
                             contourGlowEnabled = contourActive,
-                        )
-                        .then(spotlightInput)
-                        .drawWithContent {
-                            drawContent()
-                            drawSpotlight?.invoke(this)
-                        }
-                        .then(clickMod)
-                        .padding(contentPadding),
-                    content = content,
-                )
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .then(spotlightInput)
+                            .drawWithContent {
+                                drawContent()
+                                drawSpotlight?.invoke(this)
+                            }
+                            .then(clickMod)
+                            .then(innerMotionBlurMod)
+                            .padding(contentPadding),
+                        content = content,
+                    )
+                }
             } else if (blurActive && Build.VERSION.SDK_INT >= 33) {
                 val backdrop = rememberCouiBackdrop()
                 Canvas(
@@ -1185,7 +1229,7 @@ private fun StatusVisualEffectsCard(
                     mix = if (dark) Color(0x38FFFFFF) else Color(0x55FFFFFF),
                     blend = accentColor.copy(alpha = if (dark) 0.16f else 0.12f),
                 )
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawCouiBackdrop(
@@ -1217,18 +1261,25 @@ private fun StatusVisualEffectsCard(
                             } else {
                                 Modifier
                             },
-                        )
-                        .then(spotlightInput)
-                        .drawWithContent {
-                            drawContent()
-                            drawSpotlight?.invoke(this)
-                        }
-                        .then(clickMod)
-                        .padding(contentPadding),
-                    content = content,
-                )
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .then(spotlightInput)
+                            .drawWithContent {
+                                drawContent()
+                                drawSpotlight?.invoke(this)
+                            }
+                            .then(clickMod)
+                            .then(innerMotionBlurMod)
+                            .padding(contentPadding),
+                        content = content,
+                    )
+                }
             } else {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
@@ -1261,12 +1312,19 @@ private fun StatusVisualEffectsCard(
                                         drawSpotlight?.invoke(this)
                                     }
                             },
-                        )
-                        .then(spotlightInput)
-                        .then(clickMod)
-                        .padding(contentPadding),
-                    content = content,
-                )
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .then(spotlightInput)
+                            .then(clickMod)
+                            .then(innerMotionBlurMod)
+                            .padding(contentPadding),
+                        content = content,
+                    )
+                }
             }
         }
     }

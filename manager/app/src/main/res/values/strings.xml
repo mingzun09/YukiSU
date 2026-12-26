@@ -1151,13 +1151,27 @@
     <string name="yukizygisk_policy_denied" tools:ignore="MissingTranslation">%1$s · Denied %2$s → %3$s (%4$s %5$s)</string>
     <string name="yukizygisk_policy_reboot_required" tools:ignore="MissingTranslation">%1$s · Fully reboot to remove previously loaded grants.</string>
     <string name="visual_effects_title" tools:ignore="MissingTranslation">Visual effects</string>
-    <string name="visual_effects_summary" tools:ignore="MissingTranslation">Visual blur, contour glow, and animation blur</string>
+    <string name="visual_effects_summary" tools:ignore="MissingTranslation">Visual blur, contour glow, flowing halo, and animation blur</string>
     <string name="visual_blur_title" tools:ignore="MissingTranslation">Visual blur</string>
     <string name="visual_blur_summary" tools:ignore="MissingTranslation">Enable real-time glass blur on bars, menus, sheets, and dialogs.</string>
     <string name="contour_glow_title" tools:ignore="MissingTranslation">Contour glow</string>
     <string name="contour_glow_summary" tools:ignore="MissingTranslation">Add edge contour lighting and inner glow to floating surfaces and controls.</string>
     <string name="animation_blur_title" tools:ignore="MissingTranslation">Animation blur</string>
     <string name="animation_blur_summary" tools:ignore="MissingTranslation">Apply subtle motion blur during page transitions and predictive back gestures.</string>
+    <string name="card_halo_section_title" tools:ignore="MissingTranslation">Flowing Light Halo</string>
+    <string name="card_halo_enable_title" tools:ignore="MissingTranslation">Status card flowing halo</string>
+    <string name="card_halo_enable_summary" tools:ignore="MissingTranslation">Render an animated luminous halo around the Home running status card.</string>
+    <string name="card_halo_palette_title" tools:ignore="MissingTranslation">Halo palette</string>
+    <string name="card_halo_palette_summary" tools:ignore="MissingTranslation">Choose the color palette for the Home status card flowing light halo.</string>
+    <string name="card_halo_palette_gemini" tools:ignore="MissingTranslation">Gemini</string>
+    <string name="card_halo_palette_aurora" tools:ignore="MissingTranslation">Aurora</string>
+    <string name="card_halo_palette_vibrant" tools:ignore="MissingTranslation">Vibrant</string>
+    <string name="card_halo_palette_neon" tools:ignore="MissingTranslation">Neon</string>
+    <string name="card_halo_palette_theme" tools:ignore="MissingTranslation">Theme</string>
+    <string name="card_halo_palette_status" tools:ignore="MissingTranslation">Status</string>
+    <string name="card_halo_speed_title" tools:ignore="MissingTranslation">Halo speed</string>
+    <string name="card_halo_thickness_title" tools:ignore="MissingTranslation">Halo thickness</string>
+    <string name="card_halo_preview_subtitle" tools:ignore="MissingTranslation">Preview: Home running status card</string>
     <string name="fluid_cloud_section_title" tools:ignore="MissingTranslation">ColorOS Fluid Cloud</string>
     <string name="fluid_cloud_channel_name" tools:ignore="MissingTranslation">Fluid Cloud Live Updates</string>
     <string name="fluid_cloud_channel_desc" tools:ignore="MissingTranslation">Real-time status capsules for downloading, flashing, and module actions</string>
