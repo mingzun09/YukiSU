@@ -356,7 +356,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                 }
             }
             .graphicsLayer {
-                if (session != null) {
+                if (session != null && (!isPrimaryTab || outgoing)) {
                     val currentProgress = effectiveProgress()
                     val current = predictivePageTransform(
                         session = session,
@@ -379,12 +379,14 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                     } else {
                         null
                     }
-                } else {
+                } else if (session == null) {
                     renderEffect = if (transitionBlurPx > 0.5f) {
                         BlurEffect(null, transitionBlurPx, transitionBlurPx, TileMode.Clamp)
                     } else {
                         null
                     }
+                } else {
+                    renderEffect = null
                 }
             }
             .drawWithContent {
@@ -402,7 +404,9 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                 }
             },
     ) {
-        if (session != null || !isPrimaryTab) {
+        // Primary tabs are rendered persistently in PrimaryTabsHost beneath DestinationsNavHost (Z=0/Z=1);
+        // never paint an opaque BackgroundLayer on their Z=2 NavHost anchor during predictive back!
+        if (!isPrimaryTab) {
             BackgroundLayer(surfaceStyle.isDark)
         }
         CompositionLocalProvider(LocalIsActivePage provides isActivePage) {
