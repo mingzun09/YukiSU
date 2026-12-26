@@ -44,7 +44,7 @@ import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.ui.component.toCouiIcon
 import org.rouyashiki.yukisu.ui.theme.CardConfig
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
-import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 
 enum class YukiCardVariant {
     Filled,
@@ -72,7 +72,7 @@ fun YukiCard(
 ) {
     val couiColors = CouiTheme.colorScheme
     val dark = CouiTheme.isDark
-    val contourEnabled = LocalYukiVisualEffects.current.contourGlowEnabled
+    val outlineStroke = yukiCardOutlineStroke()
     val baseContainer = when {
         containerColor != Color.Unspecified -> containerColor.copy(
             alpha = if (CardConfig.isCustomBackgroundEnabled) {
@@ -97,7 +97,7 @@ fun YukiCard(
     val interaction = remember { MutableInteractionSource() }
     val borderMod = when {
         variant == YukiCardVariant.Outlined -> Modifier.border(BorderStroke(1.dp, couiColors.outlineVariant), shape)
-        contourEnabled && dark -> Modifier.border(BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)), shape)
+        outlineStroke != null -> Modifier.border(outlineStroke, shape)
         else -> Modifier
     }
     val clickMod = if (onClick != null) {
@@ -145,12 +145,16 @@ fun YukiMetricCard(
 ) {
     val couiColors = CouiTheme.colorScheme
     val dark = CouiTheme.isDark
+    val density = LocalYukiPersonalization.current.layoutDensity
     val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else couiColors.accentOnSurface
     YukiCard(
         modifier = modifier,
         variant = YukiCardVariant.Filled,
         onClick = onClick,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(
+            horizontal = density.cardHorizontalPadding,
+            vertical = density.cardVerticalPadding,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -215,6 +219,7 @@ fun YukiNoticeCard(
     onDismiss: (() -> Unit)? = null,
 ) {
     val extended = LocalYukiExtendedColors.current
+    val density = LocalYukiPersonalization.current.layoutDensity
     val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else extended.dangerContainer
     val resolvedContent = when {
         contentColor != Color.Unspecified -> contentColor
@@ -227,7 +232,10 @@ fun YukiNoticeCard(
         containerColor = resolvedContainer,
         contentColor = resolvedContent,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(
+            horizontal = density.cardHorizontalPadding + 2.dp,
+            vertical = density.cardVerticalPadding,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

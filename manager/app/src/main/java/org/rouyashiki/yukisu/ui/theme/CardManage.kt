@@ -107,10 +107,19 @@ object CardConfig {
 
     fun load(context: Context) {
         val prefs = context.getSharedPreferences("card_settings", Context.MODE_PRIVATE)
-        cardAlpha = prefs.getFloat(Keys.CARD_ALPHA, 1f).coerceIn(0f, 1f)
-        cardDim = prefs.getFloat(Keys.CARD_DIM, 0f).coerceIn(0f, 1f)
-        isCustomAlphaSet = prefs.getBoolean(Keys.IS_CUSTOM_ALPHA_SET, false)
-        isCustomDimSet = prefs.getBoolean(Keys.IS_CUSTOM_DIM_SET, false)
+        val legacySettings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val alphaSource = if (prefs.contains(Keys.CARD_ALPHA)) prefs else legacySettings
+        val dimSource = if (prefs.contains(Keys.CARD_DIM)) prefs else legacySettings
+        cardAlpha = alphaSource.getFloat(Keys.CARD_ALPHA, 1f).coerceIn(0f, 1f)
+        cardDim = dimSource.getFloat(Keys.CARD_DIM, 0f).coerceIn(0f, 1f)
+        isCustomAlphaSet = prefs.getBoolean(
+            Keys.IS_CUSTOM_ALPHA_SET,
+            legacySettings.getBoolean(Keys.IS_CUSTOM_ALPHA_SET, false),
+        )
+        isCustomDimSet = prefs.getBoolean(
+            Keys.IS_CUSTOM_DIM_SET,
+            legacySettings.getBoolean(Keys.IS_CUSTOM_DIM_SET, false),
+        )
         isUserDarkModeEnabled = prefs.getBoolean(Keys.IS_USER_DARK_MODE_ENABLED, false)
         isUserLightModeEnabled = prefs.getBoolean(Keys.IS_USER_LIGHT_MODE_ENABLED, false)
 

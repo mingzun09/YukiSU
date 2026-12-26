@@ -1,5 +1,7 @@
 package org.rouyashiki.yukisu.ui.kit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
@@ -51,6 +55,9 @@ import com.itos.coui.theme.CouiTheme
 import org.rouyashiki.yukisu.ui.component.YukiSwitch
 import org.rouyashiki.yukisu.ui.component.toCouiIcon
 import org.rouyashiki.yukisu.ui.theme.CardConfig
+import org.rouyashiki.yukisu.ui.theme.CardCornerStyle
+import org.rouyashiki.yukisu.ui.theme.LayoutDensity
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 
 /**
  * Position of an item inside a [YukiSection]:
@@ -76,27 +83,35 @@ enum class YukiItemPosition(val index: Int, val count: Int) {
 
 private val CouiEdgeExtra = 2.dp
 
-private fun couiItemContentPadding(position: YukiItemPosition): PaddingValues {
+private fun couiItemContentPadding(
+    position: YukiItemPosition,
+    density: LayoutDensity,
+): PaddingValues {
     val topExtra = if (position == YukiItemPosition.First) CouiEdgeExtra else 0.dp
     val bottomExtra = if (position == YukiItemPosition.Last) CouiEdgeExtra else 0.dp
+    val baseVertical = (CouiPageDefaults.contentPadding + density.rowVerticalPaddingDelta).coerceAtLeast(6.dp)
     return PaddingValues(
         start = CouiPageDefaults.rowPadding,
-        top = CouiPageDefaults.contentPadding + topExtra,
+        top = baseVertical + topExtra,
         end = CouiPageDefaults.rowPadding,
-        bottom = CouiPageDefaults.contentPadding + bottomExtra,
+        bottom = baseVertical + bottomExtra,
     )
 }
 
-private fun couiItemMinHeight(position: YukiItemPosition): Dp {
+private fun couiItemMinHeight(
+    position: YukiItemPosition,
+    density: LayoutDensity,
+): Dp {
+    val baseMinHeight = (CouiPageDefaults.rowMinHeight + density.rowMinHeightDelta).coerceAtLeast(44.dp)
     return if (position == YukiItemPosition.First || position == YukiItemPosition.Last) {
-        CouiPageDefaults.rowMinHeight + CouiEdgeExtra
+        baseMinHeight + CouiEdgeExtra
     } else {
-        CouiPageDefaults.rowMinHeight
+        baseMinHeight
     }
 }
 
 /**
- * Pure ColorOS 17 grouped card section ([CouiGroup], `CouiShape(24.dp, 3f)` + `16.dp` horizontal margin).
+ * Pure ColorOS 17 grouped card section ([CouiGroup], customizable corner radius / hairline stroke / density).
  */
 @Composable
 fun YukiSection(
@@ -117,14 +132,74 @@ fun YukiSection(
     } else {
         pageColors
     }
-    CouiGroup(
-        modifier = modifier,
-        title = title,
-        footer = footer,
-        headerActions = headerActions,
-        colors = effectiveColors,
-        content = content,
-    )
+    val personalization = LocalYukiPersonalization.current
+    val outlineStroke = yukiCardOutlineStroke()
+    if (personalization.cardCornerStyle == CardCornerStyle.Standard &&
+        personalization.layoutDensity == LayoutDensity.Standard &&
+        outlineStroke == null
+    ) {
+        CouiGroup(
+            modifier = modifier,
+            title = title,
+            footer = footer,
+            headerActions = headerActions,
+            colors = effectiveColors,
+            content = content,
+        )
+        return
+    }
+
+    val shape = personalization.cardCornerStyle.cardShape
+    val density = personalization.layoutDensity
+    val topSpacing = if (title.isNullOrEmpty()) {
+        (CouiPageDefaults.groupSpacing + density.rowVerticalPaddingDelta).coerceAtLeast(4.dp)
+    } else {
+        (CouiPageDefaults.categoryTopSpacing + density.rowVerticalPaddingDelta).coerceAtLeast(8.dp)
+    }
+    val borderMod = if (outlineStroke != null) {
+        Modifier.border(outlineStroke, shape)
+    } else {
+        Modifier
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topSpacing),
+    ) {
+        if (!title.isNullOrEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp, vertical = 8.dp)
+                    .heightIn(min = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CouiText(
+                    text = title,
+                    kind = CouiTextKind.GroupTitle,
+                    color = effectiveColors.summary,
+                    modifier = Modifier.weight(1f),
+                )
+                headerActions()
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiPageDefaults.horizontalMargin)
+                .clip(shape)
+                .background(effectiveColors.card)
+                .then(borderMod),
+            content = content,
+        )
+        if (!footer.isNullOrEmpty()) {
+            CouiFooter(
+                text = footer,
+                color = effectiveColors.summary,
+            )
+        }
+    }
 }
 
 /**
@@ -176,6 +251,7 @@ fun YukiListItem(
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = CouiPageDefaults.themeColors()
+    val density = LocalYukiPersonalization.current.layoutDensity
     val titleColor = if (enabled) colors.title else colors.disabled
     val summaryColor = if (enabled) colors.summary else colors.disabled
     val resolvedIconTint = when {
@@ -184,8 +260,8 @@ fun YukiListItem(
         else -> colors.summary
     }
     CouiItem(
-        modifier = modifier.defaultMinSize(minHeight = couiItemMinHeight(position)),
-        contentPadding = couiItemContentPadding(position),
+        modifier = modifier.defaultMinSize(minHeight = couiItemMinHeight(position, density)),
+        contentPadding = couiItemContentPadding(position, density),
         icon = icon?.let {
             {
                 CouiIcon(
@@ -275,7 +351,8 @@ fun YukiSwitchItem(
         else -> colors.summary
     }
     val interaction = remember { MutableInteractionSource() }
-    val baseMod = modifier.defaultMinSize(minHeight = couiItemMinHeight(position))
+    val density = LocalYukiPersonalization.current.layoutDensity
+    val baseMod = modifier.defaultMinSize(minHeight = couiItemMinHeight(position, density))
     val rowModifier = if (checked != null) {
         baseMod
             .couiButtonFeedback(dark, interaction, interactive, list = true)
@@ -295,7 +372,7 @@ fun YukiSwitchItem(
     }
     CouiItem(
         modifier = rowModifier,
-        contentPadding = couiItemContentPadding(position),
+        contentPadding = couiItemContentPadding(position, density),
         icon = icon?.let {
             {
                 CouiIcon(
@@ -370,12 +447,13 @@ fun <T> YukiMenuItem(
     val colors = CouiPageDefaults.themeColors(dark)
     val anchor = rememberCouiMenuAnchor()
     val interaction = remember { MutableInteractionSource() }
+    val density = LocalYukiPersonalization.current.layoutDensity
     val titleColor = if (enabled) colors.title else colors.disabled
     val summaryColor = if (enabled) colors.summary else colors.disabled
     Box(modifier = modifier.fillMaxWidth()) {
         CouiItem(
             modifier = Modifier
-                .defaultMinSize(minHeight = couiItemMinHeight(position))
+                .defaultMinSize(minHeight = couiItemMinHeight(position, density))
                 .couiMenuAnchor(anchor)
                 .couiButtonFeedback(dark, interaction, enabled, list = true, hoverLocked = expanded)
                 .clickable(
@@ -385,7 +463,7 @@ fun <T> YukiMenuItem(
                     role = Role.Button,
                     onClick = { anchor.open { expanded = true } },
                 ),
-            contentPadding = couiItemContentPadding(position),
+            contentPadding = couiItemContentPadding(position, density),
             icon = icon?.let {
                 {
                     CouiIcon(
@@ -467,13 +545,18 @@ fun <T> YukiMenuItem(
 fun YukiControlGroup(
     modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") position: YukiItemPosition = YukiItemPosition.Middle,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    contentPadding: PaddingValues? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val density = LocalYukiPersonalization.current.layoutDensity
+    val resolvedPadding = contentPadding ?: PaddingValues(
+        horizontal = 16.dp,
+        vertical = (12.dp + density.rowVerticalPaddingDelta).coerceAtLeast(8.dp),
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(contentPadding),
+            .padding(resolvedPadding),
         content = content,
     )
 }

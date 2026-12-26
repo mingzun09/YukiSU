@@ -24,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,7 @@ import org.rouyashiki.yukisu.integrity.KsudIntegrity
 import org.rouyashiki.yukisu.ui.activity.component.LocalHideOtherInfo
 import org.rouyashiki.yukisu.ui.activity.component.ManagerScaffold
 import org.rouyashiki.yukisu.ui.activity.component.PrimaryTabsHost
+import org.rouyashiki.yukisu.ui.activity.util.AppData
 import org.rouyashiki.yukisu.ui.activity.util.DataRefreshUtils
 import org.rouyashiki.yukisu.ui.activity.util.IntentDispatcher
 import org.rouyashiki.yukisu.ui.activity.util.DisplayUtils
@@ -63,7 +65,10 @@ import org.rouyashiki.yukisu.ui.component.ZipFileDetector
 import org.rouyashiki.yukisu.ui.screen.BottomBarDestination
 import org.rouyashiki.yukisu.ui.screen.SettingsKernelCache
 import com.itos.coui.theme.CouiTheme
+import org.rouyashiki.yukisu.ui.theme.DefaultStartTab
 import org.rouyashiki.yukisu.ui.theme.KernelSUTheme
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
+import org.rouyashiki.yukisu.ui.theme.PersonalizationManager
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
 import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
 import org.rouyashiki.yukisu.ui.util.KsuCli
@@ -125,6 +130,7 @@ class MainActivity : ComponentActivity() {
             }
             resetTaskDescriptionToAppName()
             ThemeManager.loadVisualEffects(this)
+            PersonalizationManager.load(this)
 
             // Note: ksud installation moved to KsuCli.refreshShells()
             // which is called after SuperKey authentication succeeds.
@@ -283,7 +289,33 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val settingsState by settingsStateFlow.collectAsState()
+                    val personalization = LocalYukiPersonalization.current
+                    var appliedDefaultStartTab by rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        if (appliedDefaultStartTab || hasIncomingActionIntent(intent)) return@LaunchedEffect
+                        appliedDefaultStartTab = true
+                        val preferred = PersonalizationManager.config.defaultStartTab
+                        if (preferred == DefaultStartTab.Home) return@LaunchedEffect
+                        val target = if (!preferred.destination.rootRequired) {
+                            preferred.destination
+                        } else {
+                            val fullFeatured = AppData.DataRefreshManager.isFullFeatured.value ||
+                                withContext(Dispatchers.IO) {
+                                    runCatching { Natives.isFullFeatured() }.getOrDefault(false)
+                                }
+                            preferred.resolveDestination(fullFeatured)
+                        }
+                        if (target != BottomBarDestination.Home &&
+                            navController.currentDestination?.route == HomeScreenDestination.route
+                        ) {
+                            navigator.navigate(target.direction) {
+                                popUpTo(NavGraphs.root) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    }
+
                     val visibleEntries by navController.visibleEntries.collectAsState()
                     val currentRoute = currentDestination?.route
                     var lastPrimaryRoute by remember { mutableStateOf(HomeScreenDestination.route) }
@@ -297,7 +329,7 @@ class MainActivity : ComponentActivity() {
                         LocalUriHandler provides safeUriHandler,
                         LocalSnackbarHost provides snackBarHostState,
                         LocalNavigationLeaveGuard provides navigationLeaveGuard,
-                        LocalHideOtherInfo provides settingsState.isHideOtherInfo,
+                        LocalHideOtherInfo provides personalization.isHideOtherInfo,
                     ) {
                         ManagerScaffold(
                             navController = navController,
@@ -455,6 +487,15 @@ class MainActivity : ComponentActivity() {
         }
         val moduleId = intent.getStringExtra("module_id") ?: return null
         return ModuleLink(moduleId, type).takeIf { ModuleLink.isValidModuleId(moduleId) }
+    }
+
+    private fun hasIncomingActionIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
+        return intent.data != null ||
+            intent.hasExtra("shortcut_type") ||
+            intent.action == Intent.ACTION_SEND ||
+            intent.action == Intent.ACTION_SEND_MULTIPLE ||
+            intent.hasExtra("uris")
     }
 
     private fun extractZipUris(intent: Intent?): ArrayList<Uri>? {

@@ -2,12 +2,14 @@ package org.rouyashiki.yukisu.ui.kit
 
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -27,6 +29,10 @@ import com.itos.coui.scroll.couiVerticalScroll
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.shape.CouiShape
+import com.itos.coui.theme.CouiTheme
+import org.rouyashiki.yukisu.ui.component.LocalYukiPullRefreshCoordinator
+import org.rouyashiki.yukisu.ui.component.YukiPullRefreshCoordinator
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
 
 /** True inside COUI Scaffold overlay slots (topBar, bottomBar, FAB) where LocalCouiBackdrop is provided. */
@@ -57,6 +63,15 @@ internal fun supportsCouiFloatingEffects(): Boolean = couiFloatingRendererAvaila
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 internal fun supportsCouiShaderEffects(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+private val DarkCardOutlineStroke = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f))
+private val LightCardOutlineStroke = BorderStroke(0.8.dp, Color.Black.copy(alpha = 0.08f))
+
+@Composable
+fun yukiCardOutlineStroke(): BorderStroke? {
+    if (!LocalYukiPersonalization.current.showCardOutline) return null
+    return if (CouiTheme.isDark) DarkCardOutlineStroke else LightCardOutlineStroke
+}
+
 object YukiShapes {
     val CouiCard: Shape = CouiPageDefaults.shape // CouiShape(24.dp, 3f)
     val CouiMedium: Shape = CouiShape(18.dp, 2.5f)
@@ -64,13 +79,16 @@ object YukiShapes {
     val CouiDialog: Shape = CouiDialogDefaults.shape // CouiShape(45.dp, 3f)
 
     @Composable
-    fun card(): Shape = CouiCard
+    fun cardCouiShape(): CouiShape = LocalYukiPersonalization.current.cardCornerStyle.cardShape
 
     @Composable
-    fun medium(): Shape = CouiMedium
+    fun card(): Shape = LocalYukiPersonalization.current.cardCornerStyle.cardShape
 
     @Composable
-    fun small(): Shape = CouiSmall
+    fun medium(): Shape = LocalYukiPersonalization.current.cardCornerStyle.mediumShape
+
+    @Composable
+    fun small(): Shape = LocalYukiPersonalization.current.cardCornerStyle.smallShape
 
     @Composable
     fun capsule(): Shape = CouiCapsuleShape
@@ -93,21 +111,24 @@ fun Modifier.yukiVerticalScroll(
 }
 
 /**
- * Coordinates [com.itos.coui.scroll.CouiOverscrollEffect] with top-edge policies:
- * - When [allowTopOverscroll] is false (e.g. Module / SuperUser pull-to-refresh lists), disables
- *   top-edge drag & fling spring bounce so reaching item 0 stops crisply with zero jank while
- *   retaining bottom-edge spring bounce.
- * - When [scrollBehavior] is supplied on collapsible top-bar pages, skips premature top-edge
- *   overfling while the large top bar is still collapsed (`collapsedFraction > 0.001f`) so the
- *   top bar smoothly expands first without a double-spring jerk.
+ * Coordinates [com.itos.coui.scroll.CouiOverscrollEffect] with:
+ * - Collapsible top bars ([scrollBehavior]): expands the large top bar first while
+ *   `collapsedFraction > 0.001f` so top-bar expansion and top-edge spring bounce never fight.
+ * - Pull-to-refresh ([pullCoordinator]): lets COUI overscroll rubber-band the list smoothly on
+ *   downward user drag while updating the refresh indicator in exact lockstep, and leaves fast
+ *   upward flings (`NestedScrollSource.SideEffect`) 100% pure COUI over-fling spring bounce.
+ * - Optional top-edge policy ([allowTopOverscroll]) when a list explicitly opts out of top bounce.
  */
-private class TopBarCoordinatedOverscrollEffect(
+internal class CoordinatedCouiOverscrollEffect(
     private val delegate: OverscrollEffect,
     private val scrollBehavior: YukiAppBarScrollBehavior?,
-    private val allowTopOverscroll: Boolean,
+    private val pullCoordinator: YukiPullRefreshCoordinator?,
+    private val allowTopOverscroll: Boolean = true,
 ) : OverscrollEffect {
     override val isInProgress: Boolean get() = delegate.isInProgress
     override val node: DelegatableNode get() = delegate.node
+
+    private var activeTopPull = false
 
     override fun applyToScroll(
         delta: Offset,
@@ -119,13 +140,47 @@ private class TopBarCoordinatedOverscrollEffect(
                 return performScroll(delta)
             }
         }
-        return delegate.applyToScroll(delta, source, performScroll)
+
+        val coordinator = pullCoordinator
+        if (coordinator == null || source != NestedScrollSource.UserInput) {
+            return delegate.applyToScroll(delta, source, performScroll)
+        }
+
+        var listConsumedY = 0f
+        val totalConsumed = delegate.applyToScroll(delta, source) { availableForList ->
+            val consumed = performScroll(availableForList)
+            listConsumedY += consumed.y
+            consumed
+        }
+
+        if (delta.y > 0f) {
+            val overPullY = (delta.y - listConsumedY).coerceAtLeast(0f)
+            if (overPullY > 0f) {
+                activeTopPull = true
+                coordinator.onUserPullDelta(overPullY)
+            }
+        } else if (delta.y < 0f && activeTopPull) {
+            val reversePullY = (delta.y - listConsumedY).coerceAtMost(0f)
+            if (reversePullY < 0f) {
+                coordinator.onUserPullDelta(reversePullY)
+            }
+            if (!delegate.isInProgress) {
+                activeTopPull = false
+                coordinator.cancelPull()
+            }
+        }
+
+        return totalConsumed
     }
 
     override suspend fun applyToFling(
         velocity: Velocity,
         performFling: suspend (Velocity) -> Velocity,
     ) {
+        if (activeTopPull) {
+            activeTopPull = false
+            pullCoordinator?.onUserRelease()
+        }
         if (!allowTopOverscroll && velocity.y > 0f && !delegate.isInProgress) {
             val _ = performFling(velocity)
             return
@@ -136,9 +191,9 @@ private class TopBarCoordinatedOverscrollEffect(
 
 /**
  * Independent ColorOS 17 LazyColumn/LazyGrid overscroll effect.
- * Pass [scrollBehavior] on pages with [YukiCollapsibleTopAppBar] so top-bar expansion and
- * top-edge spring bounce never fight each other at `scroll == 0`, or set [allowTopOverscroll]
- * to `false` on dense pull-to-refresh lists (Module / SuperUser) to eliminate top-edge bounce jank.
+ * Automatically bridges to an enclosing [org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox]
+ * when called inside its content lambda, delivering conflict-free top & bottom spring bounce on
+ * both drag and fling without frame drops.
  */
 @Composable
 fun rememberYukiLazyOverscroll(
@@ -147,9 +202,23 @@ fun rememberYukiLazyOverscroll(
 ): OverscrollEffect? {
     if (!canUseCouiDisplayEffects()) return null
     val base = rememberCouiOverscrollEffect()
-    return if (scrollBehavior != null || !allowTopOverscroll) {
-        remember(base, scrollBehavior, allowTopOverscroll) {
-            TopBarCoordinatedOverscrollEffect(base, scrollBehavior, allowTopOverscroll)
+    val pullCoordinator = LocalYukiPullRefreshCoordinator.current
+    if (pullCoordinator != null) {
+        DisposableEffect(pullCoordinator) {
+            pullCoordinator.hasOverscrollBridge = true
+            onDispose {
+                pullCoordinator.hasOverscrollBridge = false
+            }
+        }
+    }
+    return if (scrollBehavior != null || pullCoordinator != null || !allowTopOverscroll) {
+        remember(base, scrollBehavior, pullCoordinator, allowTopOverscroll) {
+            CoordinatedCouiOverscrollEffect(
+                delegate = base,
+                scrollBehavior = scrollBehavior,
+                pullCoordinator = pullCoordinator,
+                allowTopOverscroll = allowTopOverscroll,
+            )
         }
     } else {
         base

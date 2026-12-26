@@ -14,6 +14,7 @@ import org.rouyashiki.yukisu.KernelVersion
 import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.getKernelVersion
 import org.rouyashiki.yukisu.ksuApp
+import org.rouyashiki.yukisu.ui.theme.PersonalizationManager
 import org.rouyashiki.yukisu.ui.util.*
 import org.rouyashiki.yukisu.ui.util.module.LatestVersionInfo
 import kotlinx.coroutines.Dispatchers
@@ -85,22 +86,22 @@ class HomeViewModel(
     var latestVersionInfo by mutableStateOf(LatestVersionInfo())
         private set
 
-    var isSimpleMode by mutableStateOf(false)
-        private set
-    var isKernelSimpleMode by mutableStateOf(false)
-        private set
-    var isHideVersion by mutableStateOf(false)
-        private set
-    var isHideOtherInfo by mutableStateOf(false)
-        private set
-    var isHideZygiskImplement by mutableStateOf(false)
-        private set
-    var isHideSeccompStatus by mutableStateOf(false)
-        private set
-    var isHideMetaModuleImplement by mutableStateOf(false)
-        private set
-    var isHideLinkCard by mutableStateOf(false)
-        private set
+    val isSimpleMode: Boolean
+        get() = PersonalizationManager.config.isSimpleMode
+    val isKernelSimpleMode: Boolean
+        get() = PersonalizationManager.config.isKernelSimpleMode
+    val isHideVersion: Boolean
+        get() = PersonalizationManager.config.isHideVersion
+    val isHideOtherInfo: Boolean
+        get() = PersonalizationManager.config.isHideOtherInfo
+    val isHideZygiskImplement: Boolean
+        get() = PersonalizationManager.config.isHideZygiskImplement
+    val isHideSeccompStatus: Boolean
+        get() = PersonalizationManager.config.isHideSeccompStatus
+    val isHideMetaModuleImplement: Boolean
+        get() = PersonalizationManager.config.isHideMetaModuleImplement
+    val isHideLinkCard: Boolean
+        get() = PersonalizationManager.config.isHideLinkCard
 
 
     var isCoreDataLoaded by mutableStateOf(false)
@@ -158,17 +159,7 @@ class HomeViewModel(
     }
 
     fun loadUserSettings(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val settingsPrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            isSimpleMode = settingsPrefs.getBoolean("is_simple_mode", false)
-            isKernelSimpleMode = settingsPrefs.getBoolean("is_kernel_simple_mode", false)
-            isHideVersion = settingsPrefs.getBoolean("is_hide_version", false)
-            isHideOtherInfo = settingsPrefs.getBoolean("is_hide_other_info", false)
-            isHideLinkCard = settingsPrefs.getBoolean("is_hide_link_card", false)
-            isHideZygiskImplement = settingsPrefs.getBoolean("is_hide_zygisk_Implement", false)
-            isHideSeccompStatus = settingsPrefs.getBoolean("is_hide_seccomp_status", false)
-            isHideMetaModuleImplement = settingsPrefs.getBoolean("is_hide_meta_module_Implement", false)
-        }
+        PersonalizationManager.load(context)
     }
 
     fun loadCoreData() {
@@ -191,27 +182,9 @@ class HomeViewModel(
                     "Unknown"
                 }
 
-                val ksuFullVersion = if (isKernelSimpleMode) {
-                    try {
-                        val startIndex = fullVersion.indexOf('v')
-                        if (startIndex >= 0) {
-                            val endIndex = fullVersion.indexOf('-', startIndex)
-                            val versionStr = if (endIndex > startIndex) {
-                                fullVersion.substring(startIndex, endIndex)
-                            } else {
-                                fullVersion.substring(startIndex)
-                            }
-                            val numericVersion = "v" + (Regex("""\d+(\.\d+)*""").find(versionStr)?.value ?: versionStr)
-                            numericVersion
-                        } else {
-                            fullVersion
-                        }
-                    } catch (_: Exception) {
-                        fullVersion
-                    }
-                } else {
-                    fullVersion
-                }
+                // Keep raw full version here so UI formats concise/full mode reactively
+                // without startup IO race conditions or requiring a pull-refresh.
+                val ksuFullVersion = fullVersion
 
                 val isRootAvailable = try {
                     rootAvailable()
@@ -291,15 +264,13 @@ class HomeViewModel(
 
                 delay(100)
 
-                if (!isSimpleMode) {
-                    val moduleInfo = loadModuleInfo()
-                    systemInfo = systemInfo.copy(
-                        superuserCount = moduleInfo.first,
-                        moduleCount = moduleInfo.second,
-                        zygiskImplement = moduleInfo.third,
-                        metaModuleImplement = moduleInfo.fourth
-                    )
-                }
+                val moduleInfo = loadModuleInfo()
+                systemInfo = systemInfo.copy(
+                    superuserCount = moduleInfo.first,
+                    moduleCount = moduleInfo.second,
+                    zygiskImplement = moduleInfo.third,
+                    metaModuleImplement = moduleInfo.fourth
+                )
 
                 delay(100)
 

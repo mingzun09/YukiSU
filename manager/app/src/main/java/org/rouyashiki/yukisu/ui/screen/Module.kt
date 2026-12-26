@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -45,7 +46,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -85,7 +85,6 @@ import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.icons.CouiIcons
-import com.itos.coui.shape.CouiShape
 import com.itos.coui.theme.CouiTheme
 import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.component.*
@@ -109,9 +108,10 @@ import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
 import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
 import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
-import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.util.*
 import org.rouyashiki.yukisu.ui.util.module.ModuleUtils
 import org.rouyashiki.yukisu.ui.util.module.Shortcut
@@ -173,7 +173,7 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
         ModuleCompatDialog(onDismiss = { showModuleCompat = false })
     }
     val listState = rememberLazyListState()
-    val fabVisible by rememberFabVisibilityState(listState)
+    val fabVisibleState = rememberFabVisibilityState(listState)
 
     var shortcutModuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var shortcutName by rememberSaveable { mutableStateOf("") }
@@ -415,8 +415,6 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
     }
     val hideInstallButton = isSafeMode || hasMagisk
 
-    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
-
     val webUILauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { viewModel.fetchModuleList() }
@@ -433,7 +431,6 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
     }
 
     YukiPageScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             YukiSearchTopAppBar(
                 title = stringResource(R.string.module),
@@ -452,10 +449,10 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
                         contentDescription = stringResource(id = R.string.settings),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
+            val fabVisible by fabVisibleState
             Box(modifier = Modifier.padding(bottom = tabBottomPadding)) {
                 AnimatedFab(visible = !hideInstallButton && fabVisible) {
                     YukiFab(
@@ -896,12 +893,15 @@ private fun ModuleList(
 
     val loadingDialog = rememberLoadingDialog()
     val confirmDialog = rememberConfirmDialog()
-    val prefs = remember(context) { context.getSharedPreferences("settings", MODE_PRIVATE) }
-    val moduleDescriptionMaxLines = remember(prefs) {
-        prefs.getInt("module_description_max_lines", 4).coerceIn(1, 5)
-    }
-    val isHideTagRow = remember(prefs) { prefs.getBoolean("is_hide_tag_row", false) }
-    val showMoreModuleInfo = remember(prefs) { prefs.getBoolean("show_more_module_info", false) }
+    val personalization = LocalYukiPersonalization.current
+    val moduleDescriptionMaxLines = personalization.moduleDescriptionMaxLines
+    val isHideTagRow = personalization.isHideTagRow
+    val showMoreModuleInfo = personalization.showMoreModuleInfo
+    val showModuleSize = personalization.showModuleSize
+    val showModuleId = personalization.showModuleId
+    val showModuleAuthorAndVersion = personalization.showModuleAuthorAndVersion
+    val showModuleRuntimeAndMountTags = personalization.showModuleRuntimeAndMountTags
+    val layoutDensity = personalization.layoutDensity
     val clipboardManager = remember(context) { context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     val listScope = rememberCoroutineScope()
     var activeDownload by remember { mutableStateOf<ModuleDownloadUiState?>(null) }
@@ -1051,15 +1051,36 @@ private fun ModuleList(
         )
     }
 
-    val overscroll = rememberYukiLazyOverscroll(allowTopOverscroll = false)
+    val tabBottomPadding = LocalTabBottomPadding.current
+    val listContentPadding = innerPadding.plus(
+        start = 16.dp,
+        top = 12.dp,
+        end = 16.dp,
+        bottom = tabBottomPadding + 104.dp,
+    )
+    val allAppsLabel = stringResource(R.string.category_all_apps)
+    val kasumiLabel = stringResource(R.string.kasumi_mount_mode_kasumi)
+    val overlayLabel = stringResource(R.string.kasumi_mount_mode_overlay)
+    val magicLabel = stringResource(R.string.kasumi_strategy_magic_mount)
+    val filterOptions = remember(allAppsLabel, kasumiLabel, overlayLabel, magicLabel) {
+        listOf(
+            YukiChipTabOption("all", allAppsLabel),
+            YukiChipTabOption("kasumi-active", kasumiLabel),
+            YukiChipTabOption("overlay", overlayLabel),
+            YukiChipTabOption("magic", magicLabel),
+        )
+    }
+
     YukiPullToRefreshBox(
         modifier = Modifier.fillMaxSize(),
+        indicatorPadding = innerPadding,
         onRefresh = {
             viewModel.fetchModuleList(forceUpdateCheck = true)
             onRefreshMounts()
         },
         isRefreshing = viewModel.isRefreshing,
     ) {
+        val overscroll = rememberYukiLazyOverscroll()
         val visibleModules = remember(viewModel.moduleList, mountFilter, mountState) {
             viewModel.moduleList.filter { module ->
                 when (mountFilter) {
@@ -1069,29 +1090,17 @@ private fun ModuleList(
                 }
             }
         }
-        val tabBottomPadding = LocalTabBottomPadding.current
         LazyColumn(
             state = listState,
             overscrollEffect = overscroll,
             modifier = modifier
                 .fillMaxSize()
                 .consumeWindowInsets(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + tabBottomPadding + 104.dp,
-            ),
+            verticalArrangement = Arrangement.spacedBy(layoutDensity.moduleItemSpacing),
+            contentPadding = listContentPadding,
         ) {
             if (mountState != null) {
-                item(key = "mount_filter_chips") {
-                    val filterOptions = listOf(
-                        YukiChipTabOption("all", stringResource(R.string.category_all_apps)),
-                        YukiChipTabOption("kasumi-active", stringResource(R.string.kasumi_mount_mode_kasumi)),
-                        YukiChipTabOption("overlay", stringResource(R.string.kasumi_mount_mode_overlay)),
-                        YukiChipTabOption("magic", stringResource(R.string.kasumi_strategy_magic_mount)),
-                    )
+                item(key = "mount_filter_chips", contentType = "mount_filter_chips") {
                     YukiChipTabRow(
                         items = filterOptions,
                         selectedKey = if (filterOptions.any { it.key == mountFilter }) mountFilter else "all",
@@ -1140,11 +1149,17 @@ private fun ModuleList(
                             navigator = navigator,
                             module = module,
                             updateUrl = updatedModule.zipUrl,
+                            sizeStr = viewModel.getModuleSize(module.dirId),
+                            onMarkNeedRefresh = viewModel::markNeedRefresh,
                             mountInfo = mountState?.modules?.get(module.dirId),
                             mountConfigEnabled = mountState?.externalOwner?.isEmpty() == true && mountState.builtinEnabled,
                             moduleDescriptionMaxLines = moduleDescriptionMaxLines,
                             isHideTagRow = isHideTagRow,
                             showMoreModuleInfo = showMoreModuleInfo,
+                            showModuleSize = showModuleSize,
+                            showModuleId = showModuleId,
+                            showModuleAuthorAndVersion = showModuleAuthorAndVersion,
+                            showModuleRuntimeAndMountTags = showModuleRuntimeAndMountTags,
                             clipboardManager = clipboardManager,
                             onMountConfig = { onMountConfig(module.dirId, module.name) },
                             onUninstallClicked = {
@@ -1184,8 +1199,6 @@ private fun ModuleList(
                                 onAddShortcut(module, type)
                             }
                         )
-
-                        Spacer(Modifier.height(1.dp))
                     }
                 }
             }
@@ -1211,11 +1224,17 @@ fun ModuleItem(
     navigator: DestinationsNavigator,
     module: ModuleViewModel.ModuleInfo,
     updateUrl: String,
+    sizeStr: String? = null,
+    onMarkNeedRefresh: (() -> Unit)? = null,
     mountInfo: KasumiManager.ModuleInfo? = null,
     mountConfigEnabled: Boolean = false,
     moduleDescriptionMaxLines: Int = 4,
     isHideTagRow: Boolean = false,
     showMoreModuleInfo: Boolean = false,
+    showModuleSize: Boolean = true,
+    showModuleId: Boolean = true,
+    showModuleAuthorAndVersion: Boolean = true,
+    showModuleRuntimeAndMountTags: Boolean = true,
     clipboardManager: ClipboardManager? = null,
     onMountConfig: () -> Unit = {},
     onUninstallClicked: (ModuleViewModel.ModuleInfo) -> Unit,
@@ -1235,21 +1254,25 @@ fun ModuleItem(
         variant = YukiCardVariant.Elevated,
     ) {
         val textDecoration = if (!module.remove) null else TextDecoration.LineThrough
-        val viewModel = rememberModuleViewModel()
+        val fallbackViewModel = if (sizeStr == null || onMarkNeedRefresh == null) rememberModuleViewModel() else null
 
         var localEnabled by remember(module.enabled) { mutableStateOf(module.enabled) }
         val scope = rememberCoroutineScope()
 
         val conflictDisabled = module.zygiskConflict
 
-        val sizeStr = viewModel.getModuleSize(module.dirId)
+        val resolvedSizeStr = sizeStr ?: fallbackViewModel?.getModuleSize(module.dirId).orEmpty()
 
         val couiColors = CouiTheme.colorScheme
         val extendedColors = LocalYukiExtendedColors.current
         val dark = CouiTheme.isDark
+        val layoutDensity = LocalYukiPersonalization.current.layoutDensity
 
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(
+                horizontal = layoutDensity.cardHorizontalPadding,
+                vertical = layoutDensity.cardVerticalPadding,
+            ),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1271,19 +1294,21 @@ fun ModuleItem(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "$moduleVersion: ${module.version}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = couiColors.onSurfaceVariant,
-                        textDecoration = textDecoration,
-                    )
-                    Text(
-                        text = "$moduleAuthor: ${module.author}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = couiColors.onSurfaceVariant,
-                        textDecoration = textDecoration,
-                    )
+                    if (showModuleAuthorAndVersion) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "$moduleVersion: ${module.version}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = couiColors.onSurfaceVariant,
+                            textDecoration = textDecoration,
+                        )
+                        Text(
+                            text = "$moduleAuthor: ${module.author}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = couiColors.onSurfaceVariant,
+                            textDecoration = textDecoration,
+                        )
+                    }
 
                     // 显示更多模块信息时添加updateJson
                     if (showMoreModuleInfo && module.updateJson.isNotEmpty()) {
@@ -1378,7 +1403,11 @@ fun ModuleItem(
                 )
             }
 
-            if (!isHideTagRow) {
+            val hasRuntimeTag = showModuleRuntimeAndMountTags && module.runtimeKinds.isNotEmpty()
+            val hasMountTag = showModuleRuntimeAndMountTags && mountInfo != null && mountConfigEnabled && !module.metamodule
+            val hasSizeTag = showModuleSize && resolvedSizeStr.isNotEmpty()
+            val hasAnyTag = module.metamodule || showModuleId || hasSizeTag || hasRuntimeTag || hasMountTag
+            if (!isHideTagRow && hasAnyTag) {
                 Spacer(modifier = Modifier.height(10.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1393,13 +1422,17 @@ fun ModuleItem(
                             contentColor = Color.White,
                         )
                     }
-                    YukiBadge(text = module.dirId)
-                    YukiBadge(
-                        text = sizeStr,
-                        containerColor = couiColors.onSurfaceVariant.copy(alpha = if (dark) 0.18f else 0.10f),
-                        contentColor = couiColors.onSurfaceVariant,
-                    )
-                    if (module.runtimeKinds.isNotEmpty()) {
+                    if (showModuleId) {
+                        YukiBadge(text = module.dirId)
+                    }
+                    if (hasSizeTag) {
+                        YukiBadge(
+                            text = resolvedSizeStr,
+                            containerColor = couiColors.onSurfaceVariant.copy(alpha = if (dark) 0.18f else 0.10f),
+                            contentColor = couiColors.onSurfaceVariant,
+                        )
+                    }
+                    if (hasRuntimeTag) {
                         val runtimeKinds = ModuleRuntimeKind.entries.filter { it in module.runtimeKinds }
                         val runtimeLabel = runtimeKinds.map { kind ->
                             stringResource(
@@ -1416,7 +1449,7 @@ fun ModuleItem(
                             contentColor = extendedColors.onSuccessContainer,
                         )
                     }
-                    if (mountInfo != null && mountConfigEnabled && !module.metamodule) {
+                    if (hasMountTag) {
                         val strategy = if (mountInfo.mode == "none") "none" else mountInfo.strategy
                         val strategyLabel = stringResource(
                             when (strategy) {
@@ -1456,7 +1489,7 @@ fun ModuleItem(
                         enabled = !module.remove && !module.update && localEnabled,
                         onClick = {
                             navigator.navigate(ExecuteModuleActionScreenDestination(module.dirId))
-                            viewModel.markNeedRefresh()
+                            (onMarkNeedRefresh ?: fallbackViewModel?.let { it::markNeedRefresh })?.invoke()
                         },
                         onLongClick = if (module.remove) null else ({ onAddShortcut(ModuleLink.Type.Action) }),
                         imageVector = Icons.Outlined.PlayArrow,
@@ -1544,7 +1577,7 @@ private fun ModuleActionButton(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(CouiShape(19.dp, 2f))
+                .clip(CircleShape)
                 .background(if (enabled) bg else bg.copy(alpha = 0.4f))
                 .couiButtonFeedback(dark, src, enabled),
             contentAlignment = Alignment.Center,

@@ -125,11 +125,16 @@ import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
 import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
 import org.rouyashiki.yukisu.ui.kit.canUseCouiDisplayEffects
+import org.rouyashiki.yukisu.ui.kit.yukiCardOutlineStroke
 import org.rouyashiki.yukisu.ui.kit.yukiFlowingHalo
 import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import org.rouyashiki.yukisu.ui.theme.CardConfig
+import org.rouyashiki.yukisu.ui.theme.HomeCardOrder
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
+import org.rouyashiki.yukisu.ui.theme.UiPersonalizationConfig
+import org.rouyashiki.yukisu.ui.theme.formatKernelVersionText
 import org.rouyashiki.yukisu.ui.util.LocalSnackbarHost
 import org.rouyashiki.yukisu.ui.util.SoftRebootStatus
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -208,6 +213,8 @@ fun HomeScreen(navigator: DestinationsNavigator) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val scrollState = rememberScrollState()
     val floatingBottomPadding = LocalTabBottomPadding.current
+    val personalization = LocalYukiPersonalization.current
+    val layoutDensity = personalization.layoutDensity
 
     YukiPageScaffold(
         topBar = {
@@ -224,6 +231,7 @@ fun HomeScreen(navigator: DestinationsNavigator) {
         YukiPullToRefreshBox(
             isRefreshing = viewModel.isRefreshing,
             onRefresh = { viewModel.onPullRefresh(context) },
+            indicatorPadding = innerPadding,
             modifier = Modifier
                 .fillMaxSize()
         ) {
@@ -234,7 +242,7 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
                     .padding(top = 12.dp, start = 16.dp, end = 16.dp, bottom = floatingBottomPadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(layoutDensity.sectionSpacing)
             ) {
                 // SuperKey 对话框
                 val superKeyDialog = rememberSuperKeyDialog()
@@ -349,103 +357,110 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                     }
                 }
 
-                // 状态卡片
-                if (viewModel.isCoreDataLoaded) {
-                    val isNotManager = !viewModel.systemStatus.isManager
-                    val needsSuperKeyAuth = isNotManager && !superKeyAuthSuccess && viewModel.systemStatus.ksuVersion == null
+                val renderStatusAndBanners: @Composable () -> Unit = {
+                    if (viewModel.isCoreDataLoaded) {
+                        val isNotManager = !viewModel.systemStatus.isManager
+                        val needsSuperKeyAuth = isNotManager && !superKeyAuthSuccess && viewModel.systemStatus.ksuVersion == null
 
-                    StatusCard(
-                        systemStatus = viewModel.systemStatus,
-                        // SuperKey 模式用于表示「主要依赖 SuperKey」，
-                        // 显示规则交给 StatusCard 内部根据 isSuperKeyMode + isSignatureOk 决定徽章组合。
-                        isSuperKeyMode = isSuperKeyConfigured || superKeyAuthSuccess,
-                        needsSuperKeyAuth = needsSuperKeyAuth,
-                        isHideVersion = viewModel.isHideVersion,
-                        onClickInstall = {
-                            navigator.navigate(InstallScreenDestination())
-                        },
-                        onSuperKeyAuth = {
-                            superKeyDialog.show()
-                        },
-                        isSignatureOk = isSignatureOk,
-                        canJailbreak = viewModel.systemStatus.ksuVersion == null &&
-                            viewModel.systemInfo.seLinuxStatus == stringResource(R.string.selinux_status_permissive),
-                        onJailbreak = {
-                            loadingDialog.show()
-                            if (!MagicaHelper.launch(context)) {
-                                loadingDialog.hide()
-                                Toast.makeText(context, R.string.home_jailbreak_failed, Toast.LENGTH_LONG).show()
-                            } else {
-                                coroutineScope.launch {
-                                    delay(30_000)
+                        StatusCard(
+                            systemStatus = viewModel.systemStatus,
+                            // SuperKey 模式用于表示「主要依赖 SuperKey」，
+                            // 显示规则交给 StatusCard 内部根据 isSuperKeyMode + isSignatureOk 决定徽章组合。
+                            isSuperKeyMode = isSuperKeyConfigured || superKeyAuthSuccess,
+                            needsSuperKeyAuth = needsSuperKeyAuth,
+                            isHideVersion = personalization.isHideVersion,
+                            personalization = personalization,
+                            onClickInstall = {
+                                navigator.navigate(InstallScreenDestination())
+                            },
+                            onSuperKeyAuth = {
+                                superKeyDialog.show()
+                            },
+                            isSignatureOk = isSignatureOk,
+                            canJailbreak = viewModel.systemStatus.ksuVersion == null &&
+                                viewModel.systemInfo.seLinuxStatus == stringResource(R.string.selinux_status_permissive),
+                            onJailbreak = {
+                                loadingDialog.show()
+                                if (!MagicaHelper.launch(context)) {
                                     loadingDialog.hide()
-                                    Toast.makeText(context, R.string.jailbreak_timeout, Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, R.string.home_jailbreak_failed, Toast.LENGTH_LONG).show()
+                                } else {
+                                    coroutineScope.launch {
+                                        delay(30_000)
+                                        loadingDialog.hide()
+                                        Toast.makeText(context, R.string.jailbreak_timeout, Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
+                        )
+
+                        CiUpdateCard()
+                        SoftRebootStatusCard()
+
+                        if (ksudIntegrityStatus == KsudIntegrityStatus.MISMATCH) {
+                            WarningCard(stringResource(R.string.ksud_integrity_warning))
                         }
-                    )
 
-                    CiUpdateCard()
-                    SoftRebootStatusCard()
+                        if (viewModel.systemStatus.requireNewKernel) {
+                            WarningCard(
+                                message = stringResource(
+                                    if (viewModel.systemStatus.canInstallKernelUpdate) {
+                                        R.string.require_kernel_version
+                                    } else {
+                                        R.string.require_kernel_version_gki
+                                    }
+                                ),
+                                onClick = if (viewModel.systemStatus.canInstallKernelUpdate) {
+                                    { navigator.navigate(InstallScreenDestination()) }
+                                } else null,
+                            )
+                        }
+                        if (viewModel.systemStatus.requireNewManager) {
+                            WarningCard(stringResource(R.string.require_manager_version))
+                        }
+                        if (viewModel.systemStatus.showLkmUpdate && !personalization.hideLkmUpdateBanner) {
+                            WarningCard(
+                                message = stringResource(R.string.home_lkm_update_available),
+                                color = MaterialTheme.colorScheme.primary,
+                                onClick = { navigator.navigate(InstallScreenDestination()) },
+                            )
+                        }
 
-                    if (ksudIntegrityStatus == KsudIntegrityStatus.MISMATCH) {
-                        WarningCard(stringResource(R.string.ksud_integrity_warning))
+                        if (viewModel.systemStatus.ksuVersion != null && !viewModel.systemStatus.isRootAvailable) {
+                            WarningCard(
+                                stringResource(id = R.string.grant_root_failed)
+                            )
+                        }
                     }
 
-                    if (viewModel.systemStatus.requireNewKernel) {
-                        WarningCard(
-                            message = stringResource(
-                                if (viewModel.systemStatus.canInstallKernelUpdate) {
-                                    R.string.require_kernel_version
-                                } else {
-                                    R.string.require_kernel_version_gki
-                                }
-                            ),
-                            onClick = if (viewModel.systemStatus.canInstallKernelUpdate) {
-                                { navigator.navigate(InstallScreenDestination()) }
-                            } else null,
-                        )
+                    if (viewModel.isExtendedDataLoaded) {
+                        val checkUpdate = remember(context) {
+                            context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                                .getBoolean("check_update", true)
+                        }
+                        if (checkUpdate) {
+                            LifecycleResumeEffect(viewModel) {
+                                viewModel.checkReleaseUpdate()
+                                onPauseOrDispose {}
+                            }
+                            UpdateCard(viewModel.latestVersionInfo)
+                        }
                     }
-                    if (viewModel.systemStatus.requireNewManager) {
-                        WarningCard(stringResource(R.string.require_manager_version))
-                    }
-                    if (viewModel.systemStatus.showLkmUpdate) {
-                        WarningCard(
-                            message = stringResource(R.string.home_lkm_update_available),
-                            color = MaterialTheme.colorScheme.primary,
-                            onClick = { navigator.navigate(InstallScreenDestination()) },
-                        )
-                    }
-
-                    if (viewModel.systemStatus.ksuVersion != null && !viewModel.systemStatus.isRootAvailable) {
-                        WarningCard(
-                            stringResource(id = R.string.grant_root_failed)
-                        )
-                    }
-
                 }
 
-                if (viewModel.isExtendedDataLoaded) {
-                    val checkUpdate = remember(context) {
-                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                            .getBoolean("check_update", true)
-                    }
-                    if (checkUpdate) {
-                        LifecycleResumeEffect(viewModel) {
-                            viewModel.checkReleaseUpdate()
-                            onPauseOrDispose {}
-                        }
-                        UpdateCard(viewModel.latestVersionInfo)
-                    }
-
-                    // ColorOS 17 2-column quick metrics row (SuperUser + Modules)
-                    if (viewModel.systemStatus.isManager && !viewModel.isSimpleMode && !viewModel.isHideOtherInfo) {
+                val renderQuickStats: @Composable () -> Unit = {
+                    if (viewModel.isExtendedDataLoaded &&
+                        viewModel.systemStatus.isManager &&
+                        !personalization.isSimpleMode &&
+                        !personalization.isHideOtherInfo &&
+                        personalization.showQuickStatsCard
+                    ) {
                         val suCount by AppData.DataRefreshManager.superuserCount.collectAsState()
                         val modCount by AppData.DataRefreshManager.moduleCount.collectAsState()
                         val extColors = LocalYukiExtendedColors.current
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(layoutDensity.sectionSpacing),
                         ) {
                             YukiMetricCard(
                                 label = stringResource(R.string.superuser),
@@ -477,27 +492,53 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                             )
                         }
                     }
+                }
 
-                    // 信息卡片
-                    InfoCard(
-                        systemInfo = viewModel.systemInfo,
-                        isSimpleMode = viewModel.isSimpleMode,
-                        cachedWorkingMode = viewModel.systemStatus.workingMode,
-                        ksudApkVersion = viewModel.ksudApkVersion,
-                        ksudInstalledVersion = viewModel.ksudInstalledVersion,
-                        onRefreshKsudVersions = viewModel::refreshKsudVersions,
-                        onUpdateKsudVersions = viewModel::updateKsudVersions,
-                        isHideZygiskImplement = viewModel.isHideZygiskImplement,
-                        isHideMetaModuleImplement = viewModel.isHideMetaModuleImplement,
-                        isHideSeccompStatus = viewModel.isHideSeccompStatus,
-                        ksudIntegrityStatus = ksudIntegrityStatus,
-                        onYukiZygiskClick = { navigator.navigate(YukiZygiskScreenDestination) },
-                    )
+                val renderInfoCard: @Composable () -> Unit = {
+                    if (viewModel.isExtendedDataLoaded) {
+                        InfoCard(
+                            systemInfo = viewModel.systemInfo,
+                            personalization = personalization,
+                            cachedWorkingMode = viewModel.systemStatus.workingMode,
+                            ksudApkVersion = viewModel.ksudApkVersion,
+                            ksudInstalledVersion = viewModel.ksudInstalledVersion,
+                            onRefreshKsudVersions = viewModel::refreshKsudVersions,
+                            onUpdateKsudVersions = viewModel::updateKsudVersions,
+                            ksudIntegrityStatus = ksudIntegrityStatus,
+                            onYukiZygiskClick = { navigator.navigate(YukiZygiskScreenDestination) },
+                        )
+                    }
+                }
 
-                    // 链接卡片
-                    if (!viewModel.isSimpleMode && !viewModel.isHideLinkCard) {
-                        ContributionCard()
-                        DonateCard()
+                val renderLinkCards: @Composable () -> Unit = {
+                    if (viewModel.isExtendedDataLoaded && !personalization.isSimpleMode && !personalization.isHideLinkCard) {
+                        if (!personalization.hideVisionCard) {
+                            ContributionCard()
+                        }
+                        if (!personalization.hideDonateCard) {
+                            DonateCard()
+                        }
+                    }
+                }
+
+                when (personalization.homeCardOrder) {
+                    HomeCardOrder.Standard -> {
+                        renderStatusAndBanners()
+                        renderQuickStats()
+                        renderInfoCard()
+                        renderLinkCards()
+                    }
+                    HomeCardOrder.InfoFirst -> {
+                        renderStatusAndBanners()
+                        renderInfoCard()
+                        renderQuickStats()
+                        renderLinkCards()
+                    }
+                    HomeCardOrder.StatsFirst -> {
+                        renderQuickStats()
+                        renderStatusAndBanners()
+                        renderInfoCard()
+                        renderLinkCards()
                     }
                 }
 
@@ -681,6 +722,7 @@ private fun StatusCard(
     isSuperKeyMode: Boolean = false,
     needsSuperKeyAuth: Boolean = false,
     isHideVersion: Boolean = false,
+    personalization: UiPersonalizationConfig = LocalYukiPersonalization.current,
     isSignatureOk: Boolean = false,
     canJailbreak: Boolean = false,
     onClickInstall: () -> Unit = {},
@@ -689,6 +731,7 @@ private fun StatusCard(
 ) {
     val dark = CouiTheme.isDark
     val extendedColors = LocalYukiExtendedColors.current
+    val layoutDensity = personalization.layoutDensity
     val heroContainer = when {
         systemStatus.ksuVersion != null -> extendedColors.infoContainer
         needsSuperKeyAuth -> extendedColors.warningContainer
@@ -729,7 +772,10 @@ private fun StatusCard(
         } else {
             null
         },
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        contentPadding = PaddingValues(
+            horizontal = layoutDensity.homeStatusHorizontalPadding,
+            vertical = layoutDensity.homeStatusVerticalPadding,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -739,6 +785,7 @@ private fun StatusCard(
                 systemStatus.ksuVersion != null -> {
                     val workingModeText = when {
                         Natives.isSafeMode -> stringResource(id = R.string.safe_mode)
+                        personalization.customHomeTitle.isNotBlank() -> personalization.customHomeTitle
                         else -> stringResource(id = R.string.home_working)
                     }
 
@@ -806,14 +853,30 @@ private fun StatusCard(
                             }
                         }
 
+                        if (personalization.customHomeSlogan.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = personalization.customHomeSlogan,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = extendedColors.onInfoContainer.copy(alpha = 0.88f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
                         if (!isHideVersion) {
                             Spacer(Modifier.height(4.dp))
-                            systemStatus.ksuFullVersion?.let {
+                            systemStatus.ksuFullVersion?.let { rawFullVersion ->
+                                val formattedVersion = formatKernelVersionText(
+                                    rawFullVersion = rawFullVersion,
+                                    simpleMode = personalization.isKernelSimpleMode,
+                                )
                                 val ksuver = systemStatus.ksuVersion
                                 val versionText = when {
                                     systemStatus.kernelUapiVersion > 0 ->
-                                        "$it ($ksuver/${systemStatus.kernelUapiVersion})"
-                                    else -> "$it ($ksuver)"
+                                        "$formattedVersion ($ksuver/${systemStatus.kernelUapiVersion})"
+                                    else -> "$formattedVersion ($ksuver)"
                                 }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -856,11 +919,24 @@ private fun StatusCard(
 
                     Column(Modifier.padding(start = 16.dp).weight(1f)) {
                         Text(
-                            text = stringResource(R.string.home_not_installed),
+                            text = personalization.customHomeTitle.ifBlank {
+                                stringResource(R.string.home_not_installed)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = extendedColors.onWarningContainer,
                         )
+                        if (personalization.customHomeSlogan.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = personalization.customHomeSlogan,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = extendedColors.onWarningContainer.copy(alpha = 0.88f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.home_click_to_install),
@@ -921,11 +997,24 @@ private fun StatusCard(
                             .weight(1f),
                     ) {
                         Text(
-                            text = stringResource(R.string.home_not_installed),
+                            text = personalization.customHomeTitle.ifBlank {
+                                stringResource(R.string.home_not_installed)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = extendedColors.onDangerContainer,
                         )
+                        if (personalization.customHomeSlogan.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = personalization.customHomeSlogan,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = extendedColors.onDangerContainer.copy(alpha = 0.88f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.home_click_to_install),
@@ -975,7 +1064,8 @@ private fun StatusVisualEffectsCard(
     val blurActive = visualEffects.visualBlurEnabled && canDisplayEffects
     val contourActive = visualEffects.contourGlowEnabled
     val animationBlurActive = visualEffects.animationBlurEnabled && motionEnabled
-    val cardShape = remember { YukiShapes.CouiCard as? CouiShape ?: CouiShape(24.dp, 3f) }
+    val cardShape = YukiShapes.cardCouiShape()
+    val outlineStroke = yukiCardOutlineStroke()
 
     val resolvedContainer = containerColor.copy(
         alpha = if (CardConfig.isCustomBackgroundEnabled) {
@@ -1065,8 +1155,8 @@ private fun StatusVisualEffectsCard(
         }
     }
 
-    val fallbackContourMod = if (contourActive && !blurActive && panelContour == null) {
-        Modifier.border(
+    val fallbackContourMod = when {
+        contourActive && !blurActive && panelContour == null -> Modifier.border(
             BorderStroke(
                 width = 1.dp,
                 brush = Brush.linearGradient(
@@ -1079,8 +1169,8 @@ private fun StatusVisualEffectsCard(
             ),
             cardShape,
         )
-    } else {
-        Modifier
+        outlineStroke != null -> Modifier.border(outlineStroke, cardShape)
+        else -> Modifier
     }
 
     CompositionLocalProvider(
@@ -1361,10 +1451,14 @@ private fun HomeLinkCard(
     content: String,
     onClick: () -> Unit,
 ) {
+    val density = LocalYukiPersonalization.current.layoutDensity
     YukiCard(
         variant = YukiCardVariant.Filled,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(
+            horizontal = density.cardHorizontalPadding + 2.dp,
+            vertical = density.cardVerticalPadding,
+        ),
     ) {
         Text(
             text = title,
@@ -1454,15 +1548,12 @@ private data class HomeInfoEntry(
 @Composable
 private fun InfoCard(
     systemInfo: HomeViewModel.SystemInfo,
-    isSimpleMode: Boolean,
+    personalization: UiPersonalizationConfig,
     cachedWorkingMode: String?,
     ksudApkVersion: String?,
     ksudInstalledVersion: String?,
     onRefreshKsudVersions: () -> Unit,
     onUpdateKsudVersions: (String?, String?) -> Unit,
-    isHideZygiskImplement: Boolean,
-    isHideMetaModuleImplement: Boolean,
-    isHideSeccompStatus: Boolean = false,
     ksudIntegrityStatus: KsudIntegrityStatus = KsudIntegrityStatus.UNKNOWN,
     onYukiZygiskClick: () -> Unit = {},
 ) {
@@ -1503,82 +1594,93 @@ private fun InfoCard(
     } else {
         systemInfo.kernelRelease
     }
+    val isSimpleMode = personalization.isSimpleMode
     val entries = buildList {
-        add(HomeInfoEntry(
-            label = stringResource(R.string.home_kernel),
-            content = displayedKernelRelease,
-            icon = CouiIcons.Filled.ShieldFlash,
-            contentScrollable = true,
-            trailing = originalKernelRelease?.let {
-                {
-                    CouiRowActionIcon(
-                        icon = if (showOriginalKernelRelease) {
-                            CouiIcons.Outlined.WandSpark
-                        } else {
-                            CouiIcons.Filled.WandSpark
-                        },
-                        contentDescription = stringResource(
-                            if (showOriginalKernelRelease) {
-                                R.string.home_kernel_show_effective
+        if (!personalization.hideKernelReleaseInfo) {
+            add(HomeInfoEntry(
+                label = stringResource(R.string.home_kernel),
+                content = displayedKernelRelease,
+                icon = CouiIcons.Filled.ShieldFlash,
+                contentScrollable = true,
+                trailing = originalKernelRelease?.let {
+                    {
+                        CouiRowActionIcon(
+                            icon = if (showOriginalKernelRelease) {
+                                CouiIcons.Outlined.WandSpark
                             } else {
-                                R.string.home_kernel_show_original
+                                CouiIcons.Filled.WandSpark
                             },
-                        ),
-                        onClick = { showOriginalKernelRelease = !showOriginalKernelRelease },
-                    )
-                }
-            },
-        ))
-        if (!isSimpleMode) {
+                            contentDescription = stringResource(
+                                if (showOriginalKernelRelease) {
+                                    R.string.home_kernel_show_effective
+                                } else {
+                                    R.string.home_kernel_show_original
+                                },
+                            ),
+                            onClick = { showOriginalKernelRelease = !showOriginalKernelRelease },
+                        )
+                    }
+                },
+            ))
+        }
+        if (!isSimpleMode && !personalization.hideAndroidVersionInfo) {
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_android_version),
                 content = systemInfo.androidVersion,
                 icon = CouiIcons.Filled.PhoneStack,
             ))
         }
-        add(HomeInfoEntry(
-            label = stringResource(R.string.home_device_model),
-            content = systemInfo.deviceModel,
-            icon = CouiIcons.Filled.Phone,
-        ))
-        add(HomeInfoEntry(
-            label = stringResource(R.string.home_manager_version),
-            content = "${systemInfo.managerVersion.first} (${systemInfo.managerVersion.second.toInt()}/${Natives.getManagerUapiVersion()})",
-            icon = CouiIcons.Filled.SettingDetail,
-        ))
-        add(HomeInfoEntry(
-            label = stringResource(id = R.string.home_ksud_daemon_title),
-            content = ksudContent,
-            icon = CouiIcons.Filled.GridSliders,
-            contentColor = if (hasMismatch) LocalYukiExtendedColors.current.danger else Color.Unspecified,
-            trailing = {
-                CouiRowActionIcon(
-                    icon = CouiIcons.Filled.Transfer,
-                    contentDescription = stringResource(R.string.home_ksud_daemon_sync),
-                    onClick = { showKsudDialog = true },
-                )
-            },
-        ))
-        if (!isSimpleMode && workingMode != null) {
+        if (!personalization.hideDeviceModelInfo) {
+            add(HomeInfoEntry(
+                label = stringResource(R.string.home_device_model),
+                content = systemInfo.deviceModel,
+                icon = CouiIcons.Filled.Phone,
+            ))
+        }
+        if (!personalization.hideManagerVersionInfo) {
+            add(HomeInfoEntry(
+                label = stringResource(R.string.home_manager_version),
+                content = "${systemInfo.managerVersion.first} (${systemInfo.managerVersion.second.toInt()}/${Natives.getManagerUapiVersion()})",
+                icon = CouiIcons.Filled.SettingDetail,
+            ))
+        }
+        if (!personalization.hideKsudInfo) {
+            add(HomeInfoEntry(
+                label = stringResource(id = R.string.home_ksud_daemon_title),
+                content = ksudContent,
+                icon = CouiIcons.Filled.GridSliders,
+                contentColor = if (hasMismatch) LocalYukiExtendedColors.current.danger else Color.Unspecified,
+                trailing = {
+                    CouiRowActionIcon(
+                        icon = CouiIcons.Filled.Transfer,
+                        contentDescription = stringResource(R.string.home_ksud_daemon_sync),
+                        onClick = { showKsudDialog = true },
+                    )
+                },
+            ))
+        }
+        if (!isSimpleMode && !personalization.hideWorkingModeInfo && workingMode != null) {
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_working_mode),
                 content = workingMode,
                 icon = CouiIcons.Filled.CloudLink,
             ))
         }
-        add(HomeInfoEntry(
-            label = stringResource(R.string.home_selinux_status),
-            content = systemInfo.seLinuxStatus,
-            icon = CouiIcons.Filled.ShieldCheck,
-        ))
-        if (!isHideSeccompStatus) {
+        if (!personalization.hideSelinuxInfo) {
+            add(HomeInfoEntry(
+                label = stringResource(R.string.home_selinux_status),
+                content = systemInfo.seLinuxStatus,
+                icon = CouiIcons.Filled.ShieldCheck,
+            ))
+        }
+        if (!personalization.isHideSeccompStatus) {
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_seccomp_status),
                 content = seccompText,
                 icon = CouiIcons.Filled.PrivacyLock,
             ))
         }
-        if (!isHideZygiskImplement && !isSimpleMode &&
+        if (!personalization.isHideZygiskImplement && !isSimpleMode &&
             systemInfo.zygiskImplement.isNotEmpty() &&
             systemInfo.zygiskImplement != ZYGISK_IMPLEMENT_NONE
         ) {
@@ -1603,7 +1705,7 @@ private fun InfoCard(
                 } else null,
             ))
         }
-        if (!isHideMetaModuleImplement && !isSimpleMode && systemInfo.metaModuleImplement != "None") {
+        if (!personalization.isHideMetaModuleImplement && !isSimpleMode && systemInfo.metaModuleImplement != "None") {
             add(HomeInfoEntry(
                 label = stringResource(R.string.home_meta_module_implement),
                 content = systemInfo.metaModuleImplement,
@@ -1612,15 +1714,17 @@ private fun InfoCard(
         }
     }
 
-    YukiCard(
-        variant = YukiCardVariant.Filled,
-        contentPadding = PaddingValues(vertical = 4.dp),
-    ) {
-        entries.forEachIndexed { index, entry ->
-            if (index > 0) {
-                YukiSectionDivider(startIndent = 56.dp, endIndent = 16.dp)
+    if (entries.isNotEmpty()) {
+        YukiCard(
+            variant = YukiCardVariant.Filled,
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            entries.forEachIndexed { index, entry ->
+                if (index > 0) {
+                    YukiSectionDivider(startIndent = 56.dp, endIndent = 16.dp)
+                }
+                CouiHomeInfoRow(entry = entry)
             }
-            CouiHomeInfoRow(entry = entry)
         }
     }
 
@@ -1635,6 +1739,7 @@ private fun InfoCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CouiHomeInfoRow(entry: HomeInfoEntry) {
+    val density = LocalYukiPersonalization.current.layoutDensity
     val marqueeModifier = Modifier.basicMarquee(
         iterations = Int.MAX_VALUE,
         repeatDelayMillis = 2_000,
@@ -1650,8 +1755,8 @@ private fun CouiHomeInfoRow(entry: HomeInfoEntry) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .defaultMinSize(minHeight = density.homeRowMinHeight)
+            .padding(horizontal = density.cardHorizontalPadding, vertical = density.homeRowVerticalPadding),
     ) {
         if (entry.icon != null) {
             Box(

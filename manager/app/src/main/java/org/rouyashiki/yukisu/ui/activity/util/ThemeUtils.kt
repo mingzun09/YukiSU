@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.core.content.edit
 import org.rouyashiki.yukisu.ui.MainActivity
 import org.rouyashiki.yukisu.ui.theme.CardConfig
+import org.rouyashiki.yukisu.ui.theme.PersonalizationManager
 import org.rouyashiki.yukisu.ui.theme.ThemeConfig
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,8 +28,9 @@ object ThemeUtils {
         val prefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
         val isFirstRun = prefs.getBoolean("is_first_run", true)
 
+        val loadedPersonalization = PersonalizationManager.load(activity)
         settingsStateFlow.value = MainActivity.SettingsState(
-            isHideOtherInfo = prefs.getBoolean("is_hide_other_info", false)
+            isHideOtherInfo = loadedPersonalization.isHideOtherInfo
         )
 
         if (isFirstRun) {

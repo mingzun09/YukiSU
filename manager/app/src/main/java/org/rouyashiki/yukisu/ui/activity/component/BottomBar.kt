@@ -14,6 +14,7 @@ import org.rouyashiki.yukisu.ui.activity.util.AppData
 import org.rouyashiki.yukisu.ui.kit.YukiNavItem
 import org.rouyashiki.yukisu.ui.kit.YukiNavigationChrome
 import org.rouyashiki.yukisu.ui.screen.BottomBarDestination
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.util.LocalNavigationLeaveGuard
 import org.rouyashiki.yukisu.ui.viewmodel.rememberModuleViewModel
 
@@ -28,7 +29,9 @@ fun BottomBar(
     val navigationLeaveGuard = LocalNavigationLeaveGuard.current
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val isFullFeatured by AppData.DataRefreshManager.isFullFeatured.collectAsState()
-    val isHideOtherInfo = LocalHideOtherInfo.current
+    val personalization = LocalYukiPersonalization.current
+    val isHideOtherInfo = personalization.isHideOtherInfo
+    val showLabels = personalization.navBarStyle.showLabels
 
     val superuserCount by AppData.DataRefreshManager.superuserCount.collectAsState()
     val moduleCount by AppData.DataRefreshManager.moduleCount.collectAsState()
@@ -71,6 +74,7 @@ fun BottomBar(
         items = items,
         vertical = vertical,
         visible = visible,
+        showLabels = showLabels,
         backdrop = backdrop,
         onSelect = { item ->
             val destination = item.id

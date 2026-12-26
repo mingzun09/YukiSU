@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -101,9 +100,10 @@ import org.rouyashiki.yukisu.ui.kit.YukiSection
 import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
 import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
-import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.util.PluginCommandResult
 import org.rouyashiki.yukisu.ui.util.copyPluginPackageTo
 import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
@@ -136,8 +136,7 @@ fun PluginScreen(navigator: DestinationsNavigator) {
     val snackBarHost = rememberSnackbarController()
     val confirmDialog = rememberConfirmDialog()
     val listState = rememberLazyListState()
-    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
-    val fabVisible by rememberFabVisibilityState(listState)
+    val fabVisibleState = rememberFabVisibilityState(listState)
     val pendingPluginOperations = remember { mutableStateMapOf<String, Boolean>() }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -258,7 +257,6 @@ fun PluginScreen(navigator: DestinationsNavigator) {
     val tabBottomPadding = LocalTabBottomPadding.current
 
     YukiPageScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             YukiSearchTopAppBar(
                 title = stringResource(R.string.plugin),
@@ -277,10 +275,10 @@ fun PluginScreen(navigator: DestinationsNavigator) {
                         contentDescription = stringResource(R.string.plugin_sort_options),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
+            val fabVisible by fabVisibleState
             Box(modifier = Modifier.padding(bottom = tabBottomPadding)) {
                 AnimatedFab(visible = fabVisible && !isInstalling) {
                     YukiFab(onClick = { installLauncher.launch("application/zip") }) {
@@ -322,25 +320,28 @@ fun PluginScreen(navigator: DestinationsNavigator) {
             }
 
             else -> {
-                val overscroll = rememberYukiLazyOverscroll()
+                val layoutDensity = LocalYukiPersonalization.current.layoutDensity
+                val listContentPadding = padding.plus(
+                    start = 16.dp,
+                    top = 12.dp,
+                    end = 16.dp,
+                    bottom = tabBottomPadding + 96.dp,
+                )
                 YukiPullToRefreshBox(
                     modifier = Modifier.fillMaxSize(),
+                    indicatorPadding = padding,
                     onRefresh = viewModel::fetchPlugins,
                     isRefreshing = viewModel.isRefreshing,
                 ) {
+                    val overscroll = rememberYukiLazyOverscroll()
                     LazyColumn(
                         state = listState,
                         overscrollEffect = overscroll,
                         modifier = Modifier
                             .fillMaxSize()
                             .consumeWindowInsets(padding),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            top = padding.calculateTopPadding() + 12.dp,
-                            end = 16.dp,
-                            bottom = padding.calculateBottomPadding() + tabBottomPadding + 96.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = listContentPadding,
+                        verticalArrangement = Arrangement.spacedBy(layoutDensity.moduleItemSpacing),
                     ) {
                         items(filteredPlugins, key = { it.id }) { plugin ->
                             PluginCard(
@@ -606,10 +607,14 @@ private fun PluginCard(
     val author = plugin.author.takeIf { it.isNotBlank() }?.let { stringResource(R.string.plugin_author, it) }
     val metadata = listOfNotNull(version, author, plugin.license.takeIf { it.isNotBlank() }).joinToString(" · ")
     val accent = CouiTheme.colorScheme.accentOnSurface
+    val layoutDensity = LocalYukiPersonalization.current.layoutDensity
 
     YukiCard(
         variant = YukiCardVariant.Filled,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(
+            horizontal = layoutDensity.cardHorizontalPadding,
+            vertical = layoutDensity.cardVerticalPadding,
+        ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CouiIcon(

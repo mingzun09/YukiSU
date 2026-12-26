@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -131,7 +132,7 @@ fun YukiTopBarIconButton(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CouiShape(20.dp, 2f))
+                    .clip(CircleShape)
                     .background(surfaceColor)
                     .couiButtonFeedback(dark, interaction, enabled),
                 contentAlignment = Alignment.Center,

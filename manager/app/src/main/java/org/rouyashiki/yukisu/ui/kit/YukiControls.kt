@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldState
@@ -291,7 +292,7 @@ fun <T : Any> YukiChipTabRow(
             Row(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 38.dp)
-                    .clip(CouiCapsuleShape)
+                    .clip(CircleShape)
                     .background(bg)
                     .couiButtonFeedback(dark, interaction, item.enabled)
                     .selectable(
@@ -395,11 +396,10 @@ fun YukiFab(
         )
     } else {
         val interaction = remember { MutableInteractionSource() }
-        val shape = CouiShape(28.dp, 2f)
         Box(
             modifier = modifier
                 .size(56.dp)
-                .clip(shape)
+                .clip(CircleShape)
                 .background(accent)
                 .couiButtonFeedback(dark, interaction)
                 .clickable(
@@ -517,7 +517,7 @@ fun YukiBadge(
     }
     Box(
         modifier = modifier
-            .clip(CouiCapsuleShape)
+            .clip(CircleShape)
             .background(bg)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,

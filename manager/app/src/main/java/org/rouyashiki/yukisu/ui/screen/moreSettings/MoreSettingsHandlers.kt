@@ -193,84 +193,30 @@ class MoreSettingsHandlers(
     }
 
     fun handleCardAlphaChange(newValue: Float) {
-        state.cardAlpha = newValue
-        CardConfig.cardAlpha = newValue
-        CardConfig.isCustomAlphaSet = true
+        val clamped = newValue.coerceIn(0f, 1f)
+        state.cardAlpha = clamped
+        CardConfig.updateAlpha(clamped, isCustom = true)
+        CardConfig.save(context)
         prefs.edit {
             putBoolean("is_custom_alpha_set", true)
-            putFloat("card_alpha", newValue)
+            putFloat("card_alpha", clamped)
         }
     }
 
     fun handleCardDimChange(newValue: Float) {
-        state.cardDim = newValue
-        CardConfig.cardDim = newValue
-        CardConfig.isCustomDimSet = true
+        val clamped = newValue.coerceIn(0f, 1f)
+        state.cardDim = clamped
+        CardConfig.updateDim(clamped, isCustom = true)
+        CardConfig.save(context)
         prefs.edit {
             putBoolean("is_custom_dim_set", true)
-            putFloat("card_dim", newValue)
+            putFloat("card_dim", clamped)
         }
-    }
-
-    fun handleSimpleModeChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_simple_mode", newValue) }
-        state.isSimpleMode = newValue
     }
 
     fun handlePredictiveBackChange(enabled: Boolean) {
         prefs.edit { putBoolean(PREDICTIVE_BACK_PREFERENCE, enabled) }
         state.predictiveBackEnabled = enabled
-    }
-
-    fun handleKernelSimpleModeChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_kernel_simple_mode", newValue) }
-        state.isKernelSimpleMode = newValue
-    }
-
-    fun handleHideVersionChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_version", newValue) }
-        state.isHideVersion = newValue
-    }
-
-    fun handleHideOtherInfoChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_other_info", newValue) }
-        state.isHideOtherInfo = newValue
-    }
-
-    fun handleHideZygiskImplementChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_zygisk_Implement", newValue) }
-        state.isHideZygiskImplement = newValue
-    }
-
-    fun handleHideSeccompStatusChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_seccomp_status", newValue) }
-        state.isHideSeccompStatus = newValue
-    }
-
-    fun handleHideMetaModuleImplementChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_meta_module_Implement", newValue) }
-        state.isHideMetaModuleImplement = newValue
-    }
-
-    fun handleHideLinkCardChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_link_card", newValue) }
-        state.isHideLinkCard = newValue
-    }
-
-    fun handleHideTagRowChange(newValue: Boolean) {
-        prefs.edit { putBoolean("is_hide_tag_row", newValue) }
-        state.isHideTagRow = newValue
-    }
-
-    fun handleShowMoreModuleInfoChange(newValue: Boolean) {
-        prefs.edit { putBoolean("show_more_module_info", newValue) }
-        state.showMoreModuleInfo = newValue
-    }
-
-    fun handleModuleDescriptionMaxLinesChange(newValue: Int) {
-        val lines = newValue.coerceIn(1, 5)
-        prefs.edit { putInt("module_description_max_lines", lines) }
-        state.moduleDescriptionMaxLines = lines
     }
 
     fun handleWebDebuggingChange(newValue: Boolean) {

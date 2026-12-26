@@ -289,7 +289,6 @@ fun ModuleRepositoryScreen(navigator: DestinationsNavigator) {
     val modules = remember(catalog, viewModel.search, viewModel.selectedSourceId, viewModel.installedModules) {
         viewModel.visibleModules(catalog)
     }
-    val scrollBehavior = rememberYukiAppBarScrollBehavior()
 
     LaunchedEffect(Unit) {
         viewModel.refreshInstalledModules()
@@ -297,7 +296,6 @@ fun ModuleRepositoryScreen(navigator: DestinationsNavigator) {
     }
 
     YukiPageScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             YukiSearchTopAppBar(
                 title = stringResource(R.string.module_repositories),
@@ -317,7 +315,6 @@ fun ModuleRepositoryScreen(navigator: DestinationsNavigator) {
                         contentDescription = stringResource(R.string.repository_sources),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(

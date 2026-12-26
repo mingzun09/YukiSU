@@ -35,12 +35,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Collator
-import java.text.DecimalFormat
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.log10
-import kotlin.math.pow
 import androidx.core.content.edit
 
 /**
@@ -468,13 +465,20 @@ private fun JSONObject.getIntCompat(key: String, default: Int = 0): Int {
     }
 }
 
+private val FILE_SIZE_UNITS = arrayOf("B", "KB", "MB", "GB", "TB")
+
 fun formatFileSize(bytes: Long): String {
-    if (bytes <= 0) return "0 KB"
-
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
-
-    return DecimalFormat("#,##0.#").format(
-        bytes / 1024.0.pow(digitGroups.toDouble())
-    ) + " " + units[digitGroups]
+    if (bytes <= 0L) return "0 KB"
+    var unitIndex = 0
+    var divisor = 1L
+    while (unitIndex < FILE_SIZE_UNITS.lastIndex && bytes / divisor >= 1024L) {
+        divisor *= 1024L
+        unitIndex++
+    }
+    if (unitIndex == 0) return "$bytes B"
+    val scaledTenths = (bytes * 10L + divisor / 2L) / divisor
+    val whole = scaledTenths / 10L
+    val tenths = scaledTenths % 10L
+    val unit = FILE_SIZE_UNITS[unitIndex]
+    return if (tenths == 0L) "$whole $unit" else "$whole.$tenths $unit"
 }

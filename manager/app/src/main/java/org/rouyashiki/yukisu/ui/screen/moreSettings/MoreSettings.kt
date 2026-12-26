@@ -57,6 +57,7 @@ import com.itos.coui.theme.CouiColor
 import com.itos.coui.theme.CouiTheme
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
+import com.ramcosta.composedestinations.generated.destinations.PersonalizationScreenDestination
 import com.ramcosta.composedestinations.generated.destinations.VisualEffectsScreenDestination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.yalantis.ucrop.UCrop
@@ -205,18 +206,12 @@ fun MoreSettingsScreen(
                 pickImageLauncher = pickImageLauncher,
                 coroutineScope = coroutineScope,
                 onOpenVisualEffects = { navigator.navigate(VisualEffectsScreenDestination) },
+                onOpenPersonalization = { navigator.navigate(PersonalizationScreenDestination) },
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
             FluidCloudSettings(coroutineScope = coroutineScope)
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            CustomizationSettings(
-                state = settingsState,
-                handlers = settingsHandlers,
-            )
 
             KsuIsValid {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -236,6 +231,7 @@ internal fun AppearanceSettings(
     pickImageLauncher: ActivityResultLauncher<String>,
     coroutineScope: CoroutineScope,
     onOpenVisualEffects: () -> Unit = {},
+    onOpenPersonalization: () -> Unit = {},
 ) {
     SettingsCard(title = stringResource(R.string.appearance_settings)) {
         SettingItem(
@@ -244,6 +240,15 @@ internal fun AppearanceSettings(
             subtitle = stringResource(R.string.visual_effects_summary),
             groupPosition = MoreSettingsItemPosition.First,
             onClick = onOpenVisualEffects,
+        )
+
+        YukiSectionDivider(hasLeadingIcon = true)
+
+        SettingItem(
+            icon = CouiIcons.Outlined.SliderCustom,
+            title = stringResource(R.string.custom_settings),
+            subtitle = stringResource(R.string.personalization_summary),
+            onClick = onOpenPersonalization,
         )
 
         YukiSectionDivider(hasLeadingIcon = true)
@@ -361,162 +366,6 @@ private fun FluidCloudSettings(coroutineScope: CoroutineScope) {
             )
         }
     }
-}
-
-@Composable
-private fun CustomizationSettings(
-    state: MoreSettingsState,
-    handlers: MoreSettingsHandlers,
-) {
-    SettingsCard(title = stringResource(R.string.custom_settings)) {
-        SwitchSettingItem(
-            icon = CouiIcons.Filled.Info,
-            title = stringResource(R.string.show_more_module_info),
-            summary = stringResource(R.string.show_more_module_info_summary),
-            checked = state.showMoreModuleInfo,
-            groupPosition = MoreSettingsItemPosition.First,
-            onChange = handlers::handleShowMoreModuleInfoChange,
-        )
-
-        YukiSectionDivider(hasLeadingIcon = true)
-
-        ModuleDescriptionLinesSetting(state, handlers)
-
-        YukiSectionDivider(hasLeadingIcon = true)
-
-        SwitchSettingItem(
-            icon = CouiIcons.Filled.GridSliders,
-            title = stringResource(R.string.simple_mode),
-            summary = stringResource(R.string.simple_mode_summary),
-            checked = state.isSimpleMode,
-            onChange = handlers::handleSimpleModeChange,
-        )
-
-        YukiSectionDivider(hasLeadingIcon = true)
-
-        SwitchSettingItem(
-            icon = CouiIcons.Filled.ShieldFlash,
-            title = stringResource(R.string.kernel_simple_kernel),
-            summary = stringResource(R.string.kernel_simple_kernel_summary),
-            checked = state.isKernelSimpleMode,
-            onChange = handlers::handleKernelSimpleModeChange,
-        )
-
-        HideOptionsSettings(state = state, handlers = handlers)
-    }
-}
-
-@Composable
-private fun ModuleDescriptionLinesSetting(
-    state: MoreSettingsState,
-    handlers: MoreSettingsHandlers,
-) {
-    SettingsControlGroup {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            YukiIcon(
-                CouiIcons.Filled.BookOpen,
-                contentDescription = null,
-                tint = CouiTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_module_description_max_lines),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    text = stringResource(R.string.settings_module_description_max_lines_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CouiTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                text = "${state.moduleDescriptionMaxLines} " + stringResource(R.string.unit_lines),
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        YukiSlider(
-            value = state.moduleDescriptionMaxLines.toFloat(),
-            onValueChange = { handlers.handleModuleDescriptionMaxLinesChange(it.roundToInt()) },
-            valueRange = 1f..5f,
-            steps = 3,
-        )
-    }
-}
-
-@Composable
-private fun HideOptionsSettings(
-    state: MoreSettingsState,
-    handlers: MoreSettingsHandlers,
-) {
-    val hideIcon = CouiIcons.Filled.SquareEyeClosed
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_kernel_kernelsu_version),
-        summary = stringResource(R.string.hide_kernel_kernelsu_version_summary),
-        checked = state.isHideVersion,
-        onChange = handlers::handleHideVersionChange,
-    )
-
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_other_info),
-        summary = stringResource(R.string.hide_other_info_summary),
-        checked = state.isHideOtherInfo,
-        onChange = handlers::handleHideOtherInfoChange,
-    )
-
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_seccomp_status),
-        summary = stringResource(R.string.hide_seccomp_status_summary),
-        checked = state.isHideSeccompStatus,
-        onChange = handlers::handleHideSeccompStatusChange,
-    )
-
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_zygisk_implement),
-        summary = stringResource(R.string.hide_zygisk_implement_summary),
-        checked = state.isHideZygiskImplement,
-        onChange = handlers::handleHideZygiskImplementChange,
-    )
-
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_meta_module_implement),
-        summary = stringResource(R.string.hide_meta_module_implement_summary),
-        checked = state.isHideMetaModuleImplement,
-        onChange = handlers::handleHideMetaModuleImplementChange,
-    )
-
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_link_card),
-        summary = stringResource(R.string.hide_link_card_summary),
-        checked = state.isHideLinkCard,
-        onChange = handlers::handleHideLinkCardChange,
-    )
-
-    YukiSectionDivider(hasLeadingIcon = true)
-    SwitchSettingItem(
-        icon = hideIcon,
-        title = stringResource(R.string.hide_tag_card),
-        summary = stringResource(R.string.hide_tag_card_summary),
-        checked = state.isHideTagRow,
-        groupPosition = MoreSettingsItemPosition.Last,
-        onChange = handlers::handleHideTagRowChange,
-    )
 }
 
 @Composable

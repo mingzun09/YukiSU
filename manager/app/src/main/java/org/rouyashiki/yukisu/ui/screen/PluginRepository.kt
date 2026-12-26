@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -56,7 +55,6 @@ import org.rouyashiki.yukisu.ui.kit.YukiSearchTopAppBar
 import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
-import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
 import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
 import org.rouyashiki.yukisu.ui.util.DownloadHandle
@@ -93,7 +91,6 @@ fun PluginRepositoryScreen(navigator: DestinationsNavigator) {
     val locale = LocalConfiguration.current.locales[0]
     val scope = rememberCoroutineScope()
     val snackbarHost = rememberSnackbarController()
-    val scrollBehavior = rememberYukiAppBarScrollBehavior()
 
     var installTarget by remember { mutableStateOf<RepositoryPlugin?>(null) }
     var downloadingPlugin by remember { mutableStateOf<RepositoryPlugin?>(null) }
@@ -182,7 +179,6 @@ fun PluginRepositoryScreen(navigator: DestinationsNavigator) {
     }
 
     YukiPageScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             YukiSearchTopAppBar(
                 title = stringResource(R.string.plugin_repositories),
@@ -202,7 +198,6 @@ fun PluginRepositoryScreen(navigator: DestinationsNavigator) {
                         contentDescription = stringResource(R.string.repository_sources),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost.hostState) },

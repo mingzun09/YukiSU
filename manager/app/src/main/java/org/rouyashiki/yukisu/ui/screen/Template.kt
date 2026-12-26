@@ -89,7 +89,6 @@ fun AppProfileTemplateScreen(
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
-    val overscroll = rememberYukiLazyOverscroll()
 
     LaunchedEffect(Unit) {
         if (viewModel.templateList.isEmpty()) {
@@ -202,9 +201,11 @@ fun AppProfileTemplateScreen(
         val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, innerPadding)
         YukiPullToRefreshBox(
             modifier = Modifier.fillMaxSize(),
+            indicatorPadding = contentPadding,
             isRefreshing = viewModel.isRefreshing,
             onRefresh = { scope.launch { viewModel.fetchTemplates(sync = true) } },
         ) {
+            val overscroll = rememberYukiLazyOverscroll(scrollBehavior)
             LazyColumn(
                 state = listState,
                 overscrollEffect = overscroll,

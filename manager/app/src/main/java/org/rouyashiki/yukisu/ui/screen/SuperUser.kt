@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,13 +36,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -77,7 +75,6 @@ import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.motion.MotionRole
 import org.rouyashiki.yukisu.ui.component.YukiPullToRefreshBox
 import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
-import org.rouyashiki.yukisu.ui.kit.YukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.YukiBadge
 import org.rouyashiki.yukisu.ui.kit.YukiBottomSheet
 import org.rouyashiki.yukisu.ui.kit.YukiCheckbox
@@ -93,11 +90,12 @@ import org.rouyashiki.yukisu.ui.kit.YukiSegmentedControl
 import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.kit.YukiToolbarAction
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
-import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.kit.yukiCardOutlineStroke
 import org.rouyashiki.yukisu.ui.theme.CardConfig
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
-import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.util.rememberSnackbarController
 import org.rouyashiki.yukisu.ui.util.module.ModuleModify
 import org.rouyashiki.yukisu.ui.viewmodel.AppCategory
@@ -113,7 +111,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 data class BottomSheetMenuItem(
     val icon: ImageVector,
@@ -135,7 +132,6 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
     val viewModel = viewModel<SuperUserViewModel>()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
     val context = LocalContext.current
     val snackBarHostState = rememberSnackbarController()
 
@@ -227,20 +223,39 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
 
     val tabBottomPadding = LocalTabBottomPadding.current
     val inBatchMode = viewModel.showBatchActions && viewModel.selectedApps.isNotEmpty()
-    val showScrollTopFab by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 4 }
-    }
     val motion = LocalYukiMotion.current
-    val batchToolbarItems = listOf(
-        YukiToolbarAction(SuperUserBatchAction.Allow, stringResource(R.string.grant_authorization), CouiIcons.Filled.ShieldCheck),
-        YukiToolbarAction(SuperUserBatchAction.Deny, stringResource(R.string.deny_authorization), CouiIcons.Filled.PrivacyLock),
-        YukiToolbarAction(SuperUserBatchAction.Umount, stringResource(R.string.unmount_modules), CouiIcons.Filled.SquareEyeClosed),
-        YukiToolbarAction(SuperUserBatchAction.DisableUmount, stringResource(R.string.disable_unmount), CouiIcons.Filled.CloudData),
-        YukiToolbarAction(SuperUserBatchAction.Cancel, stringResource(R.string.cancel), CouiIcons.Filled.Close),
-    )
+    val grantLabel = stringResource(R.string.grant_authorization)
+    val denyLabel = stringResource(R.string.deny_authorization)
+    val umountLabel = stringResource(R.string.unmount_modules)
+    val disableUmountLabel = stringResource(R.string.disable_unmount)
+    val cancelLabel = stringResource(R.string.cancel)
+    val allowIcon = CouiIcons.Filled.ShieldCheck
+    val denyIcon = CouiIcons.Filled.PrivacyLock
+    val umountIcon = CouiIcons.Filled.SquareEyeClosed
+    val disableUmountIcon = CouiIcons.Filled.CloudData
+    val cancelIcon = CouiIcons.Filled.Close
+    val batchToolbarItems = remember(
+        grantLabel,
+        denyLabel,
+        umountLabel,
+        disableUmountLabel,
+        cancelLabel,
+        allowIcon,
+        denyIcon,
+        umountIcon,
+        disableUmountIcon,
+        cancelIcon,
+    ) {
+        listOf(
+            YukiToolbarAction(SuperUserBatchAction.Allow, grantLabel, allowIcon),
+            YukiToolbarAction(SuperUserBatchAction.Deny, denyLabel, denyIcon),
+            YukiToolbarAction(SuperUserBatchAction.Umount, umountLabel, umountIcon),
+            YukiToolbarAction(SuperUserBatchAction.DisableUmount, disableUmountLabel, disableUmountIcon),
+            YukiToolbarAction(SuperUserBatchAction.Cancel, cancelLabel, cancelIcon),
+        )
+    }
 
     YukiPageScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             YukiSearchTopAppBar(
                 title = stringResource(R.string.superuser),
@@ -255,7 +270,6 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
                         contentDescription = stringResource(id = R.string.settings),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = {
@@ -285,6 +299,9 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
         snackbarHost = { SnackbarHost(snackBarHostState.hostState) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         floatingActionButton = {
+            val showScrollTopFab by remember(listState) {
+                derivedStateOf { listState.firstVisibleItemIndex > 4 }
+            }
             AnimatedVisibility(
                 visible = !inBatchMode && showScrollTopFab,
                 enter = fadeIn(motion.effects()) + scaleIn(motion.spatial(MotionRole.Scale), initialScale = 0.8f),
@@ -318,7 +335,6 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
             filteredAndSortedAppGroups = displayedAppGroups,
             recentAppCount = recentAppGroups.size,
             listState = listState,
-            scrollBehavior = scrollBehavior,
             navigator = navigator,
             scope = scope,
         )
@@ -368,47 +384,57 @@ private fun SuperUserContent(
     filteredAndSortedAppGroups: List<SuperUserViewModel.AppGroup>,
     recentAppCount: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
-    scrollBehavior: YukiAppBarScrollBehavior,
     navigator: DestinationsNavigator,
     scope: CoroutineScope,
 ) {
-    val overscroll = rememberYukiLazyOverscroll(allowTopOverscroll = false)
-    val categoryTabs = AppCategory.entries.map { category ->
-        val count = appCounts[category] ?: 0
-        YukiChipTabOption(
-            key = category,
-            label = "${stringResource(category.displayNameRes)} ($count)",
+    val allLabel = stringResource(AppCategory.ALL.displayNameRes)
+    val rootLabel = stringResource(AppCategory.ROOT.displayNameRes)
+    val customLabel = stringResource(AppCategory.CUSTOM.displayNameRes)
+    val defaultLabel = stringResource(AppCategory.DEFAULT.displayNameRes)
+    val categoryTabs = remember(appCounts, allLabel, rootLabel, customLabel, defaultLabel) {
+        listOf(
+            YukiChipTabOption(AppCategory.ALL, "$allLabel (${appCounts[AppCategory.ALL] ?: 0})"),
+            YukiChipTabOption(AppCategory.ROOT, "$rootLabel (${appCounts[AppCategory.ROOT] ?: 0})"),
+            YukiChipTabOption(AppCategory.CUSTOM, "$customLabel (${appCounts[AppCategory.CUSTOM] ?: 0})"),
+            YukiChipTabOption(AppCategory.DEFAULT, "$defaultLabel (${appCounts[AppCategory.DEFAULT] ?: 0})"),
         )
     }
+    val personalization = LocalYukiPersonalization.current
+    val layoutDensity = personalization.layoutDensity
+    val listContentPadding = innerPadding.plus(
+        start = 16.dp,
+        end = 16.dp,
+        top = 8.dp,
+        bottom = floatingBottomPadding + 24.dp,
+    )
     YukiPullToRefreshBox(
         modifier = Modifier.fillMaxSize(),
+        indicatorPadding = innerPadding,
         onRefresh = { scope.launch { viewModel.fetchAppList(forceRefresh = true) } },
         isRefreshing = viewModel.isRefreshing,
     ) {
+        val overscroll = rememberYukiLazyOverscroll()
         LazyColumn(
             state = listState,
             overscrollEffect = overscroll,
             modifier = Modifier
                 .fillMaxSize()
                 .consumeWindowInsets(innerPadding),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + floatingBottomPadding + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = listContentPadding,
+            verticalArrangement = Arrangement.spacedBy(layoutDensity.listItemSpacing),
         ) {
-            item(key = "category_tabs", contentType = "category_tabs") {
-                YukiChipTabRow(
-                    items = categoryTabs,
-                    selectedKey = viewModel.selectedCategory,
-                    onSelect = { category ->
-                        viewModel.updateSelectedCategory(category)
-                        scope.launch { listState.scrollToItem(0) }
-                    },
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+            if (!personalization.hideSuperUserCategoryBar) {
+                item(key = "category_tabs", contentType = "category_tabs") {
+                    YukiChipTabRow(
+                        items = categoryTabs,
+                        selectedKey = viewModel.selectedCategory,
+                        onSelect = { category ->
+                            viewModel.updateSelectedCategory(category)
+                            scope.launch { listState.scrollToItem(0) }
+                        },
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
             }
             val recentGroups = if (recentAppCount > 0) filteredAndSortedAppGroups.subList(0, recentAppCount) else emptyList()
             val regularGroups = if (recentAppCount > 0) {
@@ -435,7 +461,11 @@ private fun SuperUserContent(
                 ) { appGroup ->
                     AppGroupItem(
                         appGroup = appGroup,
+                        showBatchActions = viewModel.showBatchActions,
                         isSelected = viewModel.showBatchActions && appGroup.displayIdentifiers.any { viewModel.selectedApps.contains(it) },
+                        hidePackageName = personalization.hideAppPackageName,
+                        hideStatusBadges = personalization.hideSuperUserStatusBadges,
+                        enableSwipeActions = personalization.enableSuperUserSwipeActions,
                         onToggleSelection = {
                             appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
                         },
@@ -452,7 +482,19 @@ private fun SuperUserContent(
                                 appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
                             }
                         },
-                        viewModel = viewModel
+                        onSwipeGrantRoot = {
+                            viewModel.updateGroupPermission(
+                                appGroup = appGroup,
+                                allowSu = !appGroup.allowSu,
+                            )
+                        },
+                        onSwipeUmount = {
+                            viewModel.updateGroupPermission(
+                                appGroup = appGroup,
+                                allowSu = false,
+                                umountModules = !appGroup.shouldUmount,
+                            )
+                        },
                     )
                 }
                 if (regularGroups.isNotEmpty()) {
@@ -476,7 +518,11 @@ private fun SuperUserContent(
             ) { appGroup ->
                 AppGroupItem(
                     appGroup = appGroup,
+                    showBatchActions = viewModel.showBatchActions,
                     isSelected = viewModel.showBatchActions && appGroup.displayIdentifiers.any { viewModel.selectedApps.contains(it) },
+                    hidePackageName = personalization.hideAppPackageName,
+                    hideStatusBadges = personalization.hideSuperUserStatusBadges,
+                    enableSwipeActions = personalization.enableSuperUserSwipeActions,
                     onToggleSelection = {
                         appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
                     },
@@ -493,7 +539,19 @@ private fun SuperUserContent(
                             appGroup.displayIdentifiers.forEach { viewModel.toggleAppSelection(it) }
                         }
                     },
-                    viewModel = viewModel
+                    onSwipeGrantRoot = {
+                        viewModel.updateGroupPermission(
+                            appGroup = appGroup,
+                            allowSu = !appGroup.allowSu,
+                        )
+                    },
+                    onSwipeUmount = {
+                        viewModel.updateGroupPermission(
+                            appGroup = appGroup,
+                            allowSu = false,
+                            umountModules = !appGroup.shouldUmount,
+                        )
+                    },
                 )
             }
 
@@ -856,7 +914,7 @@ private fun SwipeActionContainer(
     val rootContentColor = extendedColors.onSuccessContainer
     val umountBackgroundColor = extendedColors.dangerContainer
     val umountContentColor = extendedColors.onDangerContainer
-    val containerShape = YukiShapes.CouiMedium
+    val containerShape = YukiShapes.medium()
     val scope = rememberCoroutineScope()
     var targetOffsetX by remember { mutableFloatStateOf(0f) }
     var gestureAction by remember { mutableStateOf<AppSwipeAction?>(null) }
@@ -903,10 +961,14 @@ private fun SwipeActionContainer(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(containerShape)
-            .background(backgroundColor)
+        modifier = if (action != null && actionProgress > 0f) {
+            Modifier
+                .fillMaxWidth()
+                .clip(containerShape)
+                .background(backgroundColor)
+        } else {
+            Modifier.fillMaxWidth()
+        },
     ) {
         if (action != null && actionProgress > 0f) {
             SwipeActionHint(
@@ -922,7 +984,7 @@ private fun SwipeActionContainer(
         val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
         Box(
             modifier = Modifier
-                .offset { IntOffset(renderedOffsetX.roundToInt(), 0) }
+                .graphicsLayer { translationX = renderedOffsetX }
                 .fillMaxWidth()
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
@@ -1088,11 +1150,16 @@ private fun SwipeActionHintContent(
 @Composable
 private fun AppGroupItem(
     appGroup: SuperUserViewModel.AppGroup,
+    showBatchActions: Boolean,
     isSelected: Boolean,
+    hidePackageName: Boolean = false,
+    hideStatusBadges: Boolean = false,
+    enableSwipeActions: Boolean = true,
     onToggleSelection: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    viewModel: SuperUserViewModel,
+    onSwipeGrantRoot: suspend () -> Boolean,
+    onSwipeUmount: suspend () -> Boolean,
 ) {
     val mainApp = appGroup.mainApp
     val dark = CouiTheme.isDark
@@ -1103,22 +1170,14 @@ private fun AppGroupItem(
         appGroup.isPresetManager -> extendedColors.successContainer
         else -> couiColors.card
     }
+    val hasMultiUserBadge = appGroup.apps.size > 1 && appGroup.userName != null
+    val hasVisibleBadges = !hideStatusBadges || hasMultiUserBadge
+    val showSupporting = !hidePackageName || hasVisibleBadges
 
     SwipeActionContainer(
-        enabled = !viewModel.showBatchActions && !mainApp.special,
-        onSwipeLeft = {
-            viewModel.updateGroupPermission(
-                appGroup = appGroup,
-                allowSu = false,
-                umountModules = !appGroup.shouldUmount,
-            )
-        },
-        onSwipeRight = {
-            viewModel.updateGroupPermission(
-                appGroup = appGroup,
-                allowSu = !appGroup.allowSu,
-            )
-        },
+        enabled = enableSwipeActions && !showBatchActions && !mainApp.special,
+        onSwipeLeft = onSwipeUmount,
+        onSwipeRight = onSwipeGrantRoot,
     ) {
         AppGroupListItemLayout(
             onClick = onClick,
@@ -1148,54 +1207,63 @@ private fun AppGroupItem(
                     }
                 }
             },
-            supportingContent = {
-                Column {
-                    val summaryText = if (appGroup.apps.size > 1) {
-                        stringResource(R.string.group_contains_apps, appGroup.apps.size)
-                    } else {
-                        mainApp.displayIdentifier
-                    }
-
-                    Text(summaryText)
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(top = 6.dp),
-                    ) {
-                        if (appGroup.allowSu) {
-                            YukiBadge(text = "ROOT")
-                        } else if (appGroup.shouldUmount) {
-                            YukiBadge(
-                                text = "UMOUNT",
-                                containerColor = extendedColors.warningContainer,
-                                contentColor = extendedColors.onWarningContainer,
-                            )
+            supportingContent = if (showSupporting) {
+                {
+                    Column {
+                        if (!hidePackageName) {
+                            val summaryText = if (appGroup.apps.size > 1) {
+                                stringResource(R.string.group_contains_apps, appGroup.apps.size)
+                            } else {
+                                mainApp.displayIdentifier
+                            }
+                            Text(summaryText)
                         }
-                        if (appGroup.hasCustomProfile) {
-                            YukiBadge(
-                                text = "CUSTOM",
-                                containerColor = extendedColors.successContainer,
-                                contentColor = extendedColors.onSuccessContainer,
-                            )
-                        } else if (!appGroup.allowSu) {
-                            YukiBadge(
-                                text = "DEFAULT",
-                                containerColor = couiColors.onSurfaceVariant.copy(alpha = if (dark) 0.20f else 0.12f),
-                                contentColor = couiColors.onSurfaceVariant,
-                            )
-                        }
-                        if (appGroup.apps.size > 1) {
-                            appGroup.userName?.let {
-                                YukiBadge(
-                                    text = it,
-                                    containerColor = extendedColors.infoContainer,
-                                    contentColor = extendedColors.onInfoContainer,
-                                )
+
+                        if (hasVisibleBadges) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = if (!hidePackageName) 6.dp else 4.dp),
+                            ) {
+                                if (!hideStatusBadges) {
+                                    if (appGroup.allowSu) {
+                                        YukiBadge(text = "ROOT")
+                                    } else if (appGroup.shouldUmount) {
+                                        YukiBadge(
+                                            text = "UMOUNT",
+                                            containerColor = extendedColors.warningContainer,
+                                            contentColor = extendedColors.onWarningContainer,
+                                        )
+                                    }
+                                    if (appGroup.hasCustomProfile) {
+                                        YukiBadge(
+                                            text = "CUSTOM",
+                                            containerColor = extendedColors.successContainer,
+                                            contentColor = extendedColors.onSuccessContainer,
+                                        )
+                                    } else if (!appGroup.allowSu) {
+                                        YukiBadge(
+                                            text = "DEFAULT",
+                                            containerColor = couiColors.onSurfaceVariant.copy(alpha = if (dark) 0.20f else 0.12f),
+                                            contentColor = couiColors.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (appGroup.apps.size > 1) {
+                                    appGroup.userName?.let {
+                                        YukiBadge(
+                                            text = it,
+                                            containerColor = extendedColors.infoContainer,
+                                            contentColor = extendedColors.onInfoContainer,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            } else {
+                null
             },
             leadingContent = {
                 val ctx = LocalContext.current
@@ -1211,7 +1279,7 @@ private fun AppGroupItem(
                     modifier = Modifier.padding(2.dp).size(44.dp),
                 )
             },
-            trailingContent = if (viewModel.showBatchActions) {
+            trailingContent = if (showBatchActions) {
                 {
                     val selectDescription = stringResource(
                         if (isSelected) R.string.selected else R.string.select,
@@ -1241,22 +1309,24 @@ private fun AppGroupListItemLayout(
     trailingContent: @Composable (() -> Unit)?,
 ) {
     val dark = CouiTheme.isDark
-    val contourEnabled = LocalYukiVisualEffects.current.contourGlowEnabled
+    val itemShape = YukiShapes.medium()
+    val outlineStroke = yukiCardOutlineStroke()
+    val density = LocalYukiPersonalization.current.layoutDensity
     val couiCardColor = if (CardConfig.isCustomBackgroundEnabled) {
         containerColor.copy(alpha = (containerColor.alpha * CardConfig.cardAlpha).coerceIn(0.15f, 1f))
     } else {
         containerColor
     }
     val interaction = remember { MutableInteractionSource() }
-    val borderMod = if (contourEnabled && dark) {
-        Modifier.border(BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)), YukiShapes.CouiMedium)
+    val borderMod = if (outlineStroke != null) {
+        Modifier.border(outlineStroke, itemShape)
     } else {
         Modifier
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(YukiShapes.CouiMedium)
+            .clip(itemShape)
             .background(couiCardColor)
             .then(borderMod)
             .couiButtonFeedback(dark, interaction, list = true)
@@ -1266,7 +1336,10 @@ private fun AppGroupListItemLayout(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(
+                horizontal = (density.cardHorizontalPadding - 2.dp).coerceAtLeast(12.dp),
+                vertical = (density.cardVerticalPadding - 2.dp).coerceAtLeast(8.dp),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingContent != null) {

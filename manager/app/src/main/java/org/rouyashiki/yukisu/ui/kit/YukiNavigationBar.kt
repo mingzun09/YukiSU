@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -27,6 +28,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +63,9 @@ import com.itos.coui.navigation.CouiNavigationItem
 import com.itos.coui.navigation.NavigationBar as CouiNavigationBar
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.shape.CouiShape
+import com.itos.coui.theme.CouiColor
 import com.itos.coui.theme.CouiTheme
+import org.rouyashiki.yukisu.ui.theme.LocalYukiPersonalization
 import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
 
 data class YukiNavItem<T>(
@@ -100,6 +104,7 @@ fun <T> YukiNavigationChrome(
     onSelect: (YukiNavItem<T>) -> Unit,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
+    showLabels: Boolean = LocalYukiPersonalization.current.navBarStyle.showLabels,
     pagerState: PagerState? = null,
     leftAction: YukiNavAccessoryAction? = null,
     rightAction: YukiNavAccessoryAction? = null,
@@ -109,6 +114,7 @@ fun <T> YukiNavigationChrome(
     if (vertical) {
         CouiSideNavigationRail(
             items = items,
+            showLabels = showLabels,
             onSelect = onSelect,
             modifier = modifier,
         )
@@ -116,6 +122,7 @@ fun <T> YukiNavigationChrome(
         CouiBottomNavigationChrome(
             items = items,
             visible = visible,
+            showLabels = showLabels,
             pagerState = pagerState,
             leftAction = leftAction,
             rightAction = rightAction,
@@ -132,6 +139,7 @@ private val CouiAccessoryReservation = 136.dp
 private fun <T> CouiBottomNavigationChrome(
     items: List<YukiNavItem<T>>,
     visible: Boolean,
+    showLabels: Boolean,
     pagerState: PagerState?,
     leftAction: YukiNavAccessoryAction?,
     rightAction: YukiNavAccessoryAction?,
@@ -237,6 +245,7 @@ private fun <T> CouiBottomNavigationChrome(
                     hapticFeedbackEnabled = true,
                     showSelectionIndicator = true,
                     pagerState = pagerState,
+                    showLabels = showLabels,
                     onSelection = { index ->
                         items.getOrNull(index)?.let(onSelect)
                     },
@@ -253,6 +262,7 @@ private fun <T> CouiBottomNavigationChrome(
                     hapticFeedbackEnabled = true,
                     showSelectionIndicator = true,
                     pagerState = pagerState,
+                    showLabels = showLabels,
                     onSelection = { index ->
                         items.getOrNull(index)?.let(onSelect)
                     },
@@ -330,21 +340,26 @@ private fun <T> CouiBottomNavigationChrome(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        CouiIcon(
-                            modifier = Modifier.size(24.dp),
-                            imageVector = if (item.selected) item.couiSelectedIcon else item.couiIcon,
-                            contentDescription = null,
+                        NavItemIconWithBadge(
+                            icon = if (item.selected) item.couiSelectedIcon else item.couiIcon,
                             tint = fg,
+                            badgeCount = item.badgeCount,
+                            showBadge = item.showBadge,
+                            isUpdateBadge = item.isUpdateBadge,
+                            dark = dark,
+                            iconSize = if (showLabels) 24.dp else 26.dp,
                         )
-                        Text(
-                            text = item.label,
-                            color = fg,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (showLabels) {
+                            Text(
+                                text = item.label,
+                                color = fg,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -393,8 +408,56 @@ private fun FallbackNavActionCircle(
 }
 
 @Composable
+private fun NavItemIconWithBadge(
+    icon: ImageVector,
+    tint: Color,
+    badgeCount: Int,
+    showBadge: Boolean,
+    isUpdateBadge: Boolean,
+    dark: Boolean,
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+) {
+    Box(contentAlignment = Alignment.Center) {
+        CouiIcon(
+            modifier = Modifier.size(iconSize),
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+        )
+        if (showBadge && badgeCount > 0) {
+            val badgeBg = if (isUpdateBadge) {
+                if (dark) CouiColor.Night.RED else CouiColor.Day.RED
+            } else {
+                CouiTheme.colorSchemeFor(dark).controlAccent
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-3).dp)
+                    .clip(CircleShape)
+                    .background(badgeBg)
+                    .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                    color = Color.White,
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private val RailItemShape = CouiShape(18.dp, 2.5f)
+
+@Composable
 private fun <T> CouiSideNavigationRail(
     items: List<YukiNavItem<T>>,
+    showLabels: Boolean,
     onSelect: (YukiNavItem<T>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -404,7 +467,7 @@ private fun <T> CouiSideNavigationRail(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(92.dp)
+            .width(if (showLabels) 92.dp else 72.dp)
             .background(colors.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
             .verticalScroll(rememberScrollState())
@@ -419,7 +482,7 @@ private fun <T> CouiSideNavigationRail(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(CouiShape(18.dp, 2.5f))
+                    .clip(RailItemShape)
                     .background(if (item.selected) activeBg else Color.Transparent)
                     .couiButtonFeedback(dark, interaction)
                     .selectable(
@@ -429,24 +492,29 @@ private fun <T> CouiSideNavigationRail(
                         role = Role.Tab,
                         onClick = { onSelect(item) },
                     )
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                    .padding(vertical = if (showLabels) 10.dp else 12.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                CouiIcon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = if (item.selected) item.couiSelectedIcon else item.couiIcon,
-                    contentDescription = null,
+                NavItemIconWithBadge(
+                    icon = if (item.selected) item.couiSelectedIcon else item.couiIcon,
                     tint = fg,
+                    badgeCount = item.badgeCount,
+                    showBadge = item.showBadge,
+                    isUpdateBadge = item.isUpdateBadge,
+                    dark = dark,
+                    iconSize = 22.dp,
                 )
-                Text(
-                    text = item.label,
-                    color = fg,
-                    fontSize = 11.sp,
-                    fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (showLabels) {
+                    Text(
+                        text = item.label,
+                        color = fg,
+                        fontSize = 11.sp,
+                        fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

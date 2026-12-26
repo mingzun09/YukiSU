@@ -412,10 +412,12 @@ fun KernelSUTheme(
     }
 
     val motion = rememberYukiMotion()
+    val personalization = PersonalizationManager.config
     CompositionLocalProvider(
         LocalIsLargeScreen provides isLargeScreen,
         LocalYukiSurfaceStyle provides surfaceStyle,
         LocalYukiVisualEffects provides visualEffects,
+        LocalYukiPersonalization provides personalization,
         LocalYukiExtendedColors provides extendedColors,
         LocalYukiMotion provides motion,
         LocalCouiDarkTheme provides darkTheme,
@@ -541,6 +543,7 @@ private fun ThemeInitializer(context: Context, systemIsDark: Boolean) {
         CardConfig.load(context)
         ThemeManager.loadColorSettings(context)
         ThemeManager.loadTransPrideState(context)
+        PersonalizationManager.load(context)
     }
 }
 

@@ -24,6 +24,8 @@ import org.rouyashiki.yukisu.ui.component.ZipType
 import org.rouyashiki.yukisu.ui.component.Ak3FlashOptions
 import com.ramcosta.composedestinations.generated.destinations.FlashScreenDestination
 import org.rouyashiki.yukisu.ui.screen.FlashIt
+import androidx.compose.runtime.snapshotFlow
+import org.rouyashiki.yukisu.ui.theme.PersonalizationManager
 import kotlinx.coroutines.withContext
 import androidx.core.content.edit
 
@@ -142,19 +144,15 @@ object DataRefreshUtils {
 
     fun startSettingsMonitorCoroutine(
         scope: LifecycleCoroutineScope,
-        activity: MainActivity,
+        @Suppress("UNUSED_PARAMETER") activity: MainActivity,
         settingsStateFlow: MutableStateFlow<MainActivity.SettingsState>
     ) {
-        scope.launch(Dispatchers.IO) {
-            while (isActive) {
-                val prefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                val newState = MainActivity.SettingsState(
-                    isHideOtherInfo = prefs.getBoolean("is_hide_other_info", false)
-                )
+        scope.launch {
+            snapshotFlow { PersonalizationManager.config.isHideOtherInfo }.collect { hideOtherInfo ->
+                val newState = MainActivity.SettingsState(isHideOtherInfo = hideOtherInfo)
                 if (settingsStateFlow.value != newState) {
                     settingsStateFlow.value = newState
                 }
-                delay(5000) // 5s，减少轮询频率
             }
         }
     }

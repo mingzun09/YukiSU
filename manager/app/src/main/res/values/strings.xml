@@ -1198,4 +1198,79 @@
     <string name="fluid_cloud_capsule_failed" tools:ignore="MissingTranslation">Failed</string>
     <string name="fluid_cloud_action_title" tools:ignore="MissingTranslation">Module Action: %1$s</string>
     <string name="fluid_cloud_action_running" tools:ignore="MissingTranslation">Executing module script…</string>
+    <string name="personalization_summary" tools:ignore="MissingTranslation">Card style, layout density, Home, Module, and SuperUser display</string>
+    <string name="personalization_preview_title" tools:ignore="MissingTranslation">Live preview</string>
+    <string name="personalization_preview_subtitle" tools:ignore="MissingTranslation">Adjust any option below to apply changes across all pages instantly</string>
+    <string name="personalization_preview_module_name" tools:ignore="MissingTranslation">YukiSU Sample Module</string>
+    <string name="personalization_preview_module_desc" tools:ignore="MissingTranslation">This sample module description previews line folding, card corners, and layout density changes in real time across the Module page.</string>
+    <string name="personalization_section_global" tools:ignore="MissingTranslation">Global Style &amp; Structure</string>
+    <string name="personalization_card_corner_title" tools:ignore="MissingTranslation">Card corner style</string>
+    <string name="personalization_card_corner_summary" tools:ignore="MissingTranslation">Adjust corner curvature for cards and grouped panels</string>
+    <string name="personalization_corner_compact" tools:ignore="MissingTranslation">Compact 16dp</string>
+    <string name="personalization_corner_standard" tools:ignore="MissingTranslation">ColorOS 24dp</string>
+    <string name="personalization_corner_soft" tools:ignore="MissingTranslation">Soft 28dp</string>
+    <string name="personalization_density_title" tools:ignore="MissingTranslation">Layout density</string>
+    <string name="personalization_density_summary" tools:ignore="MissingTranslation">Controls card padding and vertical spacing across lists</string>
+    <string name="personalization_density_compact" tools:ignore="MissingTranslation">Compact</string>
+    <string name="personalization_density_standard" tools:ignore="MissingTranslation">Standard</string>
+    <string name="personalization_density_comfortable" tools:ignore="MissingTranslation">Comfortable</string>
+    <string name="personalization_card_outline_title" tools:ignore="MissingTranslation">Card hairline outline</string>
+    <string name="personalization_card_outline_summary" tools:ignore="MissingTranslation">Show crisp boundary strokes on cards in both light and dark modes</string>
+    <string name="personalization_navbar_style_title" tools:ignore="MissingTranslation">Bottom navigation style</string>
+    <string name="personalization_navbar_style_summary" tools:ignore="MissingTranslation">Switch between icons with text labels or minimal icon-only mode</string>
+    <string name="personalization_navbar_icon_label" tools:ignore="MissingTranslation">Icons &amp; labels</string>
+    <string name="personalization_navbar_icon_only" tools:ignore="MissingTranslation">Icons only</string>
+    <string name="personalization_start_tab_title" tools:ignore="MissingTranslation">Default start page</string>
+    <string name="personalization_start_tab_summary" tools:ignore="MissingTranslation">Initial tab opened on launch (falls back to Home if unavailable)</string>
+    <string name="personalization_section_home" tools:ignore="MissingTranslation">Home Customization</string>
+    <string name="personalization_home_custom_title" tools:ignore="MissingTranslation">Custom status card title</string>
+    <string name="personalization_home_custom_title_default" tools:ignore="MissingTranslation">Using default title (leave blank to restore)</string>
+    <string name="personalization_home_custom_title_hint" tools:ignore="MissingTranslation">Leave blank to use default title</string>
+    <string name="personalization_home_custom_slogan" tools:ignore="MissingTranslation">Custom status card slogan</string>
+    <string name="personalization_home_custom_slogan_default" tools:ignore="MissingTranslation">No slogan set (tap to customize)</string>
+    <string name="personalization_home_custom_slogan_hint" tools:ignore="MissingTranslation">Shown in the Home status card subtitle area</string>
+    <string name="personalization_home_card_order_title" tools:ignore="MissingTranslation">Home card order</string>
+    <string name="personalization_home_card_order_summary" tools:ignore="MissingTranslation">Reorder primary status, stats, and system info blocks on Home</string>
+    <string name="personalization_home_order_standard" tools:ignore="MissingTranslation">Standard</string>
+    <string name="personalization_home_order_info_first" tools:ignore="MissingTranslation">Info first</string>
+    <string name="personalization_home_order_stats_first" tools:ignore="MissingTranslation">Stats first</string>
+    <string name="personalization_home_show_quick_stats" tools:ignore="MissingTranslation">Show quick stats cards</string>
+    <string name="personalization_home_show_quick_stats_summary" tools:ignore="MissingTranslation">Show the 2-column SuperUser &amp; Module count tiles on Home</string>
+    <string name="personalization_home_hide_lkm_banner" tools:ignore="MissingTranslation">Hide LKM update reminder</string>
+    <string name="personalization_home_hide_lkm_banner_summary" tools:ignore="MissingTranslation">Hide the LKM update prompt banner on Home</string>
+    <string name="personalization_home_hide_vision_card" tools:ignore="MissingTranslation">Hide YukiSU Vision card</string>
+    <string name="personalization_home_hide_vision_card_summary" tools:ignore="MissingTranslation">Independently hide the YukiSU Vision card on Home</string>
+    <string name="personalization_home_hide_donate_card" tools:ignore="MissingTranslation">Hide Support Development card</string>
+    <string name="personalization_home_hide_donate_card_summary" tools:ignore="MissingTranslation">Independently hide the Support Development card on Home</string>
+    <string name="personalization_section_home_info" tools:ignore="MissingTranslation">Home System Info Items</string>
+    <string name="personalization_home_info_hide_kernel" tools:ignore="MissingTranslation">Hide kernel release</string>
+    <string name="personalization_home_info_hide_android" tools:ignore="MissingTranslation">Hide Android version</string>
+    <string name="personalization_home_info_hide_device" tools:ignore="MissingTranslation">Hide device model</string>
+    <string name="personalization_home_info_hide_manager" tools:ignore="MissingTranslation">Hide manager version</string>
+    <string name="personalization_home_info_hide_ksud" tools:ignore="MissingTranslation">Hide ksud daemon version</string>
+    <string name="personalization_home_info_hide_working_mode" tools:ignore="MissingTranslation">Hide working mode</string>
+    <string name="personalization_home_info_hide_selinux" tools:ignore="MissingTranslation">Hide SELinux status</string>
+    <string name="personalization_section_module" tools:ignore="MissingTranslation">Module Page Display</string>
+    <string name="personalization_module_show_author_version" tools:ignore="MissingTranslation">Show author &amp; version</string>
+    <string name="personalization_module_show_author_version_summary" tools:ignore="MissingTranslation">Show version and author lines below each module title</string>
+    <string name="personalization_module_show_id" tools:ignore="MissingTranslation">Show module ID tag</string>
+    <string name="personalization_module_show_id_summary" tools:ignore="MissingTranslation">Display the module directory ID badge in the tag row</string>
+    <string name="personalization_module_show_size" tools:ignore="MissingTranslation">Show module size tag</string>
+    <string name="personalization_module_show_size_summary" tools:ignore="MissingTranslation">Display storage size occupied by each module</string>
+    <string name="personalization_module_show_runtime_mount" tools:ignore="MissingTranslation">Show runtime &amp; mount tags</string>
+    <string name="personalization_module_show_runtime_mount_summary" tools:ignore="MissingTranslation">Display Zygisk / Native runtime and mount strategy badges</string>
+    <string name="personalization_section_superuser" tools:ignore="MissingTranslation">SuperUser Page Display</string>
+    <string name="personalization_su_hide_package_name" tools:ignore="MissingTranslation">Hide app package names</string>
+    <string name="personalization_su_hide_package_name_summary" tools:ignore="MissingTranslation">Minimal view showing only app names and permission status</string>
+    <string name="personalization_su_hide_category_bar" tools:ignore="MissingTranslation">Hide quick category filter bar</string>
+    <string name="personalization_su_hide_category_bar_summary" tools:ignore="MissingTranslation">Hide the top category chips (categories remain accessible from the menu)</string>
+    <string name="personalization_su_hide_status_badges" tools:ignore="MissingTranslation">Hide status badges</string>
+    <string name="personalization_su_hide_status_badges_summary" tools:ignore="MissingTranslation">Hide ROOT, UMOUNT, CUSTOM, and DEFAULT badges on app items</string>
+    <string name="personalization_su_enable_swipe_actions" tools:ignore="MissingTranslation">Enable swipe quick actions</string>
+    <string name="personalization_su_enable_swipe_actions_summary" tools:ignore="MissingTranslation">Swipe left or right on app rows for quick Root / Umount toggles</string>
+    <string name="personalization_reset_all" tools:ignore="MissingTranslation">Reset all personalization settings</string>
+    <string name="personalization_reset_confirm_title" tools:ignore="MissingTranslation">Reset personalization?</string>
+    <string name="personalization_reset_confirm_message" tools:ignore="MissingTranslation">All layout, Home, Module, and SuperUser personalization preferences will be restored to ColorOS 17 defaults immediately.</string>
+    <string name="personalization_reset_confirm_action" tools:ignore="MissingTranslation">Reset</string>
+    <string name="personalization_reset_done" tools:ignore="MissingTranslation">Personalization settings reset to defaults</string>
 </resources>
