@@ -146,23 +146,14 @@ void superkey_init(void)
 	pr_info("superkey: no superkey configured\n");
 }
 
-int superkey_authenticate(const char __user *user_key)
+int superkey_authenticate(const char *key)
 {
-	char key[SUPERKEY_MAX_LEN + 1] = {0};
-	long len;
-
-	if (!user_key)
-		return 0;
-
-	len = strncpy_from_user(key, user_key, SUPERKEY_MAX_LEN);
-	if (len <= 0)
-		return 0;
-
-	key[SUPERKEY_MAX_LEN] = '\0';
+	if (!key || !key[0])
+		return -EINVAL;
 
 	if (!verify_superkey(key)) {
 		superkey_on_auth_fail();
-		return 0;
+		return -EACCES;
 	}
 
 	superkey_on_auth_success(current_uid().val);

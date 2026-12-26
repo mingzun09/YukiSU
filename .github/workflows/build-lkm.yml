@@ -7,6 +7,16 @@ on:
         required: false
         default: false
         type: boolean
+      manager_sign_size:
+        description: 'Optional extra trusted manager DER certificate size (e.g. 0x30c)'
+        required: false
+        default: ''
+        type: string
+      manager_sign_hash:
+        description: 'Optional extra trusted manager DER certificate SHA-256 hex digest'
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
     inputs:
       yukizygisk:
@@ -14,6 +24,16 @@ on:
         required: false
         default: false
         type: boolean
+      manager_sign_size:
+        description: 'Optional extra trusted manager DER certificate size (e.g. 0x30c)'
+        required: false
+        default: ''
+        type: string
+      manager_sign_hash:
+        description: 'Optional extra trusted manager DER certificate SHA-256 hex digest'
+        required: false
+        default: ''
+        type: string
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
   ANDROID_NDK_VERSION: "30.0.16248370"
@@ -101,3 +121,5 @@ jobs:
       kmi: ${{ matrix.kmi }}
       yukizygisk: ${{ inputs.yukizygisk }}
       skip_native_stub_check: true
+      manager_sign_size: ${{ inputs.manager_sign_size }}
+      manager_sign_hash: ${{ inputs.manager_sign_hash }}

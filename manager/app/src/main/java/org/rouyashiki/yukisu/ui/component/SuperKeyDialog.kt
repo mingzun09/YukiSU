@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -157,6 +159,7 @@ fun SuperKeyDialog(
             } catch (_: Exception) {
             }
         } else {
+            superKeyState.clearText()
             isLoading = false
             errorMessage = null
         }
@@ -170,6 +173,34 @@ fun SuperKeyDialog(
         }
     }
 
+    val submitAuth: () -> Unit = {
+        if (!isLoading) {
+            val keyToSubmit = superKeyState.text.toString()
+            if (keyToSubmit.isBlank()) {
+                errorMessage = emptyKeyMessage
+            } else {
+                keyboardController?.hide()
+                isLoading = true
+                scope.launch {
+                    try {
+                        val success = onAuthenticate(keyToSubmit)
+                        if (success) {
+                            val result = SuperKeyAuthResult.Success(keyToSubmit)
+                            state.submitResult(result)
+                            onResult(result)
+                        } else {
+                            errorMessage = authFailedMessage
+                            isLoading = false
+                        }
+                    } catch (e: Exception) {
+                        errorMessage = e.message ?: authFailedMessage
+                        isLoading = false
+                    }
+                }
+            }
+        }
+    }
+
     YukiDialog(
         visible = state.isVisible,
         title = title,
@@ -177,29 +208,7 @@ fun SuperKeyDialog(
         onDismissRequest = cancelAction,
         confirmText = stringResource(id = R.string.superkey_authenticate),
         confirmEnabled = !isLoading && superKeyInput.isNotBlank(),
-        onConfirm = {
-            if (superKeyInput.isBlank()) {
-                errorMessage = emptyKeyMessage
-                return@YukiDialog
-            }
-            isLoading = true
-            scope.launch {
-                try {
-                    val success = onAuthenticate(superKeyInput)
-                    if (success) {
-                        val result = SuperKeyAuthResult.Success(superKeyInput)
-                        state.submitResult(result)
-                        onResult(result)
-                    } else {
-                        errorMessage = authFailedMessage
-                        isLoading = false
-                    }
-                } catch (e: Exception) {
-                    errorMessage = e.message ?: authFailedMessage
-                    isLoading = false
-                }
-            }
-        },
+        onConfirm = submitAuth,
         dismissText = stringResource(id = android.R.string.cancel),
         onDismissAction = cancelAction,
         properties = DialogProperties(
@@ -218,11 +227,11 @@ fun SuperKeyDialog(
             if (isLoading) {
                 YukiLoadingIndicator(size = 24.dp)
             } else {
-                Icon(
-                    imageVector = Icons.Default.Key,
+                CouiIcon(
+                    imageVector = CouiIcons.Filled.ShieldKey,
                     contentDescription = null,
                     modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = CouiTheme.colorScheme.controlAccent,
                 )
             }
             OutlinedSecureTextField(
@@ -241,7 +250,7 @@ fun SuperKeyDialog(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done,
                 ),
-                onKeyboardAction = { keyboardController?.hide() },
+                onKeyboardAction = { submitAuth() },
                 trailingIcon = {
                     IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                         Icon(

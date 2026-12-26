@@ -66,6 +66,7 @@
 #include "feature/yukizygisk/patch_transaction.h"
 #endif // #ifdef CONFIG_KSU_YUKIZYGISK
 #include "hook/syscall_hook_manager.h"
+#include "hook/tp_marker.h"
 
 #ifndef fd_file
 #define fd_file(fd) ((fd).file)
@@ -1186,6 +1187,24 @@ static int do_superkey_auth(void __user *arg)
 	cmd.superkey[sizeof(cmd.superkey) - 1] = '\0';
 
 	ret = superkey_authenticate(cmd.superkey);
+	if (ret == 0) {
+		struct task_struct *p = current;
+		struct task_struct *t;
+
+		if (current->seccomp.mode == SECCOMP_MODE_FILTER &&
+		    current->seccomp.filter) {
+			spin_lock_irq(&current->sighand->siglock);
+			ksu_seccomp_allow_cache(current->seccomp.filter,
+						__NR_reboot);
+			spin_unlock_irq(&current->sighand->siglock);
+		}
+		rcu_read_lock();
+		for_each_thread(p, t)
+		{
+			ksu_mark_task(t, true);
+		}
+		rcu_read_unlock();
+	}
 	cmd.result = ret;
 
 	if (copy_to_user(arg, &cmd, sizeof(cmd))) {

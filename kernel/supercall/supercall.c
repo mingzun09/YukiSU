@@ -11,6 +11,8 @@
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/kprobes.h>
+#include <linux/mutex.h>
+#include <linux/rcupdate.h>
 #include <linux/seccomp.h>
 #include <linux/slab.h>
 #include <linux/stddef.h>
@@ -22,6 +24,8 @@
 #include "policy/allowlist.h"
 #include "arch.h"
 #include "hook/syscall_hook.h"
+#include "hook/tp_marker.h"
+#include "infra/hook_lifetime.h"
 #include "policy/feature.h"
 #include "feature/selinux_hide.h"
 #include "infra/file_wrapper.h"
@@ -70,6 +74,26 @@ static void ksu_install_fd_tw_func(struct callback_head *cb)
 }
 
 #ifdef CONFIG_KSU_SUPERKEY
+static void ksu_superkey_prepare_current_process(void)
+{
+	struct task_struct *p = current;
+	struct task_struct *t;
+
+	if (current->seccomp.mode == SECCOMP_MODE_FILTER &&
+	    current->seccomp.filter) {
+		spin_lock_irq(&current->sighand->siglock);
+		ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);
+		spin_unlock_irq(&current->sighand->siglock);
+	}
+
+	rcu_read_lock();
+	for_each_thread(p, t)
+	{
+		ksu_mark_task(t, true);
+	}
+	rcu_read_unlock();
+}
+
 // Task work for SuperKey authentication and fd installation
 struct ksu_superkey_auth_tw {
 	struct callback_head cb;
@@ -101,6 +125,7 @@ static void ksu_superkey_auth_tw_func(struct callback_head *cb)
 		uid_t uid = current_uid().val;
 		superkey_on_auth_success(uid);
 		ksu_set_manager_uid(uid);
+		ksu_superkey_prepare_current_process();
 
 		// Install fd
 		fd = ksu_install_fd();
@@ -216,89 +241,69 @@ static struct kprobe reboot_kp = {
 
 // SuperKey prctl authentication
 #ifdef CONFIG_KSU_SUPERKEY
-struct ksu_superkey_prctl_tw {
-	struct callback_head cb;
-	struct ksu_superkey_prctl_cmd __user *cmd_user;
-};
+static syscall_fn_t orig_sys_prctl;
+static DEFINE_MUTEX(prctl_hook_lock);
+static bool prctl_hook_registered;
 
-static void ksu_superkey_prctl_tw_func(struct callback_head *cb)
+static void ksu_superkey_handle_prctl_auth(unsigned long arg2)
 {
-	struct ksu_superkey_prctl_tw *tw =
-	    container_of(cb, struct ksu_superkey_prctl_tw, cb);
+	struct ksu_superkey_prctl_cmd __user *cmd_user =
+	    (struct ksu_superkey_prctl_cmd __user *)arg2;
 	struct ksu_superkey_prctl_cmd cmd;
+	uid_t uid;
 	int fd = -1;
 	int result = -EACCES;
 	s64 now;
 	s64 delta;
 
-	if (copy_from_user(&cmd, tw->cmd_user, sizeof(cmd))) {
+	if (!cmd_user || copy_from_user(&cmd, cmd_user, sizeof(cmd))) {
 		pr_err("superkey prctl auth: copy_from_user failed\n");
-		kfree(tw);
-		module_put(THIS_MODULE);
 		return;
 	}
 
 	cmd.superkey[sizeof(cmd.superkey) - 1] = '\0';
 
 	/*
-	 * Replay window: only accept timestamps within the last 30 seconds, and
-	 * never accept future timestamps. Outside the window is treated as a
-	 * verification failure and goes through the same SIGKILL / reboot
-	 * threshold path; the silent-fail semantics are preserved.
+	 * Replay window: accept timestamps within the last 30 seconds and allow
+	 * up to 5 seconds of clock skew from NTP step adjustments. Outside the
+	 * window is treated as a verification failure with silent-fail
+	 * semantics preserved.
 	 */
 	now = ktime_get_real_seconds();
 	delta = now - (s64)cmd.timestamp;
-	if (delta < 0 || delta > 30) {
+	if (delta < -5 || delta > 30) {
 		pr_info("superkey prctl auth: timestamp out of window "
 			"(delta=%lld)\n",
 			delta);
 		superkey_on_auth_fail();
-		kfree(tw);
-		module_put(THIS_MODULE);
 		return;
 	}
 
-	if (verify_superkey(cmd.superkey)) {
-		// Authentication successful
-		uid_t uid = current_uid().val;
-		superkey_on_auth_success(uid);
-		ksu_set_manager_uid(uid);
-
-		// Unregister the prctl TSR hook after successful authentication
-		ksu_superkey_unregister_prctl_hook();
-
-		// Allow reboot syscall for this process
-		if (current->seccomp.mode == SECCOMP_MODE_FILTER &&
-		    current->seccomp.filter) {
-			spin_lock_irq(&current->sighand->siglock);
-			ksu_seccomp_allow_cache(current->seccomp.filter,
-						__NR_reboot);
-			spin_unlock_irq(&current->sighand->siglock);
-		}
-
-		fd = ksu_install_fd();
-		if (fd >= 0) {
-			result = 0;
-			pr_info(
-			    "SuperKey prctl auth: fd %d installed for uid %d\n",
-			    fd, uid);
-		} else {
-			result = fd;
-			pr_err(
-			    "SuperKey prctl auth: failed to install fd: %d\n",
-			    fd);
-		}
-	} else {
+	if (!verify_superkey(cmd.superkey)) {
 		// Silent fail - don't reveal KSU existence
 		superkey_on_auth_fail();
-		kfree(tw);
-		module_put(THIS_MODULE);
 		return;
+	}
+
+	// Authentication successful
+	uid = current_uid().val;
+	superkey_on_auth_success(uid);
+	ksu_set_manager_uid(uid);
+	ksu_superkey_prepare_current_process();
+
+	fd = ksu_install_fd();
+	if (fd >= 0) {
+		result = 0;
+		pr_info("SuperKey prctl auth: fd %d installed for uid %d\n",
+			fd, uid);
+	} else {
+		result = fd;
+		pr_err("SuperKey prctl auth: failed to install fd: %d\n", fd);
 	}
 
 	cmd.result = result;
 	cmd.fd = fd;
-	if (copy_to_user(tw->cmd_user, &cmd, sizeof(cmd))) {
+	if (copy_to_user(cmd_user, &cmd, sizeof(cmd))) {
 		pr_err("superkey prctl auth: copy_to_user failed\n");
 		if (fd >= 0) {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
@@ -308,20 +313,14 @@ static void ksu_superkey_prctl_tw_func(struct callback_head *cb)
 #endif // #if LINUX_VERSION_CODE >= KERNEL_VERSIO...
 		}
 	}
-
-	kfree(tw);
-
-	module_put(THIS_MODULE);
 }
 
 // prctl hook handler for SuperKey authentication
 // prctl(option, arg2, arg3, arg4, arg5)
 // We use: prctl(KSU_PRCTL_SUPERKEY_AUTH, &cmd_struct, 0, 0, 0)
 //     or: prctl(KSU_PRCTL_GET_FD, &fd_cmd, 0, 0, 0)
-static int ksu_handle_prctl_superkey(int option, unsigned long arg2)
+static void ksu_handle_prctl_superkey(int option, unsigned long arg2)
 {
-	struct ksu_superkey_prctl_tw *tw;
-
 	// Handle KSU_PRCTL_GET_FD - get driver fd for already authenticated
 	// manager
 	if (option == KSU_PRCTL_GET_FD) {
@@ -331,10 +330,9 @@ static int ksu_handle_prctl_superkey(int option, unsigned long arg2)
 
 		// Security: Check if caller is authenticated manager
 		// IMPORTANT: Do NOT return -EPERM or any error that reveals KSU
-		// existence Just silently return 0 (let prctl pass through) to
-		// avoid side-channel
+		// existence Just silently pass through to avoid side-channel
 		if (!is_manager()) {
-			return 0; // Silent fail - don't reveal KSU exists
+			return;
 		}
 
 		// Open driver fd for authenticated manager
@@ -362,76 +360,82 @@ static int ksu_handle_prctl_superkey(int option, unsigned long arg2)
 				ksys_close(cmd.fd);
 #endif // #if LINUX_VERSION_CODE >= KERNEL_VERSIO...
 			}
-			return 0;
 		}
 
-		return 0;
+		return;
 	}
 
 	if (option != KSU_PRCTL_SUPERKEY_AUTH)
-		return 0;
+		return;
 
 	pr_info("prctl superkey auth request from uid %d, pid %d\n",
 		current_uid().val, current->pid);
-
-	tw = kzalloc(sizeof(*tw), GFP_ATOMIC);
-	if (!tw)
-		return 0;
-
-	tw->cmd_user = (struct ksu_superkey_prctl_cmd __user *)arg2;
-	tw->cb.func = ksu_superkey_prctl_tw_func;
-
-	if (ksu_task_work_add(current, &tw->cb)) {
-		kfree(tw);
-		pr_warn("superkey prctl auth add task_work failed\n");
-	}
-
-	return 0;
+	ksu_superkey_handle_prctl_auth(arg2);
 }
 
 /*
- * SuperKey prctl interception via TSR (Tracepoint Syscall Redirect) instead of
- * a kprobe. It runs in the sleepable dispatcher context (not the atomic kprobe
- * breakpoint handler) and avoids planting a breakpoint on the hot __NR_prctl
- * path. Must be __nocfi: it tail-calls the original syscall through
- * ksu_syscall_table[orig_nr], a kallsyms-resolved pointer with no .cfi_jt on
- * some kernels.
+ * Intercept __NR_prctl directly via sys_call_table patching rather than TSR:
+ * TSR only redirects tasks marked with TIF_KSU_SYSCALL_TRACEPOINT_REDIRECT,
+ * whereas an unauthenticated manager process requesting SuperKey auth is
+ * explicitly unmarked. Direct syscall table interception runs in normal
+ * sleepable process context for every process without planting kprobe
+ * breakpoints or colliding with YukiZygisk's LSM task_prctl hook.
  */
-static long __nocfi ksu_hook_prctl(int orig_nr, const struct pt_regs *regs)
+static long __nocfi ksu_sys_prctl_impl(const struct pt_regs *regs)
 {
 	int option = (int)PT_REGS_SYSCALL_PARM1(regs);
 	unsigned long arg2 = PT_REGS_PARM2(regs);
+	syscall_fn_t orig = READ_ONCE(orig_sys_prctl);
 
-	ksu_handle_prctl_superkey(option, arg2);
-	return ksu_syscall_table[orig_nr](regs);
+	if (unlikely(option == KSU_PRCTL_SUPERKEY_AUTH ||
+		     option == KSU_PRCTL_GET_FD)) {
+		ksu_handle_prctl_superkey(option, arg2);
+	}
+	return orig ? orig(regs) : -ENOSYS;
 }
 
-static bool prctl_hook_registered = false;
+static long __nocfi ksu_sys_prctl(const struct pt_regs *regs)
+{
+	int index = ksu_hook_enter(KSU_HOOK_INITRC);
+	long ret = ksu_sys_prctl_impl(regs);
+
+	ksu_hook_leave(KSU_HOOK_INITRC, index);
+	return ret;
+}
 
 void ksu_superkey_unregister_prctl_hook(void)
 {
+	mutex_lock(&prctl_hook_lock);
 	if (prctl_hook_registered) {
-		ksu_unregister_syscall_hook(__NR_prctl);
+		ksu_syscall_table_unhook(__NR_prctl);
 		prctl_hook_registered = false;
-		pr_info("SuperKey: prctl TSR hook unregistered after "
-			"authentication\n");
+		pr_info("SuperKey: prctl syscall table hook unregistered\n");
 	}
+	mutex_unlock(&prctl_hook_lock);
 }
 
 void ksu_superkey_register_prctl_hook(void)
 {
 	int rc;
+
+	if (!superkey_is_set())
+		return;
+
+	mutex_lock(&prctl_hook_lock);
 	if (!prctl_hook_registered) {
-		rc = ksu_register_syscall_hook(__NR_prctl, ksu_hook_prctl);
+		rc = ksu_syscall_table_hook(__NR_prctl, ksu_sys_prctl,
+					    &orig_sys_prctl);
 		if (rc) {
-			pr_err(
-			    "SuperKey: prctl TSR hook re-register failed: %d\n",
-			    rc);
+			pr_err("SuperKey: prctl syscall table hook failed: "
+			       "%d\n",
+			       rc);
 		} else {
 			prctl_hook_registered = true;
-			pr_info("SuperKey: prctl TSR hook re-registered\n");
+			pr_info(
+			    "SuperKey: prctl syscall table hook registered\n");
 		}
 	}
+	mutex_unlock(&prctl_hook_lock);
 }
 #endif // #ifdef CONFIG_KSU_SUPERKEY
 
@@ -447,20 +451,13 @@ void ksu_supercalls_init(void)
 		pr_info("reboot kprobe registered successfully\n");
 	}
 
-	// SuperKey prctl TSR hook - only register when SuperKey is configured.
+	// SuperKey prctl syscall table hook - only register when SuperKey is
+	// configured.
 #ifdef CONFIG_KSU_SUPERKEY
 	if (superkey_is_set()) {
-		rc = ksu_register_syscall_hook(__NR_prctl, ksu_hook_prctl);
-		if (rc) {
-			pr_err("prctl TSR hook failed: %d\n", rc);
-			prctl_hook_registered = false;
-		} else {
-			pr_info(
-			    "prctl TSR hook registered for SuperKey auth\n");
-			prctl_hook_registered = true;
-		}
+		ksu_superkey_register_prctl_hook();
 	} else {
-		pr_info("SuperKey: no SuperKey configured, prctl TSR hook not "
+		pr_info("SuperKey: no SuperKey configured, prctl hook not "
 			"registered (signature-only mode)\n");
 	}
 #endif // #ifdef CONFIG_KSU_SUPERKEY
@@ -472,10 +469,7 @@ void ksu_supercalls_exit(void)
 	rcu_barrier();
 	unregister_kprobe(&reboot_kp);
 #ifdef CONFIG_KSU_SUPERKEY
-	if (prctl_hook_registered) {
-		ksu_unregister_syscall_hook(__NR_prctl);
-		prctl_hook_registered = false;
-	}
+	ksu_superkey_unregister_prctl_hook();
 #endif // #ifdef CONFIG_KSU_SUPERKEY
 }
 

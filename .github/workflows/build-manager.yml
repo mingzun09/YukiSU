@@ -45,32 +45,81 @@ jobs:
       keystore: ${{ steps.gen.outputs.keystore }}
       keystore_password: ${{ steps.gen.outputs.keystore_password }}
       key_password: ${{ steps.gen.outputs.key_password }}
+      sign_size: ${{ steps.gen.outputs.sign_size }}
+      sign_hash: ${{ steps.gen.outputs.sign_hash }}
     steps:
-      - name: Generate temporary keystore
+      - name: Prepare signing keystore and certificate digest
         id: gen
+        env:
+          PROD_KEYSTORE: ${{ secrets.KEYSTORE }}
+          PROD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          PROD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          PROD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KEYSTORE_PASSWORD=$(openssl rand -hex 32)
-          KEY_PASSWORD=$(openssl rand -hex 32)
-          echo "keystore_password=$KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
-          echo "key_password=$KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          umask 077
+          if [ -n "$PROD_KEYSTORE" ]; then
+            echo "$PROD_KEYSTORE" | base64 -d > signing.jks
+            KS_FILE="signing.jks"
+            KS_ALIAS="$PROD_KEY_ALIAS"
+            KS_PASS="$PROD_KEYSTORE_PASSWORD"
+            echo "keystore=" >> "$GITHUB_OUTPUT"
+            echo "keystore_password=" >> "$GITHUB_OUTPUT"
+            echo "key_password=" >> "$GITHUB_OUTPUT"
+          else
+            KEYSTORE_PASSWORD=$(openssl rand -hex 32)
+            KEY_PASSWORD=$(openssl rand -hex 32)
+            echo "keystore_password=$KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_password=$KEY_PASSWORD" >> "$GITHUB_OUTPUT"
 
-          keytool -genkeypair \
-            -alias ci-key \
-            -keyalg RSA -keysize 2048 \
-            -validity 1 \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -dname "CN=YukiSU CI Build" \
-            -storetype JKS \
-            -keystore ci-key.jks
+            keytool -genkeypair \
+              -alias ci-key \
+              -keyalg RSA -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              -dname "CN=YukiSU CI Build" \
+              -storetype JKS \
+              -keystore ci-key.jks
 
-          echo "keystore=$(base64 -w 0 ci-key.jks)" >> "$GITHUB_OUTPUT"
+            echo "keystore=$(base64 -w 0 ci-key.jks)" >> "$GITHUB_OUTPUT"
+            KS_FILE="ci-key.jks"
+            KS_ALIAS="ci-key"
+            KS_PASS="$KEYSTORE_PASSWORD"
+          fi
+
+          keytool -exportcert \
+            -keystore "$KS_FILE" \
+            -alias "$KS_ALIAS" \
+            -storepass "$KS_PASS" \
+            -file cert.der
+
+          CERT_BYTES=$(wc -c < cert.der | tr -d '[:space:]')
+          if [ "$CERT_BYTES" -le 0 ] || [ "$CERT_BYTES" -gt 1024 ]; then
+            echo "Certificate DER size $CERT_BYTES out of supported range (1..1024)" >&2
+            exit 1
+          fi
+          SIGN_SIZE=$(printf '0x%x' "$CERT_BYTES")
+          SIGN_HASH=$(sha256sum cert.der | awk '{print tolower($1)}')
+          echo "Manager signing cert: size=$SIGN_SIZE hash=$SIGN_HASH"
+
+          if [ "$SIGN_HASH" = "45bd30fe301b6a6ff798e0ae930606d5f443c16f078a95ec9d82d326498ed1c3" ] || \
+             [ "$SIGN_HASH" = "39559b380d4c0191eed81b7eba61533b6a2f247bc55bceba4259e983673f58b7" ]; then
+            echo "sign_size=" >> "$GITHUB_OUTPUT"
+            echo "sign_hash=" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign_size=$SIGN_SIZE" >> "$GITHUB_OUTPUT"
+            echo "sign_hash=$SIGN_HASH" >> "$GITHUB_OUTPUT"
+          fi
 
   build-lkm:
+    needs: [generate-key]
     uses: ./.github/workflows/build-lkm.yml
     secrets: inherit
     with:
       yukizygisk: true
+      manager_sign_size: ${{ needs.generate-key.outputs.sign_size }}
+      manager_sign_hash: ${{ needs.generate-key.outputs.sign_hash }}
 
   build-ksuinit:
     uses: ./.github/workflows/ksuinit.yml

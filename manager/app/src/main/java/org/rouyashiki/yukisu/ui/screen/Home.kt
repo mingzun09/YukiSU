@@ -233,11 +233,19 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                     }
                 }
 
-                // 检查内核是否配置了 SuperKey / 签名（异步，避免阻塞主线程）
-                val isSuperKeyConfigured by produceState(initialValue = false) {
+                // 检查内核是否配置了 SuperKey / 签名（异步，避免阻塞主线程；认证状态变化后自动重查）
+                val isSuperKeyConfigured by produceState(
+                    initialValue = false,
+                    key1 = superKeyAuthSuccess,
+                    key2 = viewModel.systemStatus.isManager,
+                ) {
                     value = withContext(Dispatchers.IO) { Natives.isSuperKeyConfigured() }
                 }
-                val isSignatureOk by produceState(initialValue = false) {
+                val isSignatureOk by produceState(
+                    initialValue = false,
+                    key1 = superKeyAuthSuccess,
+                    key2 = viewModel.systemStatus.isManager,
+                ) {
                     value = withContext(Dispatchers.IO) { Natives.isSignatureOk() }
                 }
                 SuperKeyDialog(

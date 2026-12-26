@@ -523,9 +523,11 @@ bool authenticate_superkey(const char *superkey) {
   long ret = prctl(KSU_PRCTL_SUPERKEY_AUTH, &prctl_cmd, 0, 0, 0);
   (void)ret;
 
-  // Give task_work more time to execute
-  // task_work runs asynchronously, need to wait for completion
-  usleep(50000); // 50ms
+  // Newer kernels handle SuperKey prctl synchronously; keep a brief grace wait
+  // for older kernels that defer verification via task_work.
+  if (prctl_cmd.result != 0 || prctl_cmd.fd < 0) {
+    usleep(50000); // 50ms
+  }
 
   LogDebug("authenticate_superkey: prctl ret=%ld, cmd.result=%d, cmd.fd=%d",
            ret, prctl_cmd.result, prctl_cmd.fd);

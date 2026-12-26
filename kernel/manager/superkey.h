@@ -38,7 +38,7 @@ static inline bool superkey_is_signature_bypassed(void)
 }
 
 void superkey_init(void);
-int superkey_authenticate(const char __user *user_key);
+int superkey_authenticate(const char *key);
 void superkey_set_manager_uid(uid_t uid);
 bool superkey_is_manager(void);
 void superkey_invalidate(void);

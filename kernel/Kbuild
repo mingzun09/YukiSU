@@ -293,4 +293,12 @@ ccflags-y += -DKSU_MANAGER_PACKAGE=\"$(KSU_MANAGER_PACKAGE)\"
 $(info -- YukiSU Manager package name: $(KSU_MANAGER_PACKAGE))
 endif
 
+ifneq ($(KSU_CUSTOM_MANAGER_SIZE),)
+ifneq ($(KSU_CUSTOM_MANAGER_HASH),)
+ccflags-y += -DKSU_CUSTOM_MANAGER_SIZE=$(KSU_CUSTOM_MANAGER_SIZE)
+ccflags-y += -DKSU_CUSTOM_MANAGER_HASH=\"$(KSU_CUSTOM_MANAGER_HASH)\"
+$(info -- YukiSU custom manager signature: size=$(KSU_CUSTOM_MANAGER_SIZE) hash=$(KSU_CUSTOM_MANAGER_HASH))
+endif
+endif
+
 # Keep a new line here!! Because someone may append config

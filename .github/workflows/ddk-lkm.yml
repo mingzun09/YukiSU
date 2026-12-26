@@ -22,6 +22,16 @@ on:
         required: false
         default: false
         type: boolean
+      manager_sign_size:
+        description: 'Optional extra trusted manager DER certificate size (e.g. 0x30c)'
+        required: false
+        default: ''
+        type: string
+      manager_sign_hash:
+        description: 'Optional extra trusted manager DER certificate SHA-256 hex digest'
+        required: false
+        default: ''
+        type: string
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -116,6 +126,10 @@ jobs:
           echo "YukiZygisk kernel hooks: enabled"
         else
           echo "YukiZygisk kernel hooks: disabled"
+        fi
+        if [ -n "${{ inputs.manager_sign_size }}" ] && [ -n "${{ inputs.manager_sign_hash }}" ]; then
+          make_args+=("KSU_CUSTOM_MANAGER_SIZE=${{ inputs.manager_sign_size }}" "KSU_CUSTOM_MANAGER_HASH=${{ inputs.manager_sign_hash }}")
+          echo "Custom manager signature: size=${{ inputs.manager_sign_size }} hash=${{ inputs.manager_sign_hash }}"
         fi
 
         make clean

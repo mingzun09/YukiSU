@@ -221,15 +221,15 @@ int __init kernelsu_init(void)
 	ksu_yukizygisk_init();
 #endif // #ifdef CONFIG_KSU_YUKIZYGISK
 
+#ifdef CONFIG_KSU_SUPERKEY
+	superkey_init();
+#endif // #ifdef CONFIG_KSU_SUPERKEY
+
 	ksu_supercalls_init();
 	ksu_app_profile_init();
 #ifndef CONFIG_KSU_DISABLE_MANAGER
 	ksu_dynamic_manager_init();
 #endif // #ifndef CONFIG_KSU_DISABLE_MANAGER
-
-#ifdef CONFIG_KSU_SUPERKEY
-	superkey_init();
-#endif // #ifdef CONFIG_KSU_SUPERKEY
 
 	yukisu_custom_config_init();
 
