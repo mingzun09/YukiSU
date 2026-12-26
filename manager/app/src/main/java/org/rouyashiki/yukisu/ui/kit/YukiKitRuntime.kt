@@ -93,14 +93,18 @@ fun Modifier.yukiVerticalScroll(
 }
 
 /**
- * Coordinates [com.itos.coui.scroll.CouiOverscrollEffect] with a collapsible [YukiAppBarScrollBehavior]:
- * on the exact frame an upward scroll/fling reaches `scroll == 0` while the large top bar is still
- * collapsed (`collapsedFraction > 0.001f`), skip premature top-edge overfling bounce so the leftover
- * momentum flows cleanly into `LargeTopAppBar` expansion first, eliminating the double-spring jerk.
+ * Coordinates [com.itos.coui.scroll.CouiOverscrollEffect] with top-edge policies:
+ * - When [allowTopOverscroll] is false (e.g. Module / SuperUser pull-to-refresh lists), disables
+ *   top-edge drag & fling spring bounce so reaching item 0 stops crisply with zero jank while
+ *   retaining bottom-edge spring bounce.
+ * - When [scrollBehavior] is supplied on collapsible top-bar pages, skips premature top-edge
+ *   overfling while the large top bar is still collapsed (`collapsedFraction > 0.001f`) so the
+ *   top bar smoothly expands first without a double-spring jerk.
  */
 private class TopBarCoordinatedOverscrollEffect(
     private val delegate: OverscrollEffect,
-    private val scrollBehavior: YukiAppBarScrollBehavior,
+    private val scrollBehavior: YukiAppBarScrollBehavior?,
+    private val allowTopOverscroll: Boolean,
 ) : OverscrollEffect {
     override val isInProgress: Boolean get() = delegate.isInProgress
     override val node: DelegatableNode get() = delegate.node
@@ -110,8 +114,10 @@ private class TopBarCoordinatedOverscrollEffect(
         source: NestedScrollSource,
         performScroll: (Offset) -> Offset,
     ): Offset {
-        if (delta.y > 0f && !delegate.isInProgress && scrollBehavior.collapsedFraction > 0.001f) {
-            return performScroll(delta)
+        if (delta.y > 0f && !delegate.isInProgress) {
+            if (!allowTopOverscroll || (scrollBehavior != null && scrollBehavior.collapsedFraction > 0.001f)) {
+                return performScroll(delta)
+            }
         }
         return delegate.applyToScroll(delta, source, performScroll)
     }
@@ -120,6 +126,10 @@ private class TopBarCoordinatedOverscrollEffect(
         velocity: Velocity,
         performFling: suspend (Velocity) -> Velocity,
     ) {
+        if (!allowTopOverscroll && velocity.y > 0f && !delegate.isInProgress) {
+            val _ = performFling(velocity)
+            return
+        }
         delegate.applyToFling(velocity, performFling)
     }
 }
@@ -127,16 +137,20 @@ private class TopBarCoordinatedOverscrollEffect(
 /**
  * Independent ColorOS 17 LazyColumn/LazyGrid overscroll effect.
  * Pass [scrollBehavior] on pages with [YukiCollapsibleTopAppBar] so top-bar expansion and
- * top-edge spring bounce never fight each other at `scroll == 0`.
+ * top-edge spring bounce never fight each other at `scroll == 0`, or set [allowTopOverscroll]
+ * to `false` on dense pull-to-refresh lists (Module / SuperUser) to eliminate top-edge bounce jank.
  */
 @Composable
 fun rememberYukiLazyOverscroll(
     scrollBehavior: YukiAppBarScrollBehavior? = null,
+    allowTopOverscroll: Boolean = true,
 ): OverscrollEffect? {
     if (!canUseCouiDisplayEffects()) return null
     val base = rememberCouiOverscrollEffect()
-    return if (scrollBehavior != null) {
-        remember(base, scrollBehavior) { TopBarCoordinatedOverscrollEffect(base, scrollBehavior) }
+    return if (scrollBehavior != null || !allowTopOverscroll) {
+        remember(base, scrollBehavior, allowTopOverscroll) {
+            TopBarCoordinatedOverscrollEffect(base, scrollBehavior, allowTopOverscroll)
+        }
     } else {
         base
     }

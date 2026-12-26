@@ -372,7 +372,7 @@ private fun SuperUserContent(
     navigator: DestinationsNavigator,
     scope: CoroutineScope,
 ) {
-    val overscroll = rememberYukiLazyOverscroll()
+    val overscroll = rememberYukiLazyOverscroll(allowTopOverscroll = false)
     val categoryTabs = AppCategory.entries.map { category ->
         val count = appCounts[category] ?: 0
         YukiChipTabOption(

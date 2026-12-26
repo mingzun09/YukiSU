@@ -32,6 +32,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -318,12 +319,17 @@ fun YukiPageScaffold(
     val sharedHost = LocalSharedPageBackdropHost.current
     val isPrimaryTabHost = LocalIsPrimaryTabHost.current
     val isActivePage = LocalIsActivePage.current
-    val isTabPlaced = LocalIsTabPlaced.current
     val contentTransitionModifier = LocalTabContentTransitionModifier.current
-    val recordBackdrop = blurEnabled && isTabPlaced
+    // Keep .couiBackdrop attached on hidden unplaced primary tabs (layout(0,0) skips draw so GPU
+    // cost is zero, while avoiding backdrop.detach() clearing `recorded` -> zero 1-frame black flash!).
+    var hasRecordedBackdrop by remember(backdrop) { mutableStateOf(false) }
     if (sharedHost != null && isPrimaryTabHost && isActivePage) {
         SideEffect {
-            sharedHost.activeBackdrop = if (recordBackdrop) backdrop else null
+            if (!blurEnabled) {
+                sharedHost.activeBackdrop = null
+            } else if (hasRecordedBackdrop) {
+                sharedHost.activeBackdrop = backdrop
+            }
         }
     }
     DisposableEffect(sharedHost, backdrop) {
@@ -339,9 +345,15 @@ fun YukiPageScaffold(
         YukiScaffoldPadding(density, remainingInsets)
     }
 
-    val bodyModifier = if (recordBackdrop) {
+    val bodyModifier = if (blurEnabled) {
         Modifier
             .fillMaxSize()
+            .drawWithContent {
+                drawContent()
+                if (!hasRecordedBackdrop) {
+                    hasRecordedBackdrop = true
+                }
+            }
             .couiBackdrop(backdrop)
             .background(scaffoldContainer)
     } else {
@@ -352,7 +364,7 @@ fun YukiPageScaffold(
 
     // Reuse this single page backdrop for menus/dialogs/sheets (zero duplicate root window backdrop pass),
     // and use COUI's 2-pass top-bar blur backend which proved lower IssueDraw latency on Android 17 hardware.
-    ProvideCouiMenuBackdrop(if (recordBackdrop) backdrop else null) {
+    ProvideCouiMenuBackdrop(if (blurEnabled) backdrop else null) {
         ProvideCouiTopAppBarBlur(useComposeBlur = false) {
             Box(
                 modifier = rootModifier
@@ -389,7 +401,7 @@ fun YukiPageScaffold(
                         },
                     ) {
                         ProvideCouiBackdrop(backdrop) {
-                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
                                 topBar()
                             }
                         }
@@ -409,7 +421,7 @@ fun YukiPageScaffold(
                         },
                     ) {
                         ProvideCouiBackdrop(backdrop) {
-                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
                                 bottomBar()
                             }
                         }
@@ -418,7 +430,7 @@ fun YukiPageScaffold(
 
                 // Layer 3: Floating Snackbar + FAB overlay
                 ProvideCouiBackdrop(backdrop) {
-                    CompositionLocalProvider(LocalYukiHasCouiBackdrop provides recordBackdrop) {
+                    CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()

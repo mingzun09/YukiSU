@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,8 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Opacity
@@ -80,7 +78,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
-import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
+import org.rouyashiki.yukisu.ui.kit.yukiVerticalScroll
 import org.rouyashiki.yukisu.ui.motion.YukiExpandableContent
 import org.rouyashiki.yukisu.ui.screen.moreSettings.component.ColorCircle
 import org.rouyashiki.yukisu.ui.screen.moreSettings.component.LanguageSelectionDialog
@@ -107,9 +105,8 @@ import kotlin.math.roundToInt
 fun MoreSettingsScreen(
     navigator: DestinationsNavigator,
 ) {
-    val listState = rememberLazyListState()
-    val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
-    val overscroll = rememberYukiLazyOverscroll(scrollBehavior)
+    val scrollState = rememberScrollState()
+    val scrollBehavior = rememberYukiAppBarScrollBehavior(scrollState)
     val context = LocalContext.current
     val activity = LocalActivity.current as ComponentActivity
     val coroutineScope = rememberCoroutineScope()
@@ -195,43 +192,38 @@ fun MoreSettingsScreen(
     ) { paddingValues ->
         val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
         val listContentPadding = contentPadding.plus(top = 8.dp, bottom = 28.dp)
-        LazyColumn(
-            state = listState,
-            overscrollEffect = overscroll,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
+                .yukiVerticalScroll(scrollState)
+                .padding(listContentPadding)
                 .consumeWindowInsets(paddingValues),
-            contentPadding = listContentPadding,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "appearance") {
-                AppearanceSettings(
+            AppearanceSettings(
+                state = settingsState,
+                handlers = settingsHandlers,
+                pickImageLauncher = pickImageLauncher,
+                coroutineScope = coroutineScope,
+                onOpenVisualEffects = { navigator.navigate(VisualEffectsScreenDestination) },
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            FluidCloudSettings(coroutineScope = coroutineScope)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            CustomizationSettings(
+                state = settingsState,
+                handlers = settingsHandlers,
+            )
+
+            KsuIsValid {
+                Spacer(modifier = Modifier.height(12.dp))
+                AdvancedSettings(
                     state = settingsState,
                     handlers = settingsHandlers,
-                    pickImageLauncher = pickImageLauncher,
-                    coroutineScope = coroutineScope,
-                    onOpenVisualEffects = { navigator.navigate(VisualEffectsScreenDestination) },
                 )
-            }
-
-            item(key = "fluid_cloud") {
-                FluidCloudSettings(coroutineScope = coroutineScope)
-            }
-
-            item(key = "customization") {
-                CustomizationSettings(
-                    state = settingsState,
-                    handlers = settingsHandlers,
-                )
-            }
-
-            item(key = "advanced") {
-                KsuIsValid {
-                    AdvancedSettings(
-                        state = settingsState,
-                        handlers = settingsHandlers,
-                    )
-                }
             }
         }
     }

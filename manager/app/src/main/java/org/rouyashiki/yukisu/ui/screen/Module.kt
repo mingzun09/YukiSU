@@ -1051,7 +1051,7 @@ private fun ModuleList(
         )
     }
 
-    val overscroll = rememberYukiLazyOverscroll()
+    val overscroll = rememberYukiLazyOverscroll(allowTopOverscroll = false)
     YukiPullToRefreshBox(
         modifier = Modifier.fillMaxSize(),
         onRefresh = {
