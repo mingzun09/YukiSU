@@ -20,9 +20,6 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,9 +46,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -60,9 +54,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick as semanticsOnClick
-import androidx.compose.ui.semantics.onLongClick as semanticsOnLongClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -524,7 +515,6 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
                     onMountFilter = { mountFilter = it },
                     onMountConfig = { id, name -> mountDialog = id to name },
                     onRefreshMounts = { mountRefresh++ },
-                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                     innerPadding = innerPadding,
                     onInstallModule = {
                         navigator.navigate(FlashScreenDestination(FlashIt.FlashModule(it)))
@@ -534,7 +524,7 @@ fun ModuleScreen(navigator: DestinationsNavigator) {
                     },
                     onClickModule = { id, name, hasWebUi ->
                         val currentTime = System.currentTimeMillis()
-                        if (currentTime - lastClickTime < 600) {
+                        if (currentTime - lastClickTime < 300) {
                             Log.d("ModuleScreen", "Click too fast, ignoring")
                             return@ModuleList
                         }
@@ -906,6 +896,14 @@ private fun ModuleList(
 
     val loadingDialog = rememberLoadingDialog()
     val confirmDialog = rememberConfirmDialog()
+    val prefs = remember(context) { context.getSharedPreferences("settings", MODE_PRIVATE) }
+    val moduleDescriptionMaxLines = remember(prefs) {
+        prefs.getInt("module_description_max_lines", 4).coerceIn(1, 5)
+    }
+    val isHideTagRow = remember(prefs) { prefs.getBoolean("is_hide_tag_row", false) }
+    val showMoreModuleInfo = remember(prefs) { prefs.getBoolean("show_more_module_info", false) }
+    val clipboardManager = remember(context) { context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    val listScope = rememberCoroutineScope()
     var activeDownload by remember { mutableStateOf<ModuleDownloadUiState?>(null) }
     var downloadHandle by remember { mutableStateOf<DownloadHandle?>(null) }
 
@@ -1122,7 +1120,6 @@ private fun ModuleList(
                         items = visibleModules,
                         key = { it.dirId }
                     ) { module ->
-                        val scope = rememberCoroutineScope()
                         val updatedModule = viewModel.updateInfo[module.dirId] ?: ModuleUpdateInfo()
 
                         ModuleItem(
@@ -1131,9 +1128,13 @@ private fun ModuleList(
                             updateUrl = updatedModule.zipUrl,
                             mountInfo = mountState?.modules?.get(module.dirId),
                             mountConfigEnabled = mountState?.externalOwner?.isEmpty() == true && mountState.builtinEnabled,
+                            moduleDescriptionMaxLines = moduleDescriptionMaxLines,
+                            isHideTagRow = isHideTagRow,
+                            showMoreModuleInfo = showMoreModuleInfo,
+                            clipboardManager = clipboardManager,
                             onMountConfig = { onMountConfig(module.dirId, module.name) },
                             onUninstallClicked = {
-                                scope.launch { onModuleUninstallClicked(module) }
+                                listScope.launch { onModuleUninstallClicked(module) }
                             },
                             onCheckChanged = { newChecked ->
                                 val success = withContext(Dispatchers.IO) {
@@ -1154,7 +1155,7 @@ private fun ModuleList(
                                 success
                             },
                             onUpdate = {
-                                scope.launch {
+                                listScope.launch {
                                     onModuleUpdate(
                                         module,
                                         updatedModule,
@@ -1198,6 +1199,10 @@ fun ModuleItem(
     updateUrl: String,
     mountInfo: KasumiManager.ModuleInfo? = null,
     mountConfigEnabled: Boolean = false,
+    moduleDescriptionMaxLines: Int = 4,
+    isHideTagRow: Boolean = false,
+    showMoreModuleInfo: Boolean = false,
+    clipboardManager: ClipboardManager? = null,
     onMountConfig: () -> Unit = {},
     onUninstallClicked: (ModuleViewModel.ModuleInfo) -> Unit,
     onCheckChanged: suspend (Boolean) -> Boolean,
@@ -1207,16 +1212,9 @@ fun ModuleItem(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val moduleDescriptionMaxLines = context.getSharedPreferences("settings", MODE_PRIVATE)
-        .getInt("module_description_max_lines", 4)
-        .coerceIn(1, 5)
-    val (isHideTagRow, showMoreModuleInfo) = remember {
-        val p = context.getSharedPreferences("settings", MODE_PRIVATE)
-        Pair(p.getBoolean("is_hide_tag_row", false), p.getBoolean("show_more_module_info", false))
+    val resolvedClipboard = clipboardManager ?: remember(context) {
+        context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
     }
-
-    // 剪贴板管理器和触觉反馈
-    val clipboardManager = context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
     val hapticFeedback = LocalHapticFeedback.current
 
     YukiCard(
@@ -1292,7 +1290,7 @@ fun ModuleItem(
                                             "Update JSON URL",
                                             module.updateJson,
                                         )
-                                        clipboardManager.setPrimaryClip(clipData)
+                                        resolvedClipboard.setPrimaryClip(clipData)
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
 
                                         Toast.makeText(
@@ -1495,46 +1493,8 @@ private fun ModuleActionButton(
     prominent: Boolean = false,
     interactionSource: MutableInteractionSource? = null
 ) {
-    val currentLongClick by rememberUpdatedState(onLongClick)
     val hapticFeedback = LocalHapticFeedback.current
     val longClickLabel = stringResource(R.string.module_shortcut_add)
-    val longClickModifier = if (onLongClick != null) {
-        Modifier
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription?.let { this.contentDescription = it }
-                if (enabled) {
-                    semanticsOnClick {
-                        onClick()
-                        true
-                    }
-                }
-                semanticsOnLongClick(label = longClickLabel) {
-                    currentLongClick?.invoke()
-                    true
-                }
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(pass = PointerEventPass.Initial)
-                    try {
-                        withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                            waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                        }
-                    } catch (_: PointerEventTimeoutCancellationException) {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                        currentLongClick?.invoke()
-                        // Consume the release before the button can treat it as a click.
-                        do {
-                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                            event.changes.forEach { it.consume() }
-                        } while (event.changes.any { it.pressed })
-                    }
-                }
-            }
-    } else {
-        Modifier
-    }
     val dark = CouiTheme.isDark
     val colors = CouiTheme.colorSchemeFor(dark)
     val src = interactionSource ?: remember { MutableInteractionSource() }
@@ -1548,26 +1508,40 @@ private fun ModuleActionButton(
         else -> colors.onSurface
     }
     Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CouiShape(19.dp, 2f))
-            .background(if (enabled) bg else bg.copy(alpha = 0.4f))
-            .couiButtonFeedback(dark, src, enabled)
-            .then(longClickModifier)
+        modifier = modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
             .combinedClickable(
                 interactionSource = src,
                 indication = null,
                 enabled = enabled,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onLongClickLabel = if (onLongClick != null) longClickLabel else null,
                 onClick = onClick,
+                onLongClick = onLongClick?.let { callback ->
+                    {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        callback()
+                    }
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
-        YukiIcon(
-            modifier = modifier.size(19.dp),
-            imageVector = imageVector,
-            contentDescription = contentDescription,
-            tint = if (enabled) fg else fg.copy(alpha = 0.38f),
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CouiShape(19.dp, 2f))
+                .background(if (enabled) bg else bg.copy(alpha = 0.4f))
+                .couiButtonFeedback(dark, src, enabled),
+            contentAlignment = Alignment.Center,
+        ) {
+            YukiIcon(
+                modifier = Modifier.size(19.dp),
+                imageVector = imageVector,
+                contentDescription = contentDescription,
+                tint = if (enabled) fg else fg.copy(alpha = 0.38f),
+            )
+        }
     }
 }
 

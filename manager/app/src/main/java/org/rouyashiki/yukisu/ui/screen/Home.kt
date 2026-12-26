@@ -402,8 +402,10 @@ fun HomeScreen(navigator: DestinationsNavigator) {
                 }
 
                 if (viewModel.isExtendedDataLoaded) {
-                    val checkUpdate = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                        .getBoolean("check_update", true)
+                    val checkUpdate = remember(context) {
+                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                            .getBoolean("check_update", true)
+                    }
                     if (checkUpdate) {
                         LifecycleResumeEffect(viewModel) {
                             viewModel.checkReleaseUpdate()
@@ -557,7 +559,10 @@ private fun TopBar(
         )
     }
 
-    val pm = LocalContext.current.getSystemService(Context.POWER_SERVICE) as PowerManager?
+    val topBarContext = LocalContext.current
+    val pm = remember(topBarContext) {
+        topBarContext.getSystemService(Context.POWER_SERVICE) as PowerManager?
+    }
     var showDropdown by remember { mutableStateOf(false) }
     val softRebootBlocked = isSoftRebootBlockedByKasumi()
     val rebootOptions = buildList {
@@ -825,10 +830,7 @@ private fun StatusCard(
                     val keyInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CouiCapsuleShape)
-                            .background(extendedColors.warning.copy(alpha = if (dark) 0.24f else 0.16f))
-                            .couiButtonFeedback(dark, keyInteraction)
+                            .size(48.dp)
                             .clickable(
                                 interactionSource = keyInteraction,
                                 indication = null,
@@ -837,12 +839,21 @@ private fun StatusCard(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CouiIcon(
-                            imageVector = CouiIcons.Filled.ShieldKey,
-                            contentDescription = stringResource(R.string.superkey_auth_title),
-                            tint = extendedColors.warning,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CouiCapsuleShape)
+                                .background(extendedColors.warning.copy(alpha = if (dark) 0.24f else 0.16f))
+                                .couiButtonFeedback(dark, keyInteraction),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CouiIcon(
+                                imageVector = CouiIcons.Filled.ShieldKey,
+                                contentDescription = stringResource(R.string.superkey_auth_title),
+                                tint = extendedColors.warning,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
 

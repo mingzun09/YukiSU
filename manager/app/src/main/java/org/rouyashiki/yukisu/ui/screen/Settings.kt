@@ -93,6 +93,8 @@ import com.ramcosta.composedestinations.generated.destinations.UtsViewScreenDest
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rouyashiki.yukisu.BuildConfig
@@ -100,6 +102,7 @@ import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.magica.MagicaHelper
 import org.rouyashiki.yukisu.readDefaultUmountModules
+import org.rouyashiki.yukisu.ui.activity.util.AppData
 import org.rouyashiki.yukisu.ui.component.ConfirmResult
 import org.rouyashiki.yukisu.ui.component.DialogHandle
 import org.rouyashiki.yukisu.ui.component.SuperKeySettingsDialog
@@ -173,10 +176,68 @@ internal fun changeDefaultUmount(
     return saved to if (saved) enabled else read()
 }
 
+internal object SettingsKernelCache {
+    @Volatile
+    var kernelState: SettingsKernelState? = null
+    @Volatile
+    var builtinMountEnabled: Boolean? = null
+    @Volatile
+    var utsViewSupported: Boolean? = null
+
+    fun peek(fallbackManager: Boolean = false): SettingsKernelState? =
+        kernelState ?: if (fallbackManager) SettingsKernelState(manager = true) else null
+
+    suspend fun preload() {
+        try {
+            val manager = featureReads.isManager()
+            val seed = kernelState?.takeIf { it.manager == manager } ?: SettingsKernelState(manager = manager)
+            kernelState = seed
+            coroutineScope {
+                val lateLoadJob = async(Dispatchers.IO) {
+                    runCatching { Natives.isLateLoadMode }.getOrNull()
+                }
+                val featuresJob = if (manager) {
+                    async(Dispatchers.IO) {
+                        runCatching { featureReads.read(settingsFeatureValues) }.getOrNull()
+                    }
+                } else null
+                val builtinJob = if (manager) {
+                    async(Dispatchers.IO) {
+                        runCatching { KasumiManager.isBuiltinMountEnabled() }.getOrNull()
+                    }
+                } else null
+                val utsJob = if (manager) {
+                    async(Dispatchers.IO) {
+                        runCatching { isUtsViewSupported() }.getOrNull()
+                    }
+                } else null
+
+                val lateLoad = lateLoadJob.await()
+                val features = featuresJob?.await()
+                val builtin = builtinJob?.await()
+                val uts = utsJob?.await()
+
+                if (builtin != null) builtinMountEnabled = builtin
+                if (uts != null) utsViewSupported = uts
+                kernelState = (kernelState ?: seed).copy(
+                    manager = manager,
+                    lateLoad = lateLoad ?: kernelState?.lateLoad,
+                    suLog = features?.first ?: kernelState?.suLog,
+                    defaultUmount = features?.second ?: kernelState?.defaultUmount,
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.w("Settings", "Failed to preload kernel settings", error)
+        }
+    }
+}
+
 internal class SettingsViewModel : ViewModel() {
-    var kernelState by mutableStateOf<SettingsKernelState?>(null)
-    var builtinMountEnabled by mutableStateOf<Boolean?>(null)
-    var utsViewSupported by mutableStateOf<Boolean?>(null)
+    var kernelState by mutableStateOf<SettingsKernelState?>(SettingsKernelCache.kernelState)
+    var builtinMountEnabled by mutableStateOf<Boolean?>(SettingsKernelCache.builtinMountEnabled)
+    var utsViewSupported by mutableStateOf<Boolean?>(SettingsKernelCache.utsViewSupported)
 }
 
 @Composable
@@ -252,12 +313,20 @@ fun SettingScreen(navigator: DestinationsNavigator) {
     val snackBarHost = rememberSnackbarController()
     val context = LocalContext.current
     val resources = LocalResources.current
-    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val settingsViewModel = viewModel<SettingsViewModel>()
+    val initialKernelState = remember {
+        settingsViewModel.kernelState ?: SettingsKernelCache.peek(
+            fallbackManager = AppData.DataRefreshManager.isFullFeatured.value,
+        )
+    }
     var kernel by rememberSettingsKernelState(
-        initial = settingsViewModel.kernelState,
-        onUpdated = { settingsViewModel.kernelState = it },
+        initial = initialKernelState,
+        onUpdated = {
+            settingsViewModel.kernelState = it
+            if (it != null) SettingsKernelCache.kernelState = it
+        },
     )
     val isKsuManager = kernel?.manager == true
     val scrollState = rememberSettingsScrollState(kernel)
@@ -325,7 +394,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                 .consumeWindowInsets(paddingValues)
                 .padding(bottom = tabBottomPadding + SPACING_LARGE),
         ) {
-            if (isKsuManager) {
+            YukiExpandableContent(visible = isKsuManager, large = true) {
                 SettingsGroupCard(
                     title = stringResource(R.string.configuration),
                 ) {
@@ -339,14 +408,17 @@ fun SettingScreen(navigator: DestinationsNavigator) {
 
                     FeatureControlSetting { navigator.navigate(FeatureControlScreenDestination) }
 
-                    var builtinMountEnabled by remember { mutableStateOf(settingsViewModel.builtinMountEnabled) }
-                    var builtinLoading by remember { mutableStateOf(settingsViewModel.builtinMountEnabled == null) }
+                    var builtinMountEnabled by remember {
+                        mutableStateOf(settingsViewModel.builtinMountEnabled ?: SettingsKernelCache.builtinMountEnabled)
+                    }
+                    var builtinLoading by remember { mutableStateOf(builtinMountEnabled == null) }
                     var builtinSaving by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         try {
                             val enabled = KasumiManager.isBuiltinMountEnabled()
                             builtinMountEnabled = enabled
                             settingsViewModel.builtinMountEnabled = enabled
+                            SettingsKernelCache.builtinMountEnabled = enabled
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
                         } finally {
@@ -374,6 +446,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                                         KasumiManager.setBuiltinMountEnabled(enable)
                                         builtinMountEnabled = enable
                                         settingsViewModel.builtinMountEnabled = enable
+                                        SettingsKernelCache.builtinMountEnabled = enable
                                         snackBarHost.showSnackbar(
                                             resources.getString(
                                                 if (enable) R.string.kasumi_toast_builtin_enabled
@@ -430,6 +503,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                                         val updated = kernel?.copy(defaultUmount = value)
                                         kernel = updated
                                         settingsViewModel.kernelState = updated
+                                        if (updated != null) SettingsKernelCache.kernelState = updated
                                         success
                                     } finally {
                                         umountSaving = false
@@ -440,9 +514,12 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                         },
                     )
 
-                    val utsViewSupported by produceState<Boolean?>(initialValue = settingsViewModel.utsViewSupported) {
+                    val utsViewSupported by produceState<Boolean?>(
+                        initialValue = settingsViewModel.utsViewSupported ?: SettingsKernelCache.utsViewSupported,
+                    ) {
                         val supported = isUtsViewSupported()
                         settingsViewModel.utsViewSupported = supported
+                        SettingsKernelCache.utsViewSupported = supported
                         value = supported
                     }
                     SettingItem(
@@ -510,7 +587,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                     },
                 )
 
-                if (isKsuManager) {
+                YukiExpandableContent(visible = isKsuManager) {
                     WebUIEngineSelector(
                         selectedEngine = selectedEngine,
                         onEngineSelected = { engine ->
@@ -566,7 +643,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                     onClick = { showLogSheet.value = true },
                 )
 
-                if (isKsuManager && kernel?.suLog == true) {
+                YukiExpandableContent(visible = isKsuManager && kernel?.suLog == true) {
                     SettingItem(
                         icon = Icons.Filled.Visibility,
                         title = stringResource(R.string.log_viewer_view_logs),
@@ -574,7 +651,7 @@ fun SettingScreen(navigator: DestinationsNavigator) {
                         onClick = { navigator.navigate(LogViewerScreenDestination) },
                     )
                 }
-                if (isKsuManager) {
+                YukiExpandableContent(visible = isKsuManager) {
                     SettingItem(
                         icon = Icons.Filled.FolderOff,
                         title = stringResource(R.string.umount_path_manager),

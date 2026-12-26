@@ -3,7 +3,6 @@ package org.rouyashiki.yukisu.ui.screen
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,7 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -49,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -380,8 +379,7 @@ private fun SuperUserContent(
             overscrollEffect = overscroll,
             modifier = Modifier
                 .fillMaxSize()
-                .consumeWindowInsets(innerPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .consumeWindowInsets(innerPadding),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -570,7 +568,7 @@ private fun BottomSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(menuItems) { menuItem ->
+            items(menuItems, key = { it.titleRes }) { menuItem ->
                 BottomSheetMenuItemView(menuItem = menuItem)
             }
         }
@@ -616,7 +614,7 @@ private fun BottomSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(AppCategory.entries.toTypedArray()) { category ->
+            items(AppCategory.entries.toTypedArray(), key = { it.persistKey }) { category ->
                 CategoryChip(
                     category = category,
                     isSelected = selectedCategory == category,
@@ -863,11 +861,13 @@ private fun SwipeActionContainer(
             )
         }
 
+        val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
+        val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
         Box(
             modifier = Modifier
                 .offset { IntOffset(renderedOffsetX.roundToInt(), 0) }
                 .fillMaxWidth()
-                .pointerInput(enabled, onSwipeLeft, onSwipeRight) {
+                .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
 
                     awaitEachGesture {
@@ -942,7 +942,7 @@ private fun SwipeActionContainer(
                                     val destination = -maxRevealPx
                                     snapshotFlow { !motion.enabled || targetOffsetX != destination || offsetX == destination }.first { it }
                                     if (targetOffsetX == destination) {
-                                        val _ = onSwipeLeft()
+                                        val _ = currentOnSwipeLeft()
                                         revealingAction = false
                                         targetOffsetX = 0f
                                     }
@@ -955,7 +955,7 @@ private fun SwipeActionContainer(
                                     val destination = maxRevealPx
                                     snapshotFlow { !motion.enabled || targetOffsetX != destination || offsetX == destination }.first { it }
                                     if (targetOffsetX == destination) {
-                                        val _ = onSwipeRight()
+                                        val _ = currentOnSwipeRight()
                                         revealingAction = false
                                         targetOffsetX = 0f
                                     }
@@ -1053,7 +1053,7 @@ private fun AppGroupItem(
             viewModel.updateGroupPermission(
                 appGroup = appGroup,
                 allowSu = false,
-                umountModules = !Natives.uidShouldUmount(appGroup.uid),
+                umountModules = !appGroup.shouldUmount,
             )
         },
         onSwipeRight = {
@@ -1108,7 +1108,7 @@ private fun AppGroupItem(
                     ) {
                         if (appGroup.allowSu) {
                             YukiBadge(text = "ROOT")
-                        } else if (Natives.uidShouldUmount(appGroup.uid)) {
+                        } else if (appGroup.shouldUmount) {
                             YukiBadge(
                                 text = "UMOUNT",
                                 containerColor = extendedColors.warningContainer,
@@ -1141,11 +1141,15 @@ private fun AppGroupItem(
                 }
             },
             leadingContent = {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val ctx = LocalContext.current
+                val iconRequest = remember(ctx, mainApp.packageInfo.packageName, mainApp.packageInfo.lastUpdateTime) {
+                    ImageRequest.Builder(ctx)
                         .data(mainApp.packageInfo)
-                        .crossfade(true)
-                        .build(),
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = iconRequest,
                     contentDescription = mainApp.label,
                     modifier = Modifier.padding(2.dp).size(44.dp),
                 )
@@ -1163,29 +1167,14 @@ private fun AppGroupItem(
                         targetScale = 0.6f,
                     ),
                 ) {
-                    val checkboxInteractionSource = remember { MutableInteractionSource() }
-                    val isCheckboxPressed by checkboxInteractionSource.collectIsPressedAsState()
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        AnimatedVisibility(
-                            visible = isCheckboxPressed,
-                            enter = expandHorizontally(motion.spatial()) + fadeIn(motion.effects()),
-                            exit = shrinkHorizontally(motion.effects()) + fadeOut(motion.effects()),
-                        ) {
-                            Text(
-                                text = if (isSelected) stringResource(R.string.selected) else stringResource(R.string.select),
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
-                        YukiCheckbox(
-                            checked = isSelected,
-                            onCheckedChange = { onToggleSelection() },
-                        )
-                    }
+                    val selectDescription = stringResource(
+                        if (isSelected) R.string.selected else R.string.select,
+                    )
+                    YukiCheckbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelection() },
+                        modifier = Modifier.semantics { contentDescription = selectDescription },
+                    )
                 }
             },
         )

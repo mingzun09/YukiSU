@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -67,14 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.checkbox.Checkbox as CouiCheckbox
-import com.itos.coui.chip.ChipTabRow as CouiChipTabRow
-import com.itos.coui.chip.CouiChipTabItem
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.floatingactionbutton.Fab as CouiFab
@@ -159,14 +156,16 @@ fun YukiCheckbox(
 ) {
     val toggleMod = if (onCheckedChange != null) {
         val interaction = remember { MutableInteractionSource() }
-        Modifier.toggleable(
-            value = checked,
-            interactionSource = interaction,
-            indication = null,
-            enabled = enabled,
-            role = Role.Checkbox,
-            onValueChange = onCheckedChange,
-        )
+        Modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+            .toggleable(
+                value = checked,
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            )
     } else {
         Modifier
     }
@@ -187,14 +186,16 @@ fun YukiRadioButton(
 ) {
     val selectMod = if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
-        Modifier.selectable(
-            selected = selected,
-            interactionSource = interaction,
-            indication = null,
-            enabled = enabled,
-            role = Role.RadioButton,
-            onClick = onClick,
-        )
+        Modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
     } else {
         Modifier
     }
@@ -260,8 +261,8 @@ data class YukiChipTabOption<T : Any>(
 
 /**
  * Pure COUI-Kit horizontal chip tab selector:
- * - API 34+ with `visualBlurEnabled`: isolated sibling [CouiBackdrop] over opaque strip + native [CouiChipTabRow].
- * - API 31–33 / `visualBlurEnabled == false`: crisp ColorOS 17 capsule tabs with `couiButtonFeedback`.
+ * crisp ColorOS 17 capsule tabs with `couiButtonFeedback` and zero offscreen backdrop overhead
+ * inside scrolling lists for 120fps scroll fluidity.
  */
 @Composable
 fun <T : Any> YukiChipTabRow(
@@ -272,33 +273,6 @@ fun <T : Any> YukiChipTabRow(
 ) {
     if (items.isEmpty()) return
     val safeSelectedKey = items.firstOrNull { it.key == selectedKey }?.key ?: items.first().key
-    val visualEffects = LocalYukiVisualEffects.current
-    if (visualEffects.visualBlurEnabled && supportsCouiFloatingEffects() && canUseCouiDisplayEffects()) {
-        val siblingBackdrop = rememberCouiBackdrop()
-        val pageBg = CouiTheme.colorScheme.background
-        val couiItems = remember(items) {
-            items.map { CouiChipTabItem(it.key, it.label, it.enabled, it.icon) }
-        }
-        Box(modifier = modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .couiBackdrop(siblingBackdrop)
-                    .background(pageBg),
-            )
-            CouiChipTabRow(
-                modifier = Modifier.fillMaxWidth(),
-                items = couiItems,
-                selectedKey = safeSelectedKey,
-                backdrop = siblingBackdrop,
-                onSelectedKeyChange = { key ->
-                    items.firstOrNull { it.key == key }?.let { onSelect(it.key) }
-                },
-            )
-        }
-        return
-    }
-
     val dark = CouiTheme.isDark
     val colors = CouiTheme.colorScheme
     Row(
@@ -316,6 +290,7 @@ fun <T : Any> YukiChipTabRow(
             val interaction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
+                    .defaultMinSize(minHeight = 38.dp)
                     .clip(CouiCapsuleShape)
                     .background(bg)
                     .couiButtonFeedback(dark, interaction, item.enabled)
@@ -519,7 +494,7 @@ fun <T : Any> YukiFloatingToolbar(
 }
 
 /**
- * ColorOS 17 capsule status/role pill badge.
+ * ColorOS 17 capsule status/role pill badge (lightweight Box without Material3 Surface overhead).
  */
 @Composable
 fun YukiBadge(
@@ -540,19 +515,20 @@ fun YukiBadge(
     } else {
         coui.accentOnSurface
     }
-    Surface(
-        modifier = modifier,
-        shape = CouiCapsuleShape,
-        color = bg,
-        contentColor = fg,
+    Box(
+        modifier = modifier
+            .clip(CouiCapsuleShape)
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
+            color = fg,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }

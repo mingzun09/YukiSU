@@ -293,6 +293,8 @@ class SuperUserViewModel : ViewModel() {
         @IgnoredOnParcel
         val userName: String? = Natives.getUserName(uid)
         @IgnoredOnParcel
+        val shouldUmount: Boolean = !allowSu && runCatching { Natives.uidShouldUmount(uid) }.getOrDefault(false)
+        @IgnoredOnParcel
         val hasCustomProfile : Boolean = profile?.let { if (allowSu) !it.rootUseDefault else !it.nonRootUseDefault } ?: false
         @IgnoredOnParcel
         internal val sortKey = AppGroupSortKey(
@@ -396,17 +398,19 @@ class SuperUserViewModel : ViewModel() {
             .map { it.uid }
             .toSet()
 
-        selectedUids.forEach { uid ->
-            appGroups.find { it.uid == uid }?.let { group ->
-                val profile = Natives.getAppProfile(group.profileKey, uid)
-                val updatedProfile = profile.copy(
-                    allowSu = allowSu,
-                    umountModules = umountModules ?: profile.umountModules,
-                    nonRootUseDefault = false
-                )
-                if (Natives.setAppProfile(updatedProfile)) {
-                    updateUidProfileLocally(uid, updatedProfile)
-                    notifyConfigChange(group.profileKey)
+        withContext(Dispatchers.IO) {
+            selectedUids.forEach { uid ->
+                appGroups.find { it.uid == uid }?.let { group ->
+                    val profile = Natives.getAppProfile(group.profileKey, uid)
+                    val updatedProfile = profile.copy(
+                        allowSu = allowSu,
+                        umountModules = umountModules ?: profile.umountModules,
+                        nonRootUseDefault = false
+                    )
+                    if (Natives.setAppProfile(updatedProfile)) {
+                        updateUidProfileLocally(uid, updatedProfile)
+                        notifyConfigChange(group.profileKey)
+                    }
                 }
             }
         }
@@ -421,21 +425,26 @@ class SuperUserViewModel : ViewModel() {
         umountModules: Boolean? = null
     ): Boolean {
         if (appGroup.mainApp.special && allowSu) return false
-        val profile = Natives.getAppProfile(appGroup.profileKey, appGroup.uid)
-        val updatedProfile = profile.copy(
-            allowSu = allowSu,
-            umountModules = umountModules ?: profile.umountModules,
-            nonRootUseDefault = if (!allowSu && umountModules != null) {
-                if (appGroup.mainApp.special) false else !umountModules
-            } else {
-                profile.nonRootUseDefault
+        val updated = withContext(Dispatchers.IO) {
+            val profile = Natives.getAppProfile(appGroup.profileKey, appGroup.uid)
+            val updatedProfile = profile.copy(
+                allowSu = allowSu,
+                umountModules = umountModules ?: profile.umountModules,
+                nonRootUseDefault = if (!allowSu && umountModules != null) {
+                    if (appGroup.mainApp.special) false else !umountModules
+                } else {
+                    profile.nonRootUseDefault
+                }
+            )
+            val saved = Natives.setAppProfile(updatedProfile)
+            if (saved) {
+                updateUidProfileLocally(appGroup.uid, updatedProfile)
+                notifyConfigChange(appGroup.profileKey)
             }
-        )
-        val updated = Natives.setAppProfile(updatedProfile)
+            saved
+        }
 
         if (updated) {
-            updateUidProfileLocally(appGroup.uid, updatedProfile)
-            notifyConfigChange(appGroup.profileKey)
             refreshAppConfigurations()
         }
 

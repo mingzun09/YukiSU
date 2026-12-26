@@ -27,6 +27,7 @@ import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.CouiCollapsingAppBarState
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
+import com.itos.coui.topappbar.ProvideCouiTopAppBarBlur
 import com.itos.coui.topappbar.rememberCouiCollapsingAppBarState
 import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
 import org.rouyashiki.yukisu.ui.theme.LocalYukiSurfaceStyle
@@ -133,48 +134,50 @@ fun YukiPageScaffold(
     } else {
         modifier
     }
-    CouiScaffold(
-        modifier = rootModifier,
-        topBar = {
-            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
-                topBar()
-            }
-        },
-        bottomBar = {
-            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
-                bottomBar()
-            }
-        },
-        containerColor = scaffoldContainer,
-        windowInsets = contentWindowInsets,
-        floatingActionButton = {
-            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        snackbarHost()
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(floatingActionButtonAlignment)
-                            .padding(16.dp),
-                    ) {
-                        floatingActionButton()
+    ProvideCouiTopAppBarBlur(useComposeBlur = false) {
+        CouiScaffold(
+            modifier = rootModifier,
+            topBar = {
+                CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
+                    topBar()
+                }
+            },
+            bottomBar = {
+                CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
+                    bottomBar()
+                }
+            },
+            containerColor = scaffoldContainer,
+            windowInsets = contentWindowInsets,
+            floatingActionButton = {
+                CompositionLocalProvider(LocalYukiHasCouiBackdrop provides true) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            snackbarHost()
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(floatingActionButtonAlignment)
+                                .padding(16.dp),
+                        ) {
+                            floatingActionButton()
+                        }
                     }
                 }
-            }
-        },
-    ) { padding ->
-        if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                BackgroundLayer(surfaceStyle.isDark)
+            },
+        ) { padding ->
+            if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    BackgroundLayer(surfaceStyle.isDark)
+                    content(padding)
+                }
+            } else {
                 content(padding)
             }
-        } else {
-            content(padding)
         }
     }
 }

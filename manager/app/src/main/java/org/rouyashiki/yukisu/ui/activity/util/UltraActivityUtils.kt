@@ -160,7 +160,7 @@ object DataRefreshUtils {
     }
 
     fun refreshData(scope: LifecycleCoroutineScope) {
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             AppData.DataRefreshManager.refreshData()
         }
     }

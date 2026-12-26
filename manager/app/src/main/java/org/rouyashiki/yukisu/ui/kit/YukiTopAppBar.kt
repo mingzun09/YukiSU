@@ -85,24 +85,47 @@ fun YukiTopBarIconButton(
         hasBackdrop &&
         canUseCouiDisplayEffects()
     ) {
-        CouiTopAppBarButton(
-            modifier = modifier,
-            onClick = onClick,
-            enabled = enabled,
+        val outerInteraction = remember { MutableInteractionSource() }
+        // Expand outer 48.dp touch halo so slightly off-center taps still trigger onClick
+        // even when landing outside CouiTopAppBarButton's inner 40.dp circle.
+        Box(
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickable(
+                    interactionSource = outerInteraction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            CouiIcon(
-                modifier = Modifier.size(22.dp),
-                imageVector = icon.toCouiIcon(),
-                contentDescription = contentDescription,
-                tint = if (tint != Color.Unspecified) tint else CouiTheme.contentColor,
-            )
+            CouiTopAppBarButton(
+                onClick = onClick,
+                enabled = enabled,
+            ) {
+                CouiIcon(
+                    modifier = Modifier.size(22.dp),
+                    imageVector = icon.toCouiIcon(),
+                    contentDescription = contentDescription,
+                    tint = if (tint != Color.Unspecified) tint else CouiTheme.contentColor,
+                )
+            }
         }
     } else {
         val interaction = remember { MutableInteractionSource() }
         val surfaceColor = if (dark) Color(0x28FFFFFF) else Color(0x14000000)
         val resolvedTint = if (tint != Color.Unspecified) tint else CouiTheme.colorScheme.onSurface
         Box(
-            modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -110,14 +133,7 @@ fun YukiTopBarIconButton(
                     .size(40.dp)
                     .clip(CouiShape(20.dp, 2f))
                     .background(surfaceColor)
-                    .couiButtonFeedback(dark, interaction, enabled)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onClick,
-                    ),
+                    .couiButtonFeedback(dark, interaction, enabled),
                 contentAlignment = Alignment.Center,
             ) {
                 CouiIcon(
@@ -164,6 +180,7 @@ fun YukiTopBarTextButton(
         val surfaceColor = if (dark) Color(0x28FFFFFF) else Color(0x14000000)
         Box(
             modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                 .clip(CouiCapsuleShape)
                 .background(surfaceColor)
                 .couiButtonFeedback(dark, interaction, enabled)
@@ -424,13 +441,19 @@ fun YukiSearchTopAppBar(
                     onFocused = { focusPending = false },
                     trailingIcon = {
                         if (searchText.isNotEmpty()) {
-                            CouiIcon(
+                            Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(36.dp)
+                                    .clip(CouiCapsuleShape)
                                     .clickable(role = Role.Button) { onClearClick() },
-                                imageVector = CouiIcons.Filled.Close,
-                                contentDescription = clearDesc,
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CouiIcon(
+                                    modifier = Modifier.size(20.dp),
+                                    imageVector = CouiIcons.Filled.Close,
+                                    contentDescription = clearDesc,
+                                )
+                            }
                         }
                     },
                     action = {

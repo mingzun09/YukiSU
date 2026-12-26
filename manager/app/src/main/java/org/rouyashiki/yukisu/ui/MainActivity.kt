@@ -58,6 +58,7 @@ import org.rouyashiki.yukisu.ui.component.InstallConfirmationDialog
 import org.rouyashiki.yukisu.ui.component.KasumiConflictDialog
 import org.rouyashiki.yukisu.ui.component.ZipFileDetector
 import org.rouyashiki.yukisu.ui.screen.BottomBarDestination
+import org.rouyashiki.yukisu.ui.screen.SettingsKernelCache
 import com.itos.coui.theme.CouiTheme
 import org.rouyashiki.yukisu.ui.theme.KernelSUTheme
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
@@ -334,6 +335,9 @@ class MainActivity : ComponentActivity() {
         DataRefreshUtils.startSettingsMonitorCoroutine(lifecycleScope, this, settingsStateFlow)
 
         ThemeUtils.initializeThemeSettings(this, settingsStateFlow)
+        lifecycleScope.launch(Dispatchers.IO) {
+            SettingsKernelCache.preload()
+        }
     }
 
     override fun onResume() {
@@ -407,6 +411,9 @@ class MainActivity : ComponentActivity() {
 
     internal fun onManagerAccessChanged() {
         intentDispatcher.managerAccess.notifyChanged()
+        lifecycleScope.launch(Dispatchers.IO) {
+            SettingsKernelCache.preload()
+        }
         if (Natives.isFullFeatured()) {
             moduleViewModel.ensureModuleListLoaded()
         }

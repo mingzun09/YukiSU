@@ -94,6 +94,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
+import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
 import org.rouyashiki.yukisu.ui.screen.scriptrun.ScriptRunArg
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
 import org.rouyashiki.yukisu.ui.util.DownloadHandle
@@ -188,10 +189,7 @@ private fun RepositoryIconButton(
     val bg = if (dark) Color(0x1EFFFFFF) else Color(0x0D000000)
     Box(
         modifier = modifier
-            .size(36.dp)
-            .clip(CouiCapsuleShape)
-            .background(if (enabled) bg else bg.copy(alpha = 0.4f))
-            .couiButtonFeedback(dark, interaction, enabled)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -201,7 +199,16 @@ private fun RepositoryIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CouiCapsuleShape)
+                .background(if (enabled) bg else bg.copy(alpha = 0.4f))
+                .couiButtonFeedback(dark, interaction, enabled),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 
@@ -317,11 +324,11 @@ fun ModuleRepositoryScreen(navigator: DestinationsNavigator) {
             WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
         ),
     ) { innerPadding ->
+        val listOverscroll = rememberYukiLazyOverscroll()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .padding(innerPadding),
         ) {
             if (viewModel.isRefreshing) {
                 RepositoryLinearProgress(Modifier.fillMaxWidth())
@@ -342,6 +349,7 @@ fun ModuleRepositoryScreen(navigator: DestinationsNavigator) {
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    overscrollEffect = listOverscroll,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -617,8 +625,7 @@ fun RepositorySourcesScreen(navigator: DestinationsNavigator) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(contentPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .padding(contentPadding),
         ) {
             val sectionRefreshing = if (section == RepositorySourcesSection.SOURCES) {
                 viewModel.isRefreshing
@@ -1189,11 +1196,12 @@ fun ModuleRepositoryDetailScreen(
             )
         }
 
+        val detailOverscroll = rememberYukiLazyOverscroll()
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(contentPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .padding(contentPadding),
+            overscrollEffect = detailOverscroll,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

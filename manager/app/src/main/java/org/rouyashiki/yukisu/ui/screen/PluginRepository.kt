@@ -213,8 +213,7 @@ fun PluginRepositoryScreen(navigator: DestinationsNavigator) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .padding(innerPadding),
         ) {
             if (viewModel.isRefreshing) {
                 YukiIndeterminateProgress(
