@@ -8,11 +8,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.effect.CouiFloatingRenderer
@@ -88,14 +93,52 @@ fun Modifier.yukiVerticalScroll(
 }
 
 /**
+ * Coordinates [com.itos.coui.scroll.CouiOverscrollEffect] with a collapsible [YukiAppBarScrollBehavior]:
+ * on the exact frame an upward scroll/fling reaches `scroll == 0` while the large top bar is still
+ * collapsed (`collapsedFraction > 0.001f`), skip premature top-edge overfling bounce so the leftover
+ * momentum flows cleanly into `LargeTopAppBar` expansion first, eliminating the double-spring jerk.
+ */
+private class TopBarCoordinatedOverscrollEffect(
+    private val delegate: OverscrollEffect,
+    private val scrollBehavior: YukiAppBarScrollBehavior,
+) : OverscrollEffect {
+    override val isInProgress: Boolean get() = delegate.isInProgress
+    override val node: DelegatableNode get() = delegate.node
+
+    override fun applyToScroll(
+        delta: Offset,
+        source: NestedScrollSource,
+        performScroll: (Offset) -> Offset,
+    ): Offset {
+        if (delta.y > 0f && !delegate.isInProgress && scrollBehavior.collapsedFraction > 0.001f) {
+            return performScroll(delta)
+        }
+        return delegate.applyToScroll(delta, source, performScroll)
+    }
+
+    override suspend fun applyToFling(
+        velocity: Velocity,
+        performFling: suspend (Velocity) -> Velocity,
+    ) {
+        delegate.applyToFling(velocity, performFling)
+    }
+}
+
+/**
  * Independent ColorOS 17 LazyColumn/LazyGrid overscroll effect.
+ * Pass [scrollBehavior] on pages with [YukiCollapsibleTopAppBar] so top-bar expansion and
+ * top-edge spring bounce never fight each other at `scroll == 0`.
  */
 @Composable
-fun rememberYukiLazyOverscroll(): OverscrollEffect? {
-    return if (canUseCouiDisplayEffects()) {
-        rememberCouiOverscrollEffect()
+fun rememberYukiLazyOverscroll(
+    scrollBehavior: YukiAppBarScrollBehavior? = null,
+): OverscrollEffect? {
+    if (!canUseCouiDisplayEffects()) return null
+    val base = rememberCouiOverscrollEffect()
+    return if (scrollBehavior != null) {
+        remember(base, scrollBehavior) { TopBarCoordinatedOverscrollEffect(base, scrollBehavior) }
     } else {
-        null
+        base
     }
 }
 

@@ -68,6 +68,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiMenuEntry
 import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
@@ -211,12 +212,7 @@ fun AppProfileTemplateScreen(
                     .fillMaxSize()
                     .consumeWindowInsets(innerPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = contentPadding.calculateTopPadding() + 12.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 96.dp,
-                ),
+                contentPadding = contentPadding.plus(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
             ) {
                 items(
                     items = viewModel.templateList,

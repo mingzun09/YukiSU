@@ -15,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -78,6 +77,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
 import org.rouyashiki.yukisu.ui.kit.YukiSegmentedControl
 import org.rouyashiki.yukisu.ui.kit.YukiSlider
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
@@ -109,7 +109,7 @@ fun MoreSettingsScreen(
 ) {
     val listState = rememberLazyListState()
     val scrollBehavior = rememberYukiAppBarScrollBehavior(listState)
-    val overscroll = rememberYukiLazyOverscroll()
+    val overscroll = rememberYukiLazyOverscroll(scrollBehavior)
     val context = LocalContext.current
     val activity = LocalActivity.current as ComponentActivity
     val coroutineScope = rememberCoroutineScope()
@@ -194,16 +194,14 @@ fun MoreSettingsScreen(
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { paddingValues ->
         val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
+        val listContentPadding = contentPadding.plus(top = 8.dp, bottom = 28.dp)
         LazyColumn(
             state = listState,
             overscrollEffect = overscroll,
             modifier = Modifier
                 .fillMaxSize()
                 .consumeWindowInsets(paddingValues),
-            contentPadding = PaddingValues(
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 28.dp,
-            ),
+            contentPadding = listContentPadding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "appearance") {

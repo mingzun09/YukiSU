@@ -77,6 +77,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiSection
 import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
 import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
@@ -97,12 +98,7 @@ fun AboutScreen(navigator: DestinationsNavigator) {
             modifier = Modifier
                 .fillMaxSize()
                 .consumeWindowInsets(padding),
-            contentPadding = PaddingValues(
-                top = contentPadding.calculateTopPadding() + 16.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
-                start = 0.dp,
-                end = 0.dp,
-            ),
+            contentPadding = contentPadding.plus(top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item {
@@ -379,12 +375,7 @@ fun OpenSourceLicenseScreen(componentId: String, navigator: DestinationsNavigato
                         state = listState,
                         overscrollEffect = overscroll,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = contentPadding.calculateTopPadding() + 16.dp,
-                            bottom = contentPadding.calculateBottomPadding() + 24.dp,
-                        ),
+                        contentPadding = contentPadding.plus(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
                     ) {
                         item {
                             YukiCard(

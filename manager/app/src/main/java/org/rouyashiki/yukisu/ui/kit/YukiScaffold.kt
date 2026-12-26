@@ -34,11 +34,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.backdrop.ProvideCouiBackdrop
@@ -94,10 +96,36 @@ internal val LocalTabContentTransitionModifier = compositionLocalOf<Modifier> { 
 class YukiAppBarScrollBehavior internal constructor(
     internal val coui: CouiTopAppBarScrollBehavior?,
     internal val couiCollapsingState: CouiCollapsingAppBarState?,
+    private val scrollableState: ScrollableState? = null,
 ) {
-    val nestedScrollConnection: NestedScrollConnection
+    private val rawConnection: NestedScrollConnection
         get() = coui?.nestedScrollConnection
             ?: checkNotNull(couiCollapsingState).nestedScrollConnection
+
+    val nestedScrollConnection: NestedScrollConnection = if (scrollableState != null) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // When at the very top of the scroll container while the large top bar is still
+                // collapsed, expand the top bar FIRST in onPreScroll so CouiOverscrollEffect does
+                // not simultaneously start a competing top-edge bounce!
+                if (available.y > 0f && !scrollableState.canScrollBackward && collapsedFraction > 0.001f) {
+                    return rawConnection.onPostScroll(Offset.Zero, available, source)
+                }
+                return rawConnection.onPreScroll(available, source)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                rawConnection.onPostScroll(consumed, available, source)
+
+            override suspend fun onPreFling(available: Velocity): Velocity =
+                rawConnection.onPreFling(available)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                rawConnection.onPostFling(consumed, available)
+        }
+    } else {
+        rawConnection
+    }
 
     val collapsedFraction: Float
         get() = coui?.state?.collapsedFraction
@@ -119,8 +147,12 @@ fun rememberYukiAppBarScrollBehavior(
     } else {
         CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     }
-    return remember(couiBehavior) {
-        YukiAppBarScrollBehavior(coui = couiBehavior, couiCollapsingState = null)
+    return remember(couiBehavior, scrollableState) {
+        YukiAppBarScrollBehavior(
+            coui = couiBehavior,
+            couiCollapsingState = null,
+            scrollableState = scrollableState,
+        )
     }
 }
 
@@ -133,8 +165,12 @@ fun rememberYukiCollapsingSearchScrollBehavior(
     } else {
         rememberCouiCollapsingAppBarState()
     }
-    return remember(state) {
-        YukiAppBarScrollBehavior(coui = null, couiCollapsingState = state)
+    return remember(state, scrollableState) {
+        YukiAppBarScrollBehavior(
+            coui = null,
+            couiCollapsingState = state,
+            scrollableState = scrollableState,
+        )
     }
 }
 
@@ -149,16 +185,46 @@ fun rememberYukiCompensatedPadding(
     }
 }
 
+/**
+ * Deferred [PaddingValues] addition that adds extra edge spacing strictly in layout phase,
+ * avoiding composition-phase reads of `calculateTopPadding()` during top-bar collapse/expand.
+ */
+@Composable
+fun PaddingValues.plus(
+    start: Dp = 0.dp,
+    top: Dp = 0.dp,
+    end: Dp = 0.dp,
+    bottom: Dp = 0.dp,
+): PaddingValues {
+    val base = this
+    return remember(base, start, top, end, bottom) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                base.calculateLeftPadding(layoutDirection) +
+                    if (layoutDirection == LayoutDirection.Ltr) start else end
+
+            override fun calculateTopPadding(): Dp = base.calculateTopPadding() + top
+
+            override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                base.calculateRightPadding(layoutDirection) +
+                    if (layoutDirection == LayoutDirection.Ltr) end else start
+
+            override fun calculateBottomPadding(): Dp = base.calculateBottomPadding() + bottom
+        }
+    }
+}
+
 private enum class YukiScaffoldSlot { TopBar, BottomBar, Content, FloatingAction }
 
 @Stable
 private class YukiScaffoldPadding : PaddingValues {
-    var value by mutableStateOf<PaddingValues>(PaddingValues())
+    var top by mutableStateOf(0.dp)
+    var bottom by mutableStateOf(0.dp)
 
-    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = value.calculateLeftPadding(layoutDirection)
-    override fun calculateTopPadding() = value.calculateTopPadding()
-    override fun calculateRightPadding(layoutDirection: LayoutDirection) = value.calculateRightPadding(layoutDirection)
-    override fun calculateBottomPadding() = value.calculateBottomPadding()
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
+    override fun calculateTopPadding() = top
+    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
+    override fun calculateBottomPadding() = bottom
 }
 
 /**
@@ -286,10 +352,10 @@ fun YukiPageScaffold(
                 }.map { it.measure(looseConstraints) }
                 val topHeight = top.maxOfOrNull { it.height } ?: 0
                 val bottomHeight = bottom.maxOfOrNull { it.height } ?: 0
-                contentPadding.value = PaddingValues(
-                    top = (if (topHeight > 0) topHeight else remainingInsets.getTop(this)).toDp(),
-                    bottom = (if (bottomHeight > 0) bottomHeight else remainingInsets.getBottom(this)).toDp(),
-                )
+                val nextTop = (if (topHeight > 0) topHeight else remainingInsets.getTop(this)).toDp()
+                val nextBottom = (if (bottomHeight > 0) bottomHeight else remainingInsets.getBottom(this)).toDp()
+                if (contentPadding.top != nextTop) contentPadding.top = nextTop
+                if (contentPadding.bottom != nextBottom) contentPadding.bottom = nextBottom
                 val bodyPlaceables = subcompose(YukiScaffoldSlot.Content, body).map { it.measure(looseConstraints) }
                 val floating = subcompose(YukiScaffoldSlot.FloatingAction) {
                     ProvideCouiBackdrop(backdrop) {
