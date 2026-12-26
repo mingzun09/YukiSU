@@ -6,8 +6,11 @@ import android.graphics.BitmapFactory
 import android.graphics.BlurMaskFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RuntimeShader
 import android.graphics.SweepGradient
 import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -38,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.itos.coui.shape.CouiShape
 import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,7 +49,184 @@ import org.rouyashiki.yukisu.ui.motion.LocalYukiMotion
 import org.rouyashiki.yukisu.ui.theme.HaloPalette
 import org.rouyashiki.yukisu.ui.theme.ThemeConfig
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+/**
+ * 1:1 Android AGSL port of `WhiteBr1ck/agy-powertools` `ComposerWorkingBeam` (`BEAM_FRAG_SRC`):
+ * - Exact arc-length perimeter parameterization (`perimeterParam` + `boundaryPoint`) so the beam
+ *   orbits rounded cards at constant linear speed (`u_arc = 0.34`, 2.8s / speedScale per revolution).
+ * - Three-layer optical model: razor-sharp rim (`crisp`), exponential inward glow (`halo`), and
+ *   curved Gaussian blur convolution (`orbitGlowBlobs`) for authentic luminous border-beam bleed.
+ */
+private const val AGY_BEAM_AGSL_SRC = """
+    const float PI = 3.14159265359;
+    uniform float u_dpr;
+    uniform float2 u_size;
+    uniform float u_pad;
+    uniform float u_radius;
+    uniform float u_phase;
+    uniform float u_arc;
+    uniform float u_glow;
+    uniform float u_thickness;
+    uniform float u_intensity;
+    uniform float u_fade;
+    uniform float u_dark;
+    uniform int u_count;
+    uniform float4 u_c0;
+    uniform float4 u_c1;
+    uniform float4 u_c2;
+    uniform float4 u_c3;
+    uniform float4 u_c4;
+    uniform float4 u_c5;
+    uniform float4 u_c6;
+    uniform float4 u_c7;
+
+    float sdRoundedBox(float2 p, float2 hs, float r) {
+        float2 q = abs(p) - (hs - r);
+        return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    float perimeterParam(float2 p, float2 hs, float r) {
+        float2 ih = max(hs - r, float2(0.0));
+        float q = PI * r * 0.5;
+        float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
+        float baseBL = ih.y + q + 2.0 * ih.x;
+        float baseL = baseBL + q;
+        float baseTL = baseL + 2.0 * ih.y;
+        float baseTR = baseTL + q + 2.0 * ih.x;
+        float2 ap = abs(p);
+        float s;
+        if (ap.x > ih.x && ap.y > ih.y) {
+            float2 v = ap - ih;
+            float ang = atan(v.y, v.x);
+            if (p.x >= 0.0 && p.y >= 0.0) s = ih.y + r * ang;
+            else if (p.x < 0.0 && p.y >= 0.0) s = baseBL + r * (PI * 0.5 - ang);
+            else if (p.x < 0.0) s = baseTL + r * ang;
+            else s = baseTR + r * (PI * 0.5 - ang);
+        } else if ((hs.x - ap.x) < (hs.y - ap.y)) {
+            if (p.x >= 0.0) s = p.y >= 0.0 ? p.y : L + p.y;
+            else s = baseL + (ih.y - p.y);
+        } else {
+            if (p.y >= 0.0) s = ih.y + q + (ih.x - p.x);
+            else s = baseTL + q + (p.x + ih.x);
+        }
+        return fract(s / max(L, 0.001));
+    }
+
+    float4 getColor(int idx) {
+        if (idx <= 0) return u_c0;
+        if (idx == 1) return u_c1;
+        if (idx == 2) return u_c2;
+        if (idx == 3) return u_c3;
+        if (idx == 4) return u_c4;
+        if (idx == 5) return u_c5;
+        if (idx == 6) return u_c6;
+        return u_c7;
+    }
+
+    float4 samplePalette(float t) {
+        if (u_count <= 1) return u_c0;
+        float x = clamp(t, 0.0, 1.0) * float(u_count - 1);
+        int i = int(floor(x));
+        if (i > u_count - 2) i = u_count - 2;
+        float f = x - float(i);
+        return mix(getColor(i), getColor(i + 1), f);
+    }
+
+    float2 boundaryPoint(float s, float2 hs, float r) {
+        float2 ih = max(hs - r, float2(0.0));
+        float q = PI * r * 0.5;
+        float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
+        float rr = max(r, 0.001);
+        s = s - L * floor(s / max(L, 0.001));
+        float l = ih.y;
+        if (s < l) return float2(hs.x, s); s -= l;
+        l = q; if (s < l) { float a = s / rr; return float2(ih.x, ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = 2.0 * ih.x; if (s < l) return float2(ih.x - s, hs.y); s -= l;
+        l = q; if (s < l) { float a = PI * 0.5 + s / rr; return float2(-ih.x, ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = 2.0 * ih.y; if (s < l) return float2(-hs.x, ih.y - s); s -= l;
+        l = q; if (s < l) { float a = PI + s / rr; return float2(-ih.x, -ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = 2.0 * ih.x; if (s < l) return float2(-ih.x + s, -hs.y); s -= l;
+        l = q; if (s < l) { float a = PI * 1.5 + s / rr; return float2(ih.x, -ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        return float2(hs.x, -ih.y + s);
+    }
+
+    float4 orbitGlowBlobs(float2 p, float absSd, float2 hs, float r, float sigmaBase) {
+        float2 ih = max(hs - r, float2(0.0));
+        float q = PI * r * 0.5;
+        float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
+        float delta = u_arc * L / 32.0;
+        float sigmaN = max(sigmaBase, 0.5);
+        float sigmaT = max(sigmaN, 0.72 * delta);
+        if (absSd > 3.0 * sigmaN) return float4(0.0);
+        float inv2t2 = 0.5 / (sigmaT * sigmaT);
+        float inv2n2 = 0.5 / (sigmaN * sigmaN);
+        float norm = delta / (sigmaT * 2.50663);
+        float start = 1.0 - u_arc;
+        float4 acc = float4(0.0);
+        float dn2 = absSd * absSd;
+        for (int k = 0; k < 32; k++) {
+            float t = (float(k) + 0.5) / 32.0;
+            float sp = fract(start + t * u_arc + u_phase);
+            float2 pt = boundaryPoint(sp * L, hs, r);
+            float2 dv = p - pt;
+            float d2 = dot(dv, dv);
+            float dt2 = max(0.0, d2 - dn2);
+            float g = exp(-(dt2 * inv2t2 + dn2 * inv2n2));
+            if (g < 0.003) continue;
+            float bell = pow(sin(PI * t), 1.6);
+            float4 c4 = samplePalette(t);
+            float v = g * norm * bell * clamp(c4.a, 0.0, 1.0);
+            acc += float4(c4.rgb * v, v);
+        }
+        return acc;
+    }
+
+    half4 main(float2 fragCoord) {
+        if (u_fade <= 0.001) return half4(0.0);
+        float2 pos = fragCoord / max(u_dpr, 0.001);
+        float2 hs = u_size * 0.5;
+        float r = min(u_radius, min(hs.x, hs.y));
+        float2 p = pos - hs;
+        float thickness = clamp(u_thickness, 0.25, 2.0);
+        float sd = sdRoundedBox(p, hs, r);
+        if (sd > u_pad) return half4(0.0);
+        float distIn = max(0.0, -sd);
+        float outsideFade = min(max(u_pad - 0.4, 0.5), 4.4 * thickness);
+        float outsideMask = 1.0 - smoothstep(0.0, outsideFade, max(0.0, sd));
+        float insideMask = smoothstep(min(u_pad, 2.4 * thickness), -0.4 * thickness, sd);
+        float4 acc = float4(0.0);
+        float aParam = perimeterParam(p, hs, r);
+        float tt = (fract(aParam - u_phase) - (1.0 - u_arc)) / u_arc;
+        if (tt >= 0.0) {
+            float profile = pow(sin(PI * clamp(tt, 0.0, 1.0)), 1.2);
+            float crispBoost = mix(1.12, 1.0, u_dark);
+            float crispInner = 0.45 * thickness;
+            float crispOuter = max(crispInner + 0.55, 2.05 * thickness);
+            float crisp = crispBoost * (1.0 - smoothstep(crispInner, crispOuter, abs(sd))) *
+                smoothstep(max(0.75, 2.1 * thickness), -0.2 * thickness, sd);
+            float haloWt = mix(0.46, 0.62, u_dark);
+            float halo = haloWt * exp(-distIn / max(u_glow * 0.14, 0.25)) * outsideMask;
+            float4 c4 = samplePalette(tt);
+            float w = (crisp + halo) * profile * clamp(c4.a, 0.0, 1.0);
+            acc += float4(c4.rgb * w, w);
+        }
+        float4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, max(u_glow, 0.001) * 0.72);
+        float blobGain = mix(0.32, 0.54, u_dark) * max(insideMask, 0.24 * outsideMask);
+        acc += blobGain * blobs;
+        float total = acc.a;
+        if (total <= 0.0001) return half4(0.0);
+        float3 rgb = acc.rgb / total;
+        float alpha = clamp(total * u_intensity * u_fade, 0.0, 1.0);
+        return half4(rgb * alpha, alpha);
+    }
+"""
+
+private const val AGY_BEAM_ARC = 0.34f
+private const val AGY_BEAM_PERIOD_SEC = 2.8f
+private const val AGY_BEAM_REST_PHASE = 0.62f
 
 /**
  * Extracts up to 3 visually distinct vibrant accent colors from an ARGB pixel buffer
@@ -125,11 +306,11 @@ private fun shiftHaloHue(color: Color, deltaDeg: Float): Color {
 internal fun buildDynamicHaloStops(seeds: List<Color>, dark: Boolean): List<Color> {
     if (seeds.isEmpty()) {
         return listOf(
-            Color(0xFF4285F4),
-            Color(0xFF38BDF8),
-            Color(0xFF00E5FF),
-            Color(0xFF2CE5A7),
-            Color(0xFF6366F1),
+            Color(0xFF29E09E),
+            Color(0xFF26BDFA),
+            Color(0xFF7561FA),
+            Color(0xFFDB70FA),
+            Color(0xFF26BDFA),
         )
     }
     return when (seeds.size) {
@@ -164,7 +345,6 @@ internal fun readSystemDynamicSeedColors(context: Context): List<Color> = runCat
     val a1 = Color(ContextCompat.getColor(context, android.R.color.system_accent1_400))
     val a2 = Color(ContextCompat.getColor(context, android.R.color.system_accent2_400))
     val a3 = Color(ContextCompat.getColor(context, android.R.color.system_accent3_400))
-    // Put accent3 (complementary highlight) in the center for richer gradient contrast
     listOf(a1, a3, a2)
 }.getOrDefault(emptyList())
 
@@ -230,7 +410,7 @@ internal fun rememberDynamicHaloColors(
 }
 
 /**
- * Resolves the 5-stop luminous colors for a [HaloPalette].
+ * Resolves exact `WhiteBr1ck/agy-powertools` `BEAM_PALETTES` stops (plus `Dynamic` wallpaper/background extraction).
  */
 internal fun resolveHaloColors(
     palette: HaloPalette,
@@ -240,8 +420,8 @@ internal fun resolveHaloColors(
     dynamicColors: List<Color> = emptyList(),
 ): List<Color> = when (palette) {
     HaloPalette.Dynamic -> {
-        if (dynamicColors.size >= 5) {
-            dynamicColors.take(5)
+        if (dynamicColors.size >= 4) {
+            dynamicColors.take(8)
         } else {
             buildDynamicHaloStops(
                 seeds = dynamicColors.ifEmpty { listOf(themeAccent, statusAccent, secondaryStatusAccent) },
@@ -250,50 +430,79 @@ internal fun resolveHaloColors(
         }
     }
     HaloPalette.Gemini -> listOf(
-        Color(0xFF4285F4),
-        Color(0xFF9B72CB),
-        Color(0xFFD96570),
-        Color(0xFFF4B400),
-        Color(0xFF34A853),
+        Color(0.26f, 0.52f, 0.96f, 1f),
+        Color(0.61f, 0.45f, 0.80f, 1f),
+        Color(0.92f, 0.26f, 0.21f, 1f),
+        Color(0.98f, 0.55f, 0.20f, 1f),
+        Color(0.98f, 0.74f, 0.02f, 1f),
+        Color(0.20f, 0.66f, 0.33f, 1f),
     )
     HaloPalette.Aurora -> listOf(
-        Color(0xFF8B5CF6),
-        Color(0xFF38BDF8),
-        Color(0xFF00E5FF),
-        Color(0xFF2CE5A7),
-        Color(0xFF6366F1),
+        Color(0.16f, 0.88f, 0.62f, 1f),
+        Color(0.15f, 0.74f, 0.98f, 1f),
+        Color(0.46f, 0.38f, 0.98f, 1f),
+        Color(0.86f, 0.44f, 0.98f, 1f),
     )
     HaloPalette.Vibrant -> listOf(
-        Color(0xFFFF6B9D),
-        Color(0xFFFFB84D),
-        Color(0xFF34D399),
-        Color(0xFF38BDF8),
-        Color(0xFFA78BFA),
+        Color(0.20f, 0.82f, 0.44f, 1f),
+        Color(0.18f, 0.58f, 0.95f, 1f),
+        Color(0.68f, 0.34f, 0.95f, 1f),
+        Color(0.98f, 0.34f, 0.64f, 1f),
+        Color(0.98f, 0.62f, 0.22f, 1f),
     )
     HaloPalette.Neon -> listOf(
-        Color(0xFFFF2E93),
-        Color(0xFF00F0FF),
-        Color(0xFFA855F7),
-        Color(0xFFFF5DA2),
-        Color(0xFF38BDF8),
+        Color(0.00f, 0.84f, 0.98f, 1f),
+        Color(0.28f, 0.40f, 1.00f, 1f),
+        Color(0.82f, 0.20f, 0.98f, 1f),
+        Color(0.98f, 0.20f, 0.58f, 1f),
     )
     HaloPalette.Theme -> {
-        val bright = lerp(themeAccent, Color.White, 0.42f)
-        val deep = lerp(themeAccent, Color(0xFF1D4ED8), 0.25f)
-        listOf(deep, themeAccent, bright, themeAccent, deep)
+        val hi = Color(
+            red = min(1f, themeAccent.red * 1.18f + 0.12f),
+            green = min(1f, themeAccent.green * 1.18f + 0.12f),
+            blue = min(1f, themeAccent.blue * 1.18f + 0.12f),
+            alpha = 1f,
+        )
+        listOf(
+            themeAccent.copy(alpha = 0.32f),
+            themeAccent.copy(alpha = 1f),
+            hi,
+            themeAccent.copy(alpha = 0.32f),
+        )
     }
     HaloPalette.Status -> {
-        val bright = lerp(statusAccent, Color.White, 0.35f)
-        val mid = lerp(statusAccent, secondaryStatusAccent, 0.5f)
-        listOf(statusAccent, bright, mid, secondaryStatusAccent, statusAccent)
+        val hi = Color(
+            red = min(1f, statusAccent.red * 1.16f + 0.14f),
+            green = min(1f, statusAccent.green * 1.16f + 0.14f),
+            blue = min(1f, statusAccent.blue * 1.16f + 0.14f),
+            alpha = 1f,
+        )
+        val mid = lerp(statusAccent, secondaryStatusAccent, 0.45f).copy(alpha = 1f)
+        listOf(
+            statusAccent.copy(alpha = 0.45f),
+            statusAccent.copy(alpha = 1f),
+            hi,
+            mid.copy(alpha = 0.45f),
+        )
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun RuntimeShader.setPaletteUniforms(colors: List<Color>) {
+    val count = colors.size.coerceIn(1, 8)
+    setIntUniform("u_count", count)
+    val names = arrayOf("u_c0", "u_c1", "u_c2", "u_c3", "u_c4", "u_c5", "u_c6", "u_c7")
+    for (i in 0 until 8) {
+        val c = colors[i.coerceAtMost(count - 1)]
+        setFloatUniform(names[i], c.red, c.green, c.blue, c.alpha)
     }
 }
 
 /**
- * Animated sweeping flowing light halo along any rounded [shape] (including `CouiShape(24.dp, 3f)`):
- * - Smoothly integrates rotation angle via `withFrameNanos` so live speed adjustments never jump phase.
- * - Uses cached Android `Path` + `SweepGradient` + reusable `Matrix` for zero per-frame allocations.
- * - Draws a soft `BlurMaskFilter` bloom aura plus a crisp luminous rim along the exact squircle perimeter.
+ * Animated `agy-powertools` flowing border-beam halo along any rounded [shape] (including `CouiShape(24.dp, 3f)`):
+ * - Android 13+ (API 33+): exact AGSL `RuntimeShader` port of `BEAM_FRAG_SRC` (arc-length constant speed,
+ *   crisp rim + inward exponential halo + 32-tap curved Gaussian `orbitGlowBlobs`).
+ * - Android 12 (API 31–32) / headless test fallback: cached Android `Path` + `SweepGradient` + `BlurMaskFilter`.
  */
 fun Modifier.yukiFlowingHalo(
     shape: Shape,
@@ -318,21 +527,22 @@ fun Modifier.yukiFlowingHalo(
         emptyList()
     }
     val motionEnabled = LocalYukiMotion.current.enabled
-    val animate = motionEnabled && canUseCouiDisplayEffects()
-    val currentSpeed by rememberUpdatedState(speed.coerceIn(0.3f, 2.5f))
-    var angleDeg by remember { mutableFloatStateOf(0f) }
+    val canDisplay = canUseCouiDisplayEffects()
+    val animate = motionEnabled && canDisplay
+    val currentSpeed by rememberUpdatedState(speed.coerceIn(0.25f, 2.0f))
+    var phase by remember { mutableFloatStateOf(AGY_BEAM_REST_PHASE) }
 
     LaunchedEffect(animate) {
         if (!animate) {
-            angleDeg = 0f
+            phase = AGY_BEAM_REST_PHASE
             return@LaunchedEffect
         }
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
                 if (lastNanos != 0L) {
-                    val dtSeconds = ((frameNanos - lastNanos).coerceAtMost(50_000_000L)) / 1_000_000_000f
-                    angleDeg = (angleDeg + dtSeconds * 96f * currentSpeed) % 360f
+                    val dtSeconds = ((frameNanos - lastNanos).coerceAtMost(100_000_000L)) / 1_000_000_000f
+                    phase = (phase + (dtSeconds * currentSpeed) / AGY_BEAM_PERIOD_SEC) % 1f
                 }
                 lastNanos = frameNanos
             }
@@ -342,8 +552,58 @@ fun Modifier.yukiFlowingHalo(
     val colors = remember(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors) {
         resolveHaloColors(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors)
     }
-    val clampedThickness = thicknessScale.coerceIn(0.5f, 2.0f)
+    val clampedThickness = thicknessScale.coerceIn(0.25f, 2.0f)
 
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canDisplay) {
+        val beamShader = remember {
+            runCatching { RuntimeShader(AGY_BEAM_AGSL_SRC) }.getOrNull()
+        }
+        if (beamShader != null) {
+            val cornerRadiusDp = (shape as? CouiShape)?.radius ?: 24.dp
+            return@composed this.drawWithCache {
+                val dpr = density
+                val wDp = size.width / dpr
+                val hDp = size.height / dpr
+                val padDp = maxOf(6f, ceil(4.4f * clampedThickness + 1.6f))
+                val padPx = padDp * dpr
+                val rDp = cornerRadiusDp.value.coerceIn(4f, min(wDp, hDp) * 0.5f)
+                val glowDp = (if (dark) 12.5f else 9.0f) * clampedThickness
+
+                beamShader.setFloatUniform("u_dpr", dpr)
+                beamShader.setFloatUniform("u_size", wDp, hDp)
+                beamShader.setFloatUniform("u_pad", padDp)
+                beamShader.setFloatUniform("u_radius", rDp)
+                beamShader.setFloatUniform("u_arc", AGY_BEAM_ARC)
+                beamShader.setFloatUniform("u_glow", glowDp)
+                beamShader.setFloatUniform("u_thickness", clampedThickness)
+                beamShader.setFloatUniform("u_intensity", if (dark) 0.96f else 0.90f)
+                beamShader.setFloatUniform("u_fade", 1.0f)
+                beamShader.setFloatUniform("u_dark", if (dark) 1.0f else 0.0f)
+                beamShader.setPaletteUniforms(colors)
+
+                val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = beamShader
+                }
+
+                onDrawWithContent {
+                    drawContent()
+                    beamShader.setFloatUniform("u_phase", phase)
+                    beamPaint.shader = beamShader
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawRect(
+                            -padPx,
+                            -padPx,
+                            size.width + padPx,
+                            size.height + padPx,
+                            beamPaint,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // API 31–32 & headless test fallback
     this.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val composePath = if (outline is Outline.Generic) {
@@ -360,29 +620,22 @@ fun Modifier.yukiFlowingHalo(
         val bloomRadiusPx = (5.0f * clampedThickness).dp.toPx().coerceAtLeast(1f)
 
         val transparent = android.graphics.Color.TRANSPARENT
-        // Center the luminous sweeping comet arc smoothly around the perimeter (~58% lit, ~42% quiet)
-        val sweepColors = intArrayOf(
-            transparent,
-            transparent,
-            colors[0].copy(alpha = 0.72f).toArgb(),
-            colors[1].toArgb(),
-            colors[2].toArgb(),
-            colors[3].toArgb(),
-            colors[4].copy(alpha = 0.72f).toArgb(),
-            transparent,
-            transparent,
-        )
-        val sweepPositions = floatArrayOf(
-            0.00f,
-            0.06f,
-            0.14f,
-            0.22f,
-            0.30f,
-            0.38f,
-            0.46f,
-            0.54f,
-            1.00f,
-        )
+        val n = colors.size
+        val sweepColors = IntArray(n + 4)
+        val sweepPositions = FloatArray(n + 4)
+        sweepColors[0] = transparent
+        sweepPositions[0] = 0f
+        sweepColors[1] = transparent
+        sweepPositions[1] = 0.06f
+        for (i in 0 until n) {
+            sweepColors[i + 2] = colors[i].toArgb()
+            sweepPositions[i + 2] = 0.12f + (0.34f * i / (n - 1).coerceAtLeast(1))
+        }
+        sweepColors[n + 2] = transparent
+        sweepPositions[n + 2] = 0.54f
+        sweepColors[n + 3] = transparent
+        sweepPositions[n + 3] = 1f
+
         val shader = SweepGradient(cx, cy, sweepColors, sweepPositions)
         val shaderMatrix = Matrix()
 
@@ -406,8 +659,7 @@ fun Modifier.yukiFlowingHalo(
 
         onDrawWithContent {
             drawContent()
-            // Sweep peak is at 0.30 (108°); offset by +342° (-18°) so rest position centers on the bottom edge (90°).
-            shaderMatrix.setRotate((angleDeg + 342f) % 360f, cx, cy)
+            shaderMatrix.setRotate(((phase * 360f) + 342f) % 360f, cx, cy)
             shader.setLocalMatrix(shaderMatrix)
             bloomPaint.shader = shader
             corePaint.shader = shader
@@ -443,6 +695,7 @@ fun HaloPaletteSwatch(
     }
     val swatchColors = remember(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors) {
         val base = resolveHaloColors(palette, themeAccent, statusAccent, secondaryStatusAccent, dynamicColors)
+            .map { it.copy(alpha = 1f) }
         base + base.first()
     }
     Canvas(modifier = modifier.size(size)) {

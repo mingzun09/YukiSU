@@ -50,7 +50,7 @@ class YukiFlowingHaloTest {
     }
 
     @Test
-    fun resolveHaloColorsProducesFiveOpaqueStopsPerPalette() {
+    fun resolveHaloColorsMatchesAgyPowertoolsStopCounts() {
         val themeAccent = Color(0xFF2563EB)
         val statusAccent = Color(0xFFF59E0B)
         val secondaryStatus = Color(0xFF10B981)
@@ -67,9 +67,14 @@ class YukiFlowingHaloTest {
                 secondaryStatusAccent = secondaryStatus,
                 dynamicColors = dynamicStops,
             )
-            assertEquals(5, colors.size, "Palette $palette must return 5 stops")
-            assertTrue(colors.all { it.alpha == 1f }, "Palette $palette stops should be opaque")
+            assertTrue(colors.size in 4..8, "Palette $palette must return 4..8 stops, got ${colors.size}")
+            assertTrue(colors.all { it.alpha > 0f }, "Palette $palette stops must have non-zero alpha")
         }
+
+        assertEquals(6, resolveHaloColors(HaloPalette.Gemini, themeAccent, statusAccent, secondaryStatus).size)
+        assertEquals(4, resolveHaloColors(HaloPalette.Aurora, themeAccent, statusAccent, secondaryStatus).size)
+        assertEquals(5, resolveHaloColors(HaloPalette.Vibrant, themeAccent, statusAccent, secondaryStatus).size)
+        assertEquals(4, resolveHaloColors(HaloPalette.Neon, themeAccent, statusAccent, secondaryStatus).size)
 
         val resolvedDynamic = resolveHaloColors(
             palette = HaloPalette.Dynamic,
@@ -81,11 +86,10 @@ class YukiFlowingHaloTest {
         assertEquals(dynamicStops, resolvedDynamic)
 
         val themeStops = resolveHaloColors(HaloPalette.Theme, themeAccent, statusAccent, secondaryStatus)
-        assertTrue(themeStops.contains(themeAccent))
+        assertTrue(themeStops.any { it == themeAccent })
 
         val statusStops = resolveHaloColors(HaloPalette.Status, themeAccent, statusAccent, secondaryStatus)
-        assertTrue(statusStops.contains(statusAccent))
-        assertTrue(statusStops.contains(secondaryStatus))
+        assertTrue(statusStops.any { it == statusAccent })
     }
 
     @Test
@@ -95,10 +99,10 @@ class YukiFlowingHaloTest {
 
         val mixed = IntArray(90) { index ->
             when {
-                index < 30 -> android.graphics.Color.rgb(235, 64, 52)   // vibrant red
-                index < 60 -> android.graphics.Color.rgb(24, 198, 214)  // vibrant cyan
-                index < 80 -> android.graphics.Color.rgb(142, 68, 255)  // vibrant violet
-                else -> android.graphics.Color.rgb(245, 245, 245)       // near-white noise
+                index < 30 -> android.graphics.Color.rgb(235, 64, 52)
+                index < 60 -> android.graphics.Color.rgb(24, 198, 214)
+                index < 80 -> android.graphics.Color.rgb(142, 68, 255)
+                else -> android.graphics.Color.rgb(245, 245, 245)
             }
         }
         val extracted = extractVibrantColorsFromPixels(mixed)
@@ -112,7 +116,7 @@ class YukiFlowingHaloTest {
     }
 
     @Test
-    fun themeManagerPersistsAndClampsHaloPreferences() {
+    fun themeManagerPersistsAndClampsAgyPowertoolsRanges() {
         val context: Context = ApplicationProvider.getApplicationContext()
 
         ThemeManager.saveCardHaloEnabled(context, true)
@@ -122,10 +126,9 @@ class YukiFlowingHaloTest {
 
         assertTrue(ThemeConfig.cardHaloEnabled)
         assertEquals(HaloPalette.Dynamic, ThemeConfig.cardHaloPalette)
-        assertEquals(2.5f, ThemeConfig.cardHaloSpeed)
-        assertEquals(0.5f, ThemeConfig.cardHaloThickness)
+        assertEquals(2.0f, ThemeConfig.cardHaloSpeed)
+        assertEquals(0.25f, ThemeConfig.cardHaloThickness)
 
-        // Mutate in-memory state and reload from SharedPreferences to verify persistence
         ThemeConfig.cardHaloEnabled = false
         ThemeConfig.cardHaloPalette = HaloPalette.Gemini
         ThemeConfig.cardHaloSpeed = 1.0f
@@ -135,7 +138,7 @@ class YukiFlowingHaloTest {
 
         assertTrue(ThemeConfig.cardHaloEnabled)
         assertEquals(HaloPalette.Dynamic, ThemeConfig.cardHaloPalette)
-        assertEquals(2.5f, ThemeConfig.cardHaloSpeed)
-        assertEquals(0.5f, ThemeConfig.cardHaloThickness)
+        assertEquals(2.0f, ThemeConfig.cardHaloSpeed)
+        assertEquals(0.25f, ThemeConfig.cardHaloThickness)
     }
 }

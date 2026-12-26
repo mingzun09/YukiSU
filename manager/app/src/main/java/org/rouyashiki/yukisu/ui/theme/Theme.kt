@@ -158,8 +158,8 @@ object ThemeManager {
         ThemeConfig.animationBlurEnabled = prefs.getBoolean(ANIMATION_BLUR_KEY, true)
         ThemeConfig.cardHaloEnabled = prefs.getBoolean(CARD_HALO_ENABLED_KEY, false)
         ThemeConfig.cardHaloPalette = HaloPalette.fromKey(prefs.getString(CARD_HALO_PALETTE_KEY, null))
-        ThemeConfig.cardHaloSpeed = prefs.getFloat(CARD_HALO_SPEED_KEY, 1.0f).coerceIn(0.3f, 2.5f)
-        ThemeConfig.cardHaloThickness = prefs.getFloat(CARD_HALO_THICKNESS_KEY, 1.0f).coerceIn(0.5f, 2.0f)
+        ThemeConfig.cardHaloSpeed = prefs.getFloat(CARD_HALO_SPEED_KEY, 1.0f).coerceIn(0.25f, 2.0f)
+        ThemeConfig.cardHaloThickness = prefs.getFloat(CARD_HALO_THICKNESS_KEY, 1.0f).coerceIn(0.25f, 2.0f)
     }
 
     fun saveVisualBlurEnabled(context: Context, enabled: Boolean) {
@@ -198,7 +198,7 @@ object ThemeManager {
     }
 
     fun saveCardHaloSpeed(context: Context, speed: Float) {
-        val clamped = speed.coerceIn(0.3f, 2.5f)
+        val clamped = speed.coerceIn(0.25f, 2.0f)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putFloat(CARD_HALO_SPEED_KEY, clamped)
         }
@@ -206,7 +206,7 @@ object ThemeManager {
     }
 
     fun saveCardHaloThickness(context: Context, thickness: Float) {
-        val clamped = thickness.coerceIn(0.5f, 2.0f)
+        val clamped = thickness.coerceIn(0.25f, 2.0f)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putFloat(CARD_HALO_THICKNESS_KEY, clamped)
         }

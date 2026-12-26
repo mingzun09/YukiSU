@@ -302,19 +302,21 @@ class MainActivity : ComponentActivity() {
                         ManagerScaffold(
                             navController = navController,
                             showNavigation = currentRoute in bottomBarRoutes,
+                            showPrimaryTabsLayer = showPrimaryTabsLayer,
                             containerColor = scaffoldSurfaceColor,
                             snackbarHost = {
                                 SnackbarHost(hostState = snackBarHostState.hostState)
                             },
-                        ) { outerPadding ->
-                            Box(Modifier.fillMaxSize().padding(outerPadding)) {
+                            primaryTabs = {
                                 PrimaryTabsHost(
                                     navigator = navigator,
                                     activeRoute = lastPrimaryRoute,
                                     layerVisible = showPrimaryTabsLayer,
                                 )
+                            },
+                            secondaryHost = { outerPadding ->
                                 DestinationsNavHost(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().padding(outerPadding),
                                     navGraph = NavGraphs.root as NavHostGraphSpec,
                                     navController = navController,
                                     engine = rememberPredictiveBackNavHostEngine(bottomBarRoutes, predictiveBackEnabled),
@@ -327,8 +329,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                     KasumiConflictDialog()
                 }

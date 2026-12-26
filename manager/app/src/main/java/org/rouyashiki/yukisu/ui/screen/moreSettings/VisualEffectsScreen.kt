@@ -312,8 +312,13 @@ private fun CardHaloSettingsSection(
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.onSurface,
                         )
+                        val speedLabel = if ((speed * 100f).roundToInt() % 10 == 0) {
+                            String.format(Locale.US, "%.1fx", speed)
+                        } else {
+                            String.format(Locale.US, "%.2fx", speed)
+                        }
                         Text(
-                            text = String.format(Locale.US, "%.1fx", speed),
+                            text = speedLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.accentOnSurface,
                         )
@@ -321,11 +326,11 @@ private fun CardHaloSettingsSection(
                     YukiSlider(
                         value = speed,
                         onValueChange = { raw ->
-                            val snapped = (raw * 10f).roundToInt() / 10f
+                            val snapped = (raw * 20f).roundToInt() / 20f
                             onSpeedChange(snapped)
                         },
-                        valueRange = 0.3f..2.5f,
-                        steps = 21,
+                        valueRange = 0.25f..2.0f,
+                        steps = 34,
                         showTickMarks = false,
                     )
 
@@ -350,11 +355,11 @@ private fun CardHaloSettingsSection(
                     YukiSlider(
                         value = thickness,
                         onValueChange = { raw ->
-                            val snapped = (raw * 10f).roundToInt() / 10f
+                            val snapped = (raw * 20f).roundToInt() / 20f
                             onThicknessChange(snapped)
                         },
-                        valueRange = 0.5f..2.0f,
-                        steps = 14,
+                        valueRange = 0.25f..2.0f,
+                        steps = 34,
                         showTickMarks = false,
                     )
                 }
