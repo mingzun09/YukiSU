@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Shape
@@ -55,7 +56,7 @@ internal object CouiNavigationDefaults {
     const val TAB_EXIT_SLIDE_MS = 160
     const val TAB_EXIT_FADE_MS = 130
     const val TAB_SCALE_FACTOR = 0.985f
-    const val BACK_RELEASE_DURATION_MS = 350
+    const val BACK_RELEASE_DURATION_MS = 320
 
     const val BACK_SCALE_FACTOR = 0.88f
     const val BACK_ENTERING_INITIAL_SCALE = 0.95f
@@ -276,7 +277,7 @@ internal fun computeBackCommitFrame(
     val t = timeFraction.coerceIn(0f, 1f)
     val q = ((1.0 - cos(Math.PI * t)) / 2.0).toFloat()
     val e = CouiNavigationDefaults.backCommitInterpolate(q)
-    val flingScale = min(
+    val rawFlingScale = min(
         CouiNavigationDefaults.BackFlingSpring.getValueFromNanos(
             playTimeNanos = (t * CouiNavigationDefaults.BACK_RELEASE_DURATION_MS * 1_000_000L).toLong(),
             initialValue = 1f,
@@ -285,12 +286,17 @@ internal fun computeBackCommitFrame(
         ),
         1f,
     )
+    // Smoothly converge the final 15% of release time so the handoff frame lands at exact 1.0x
+    // bounds with zero residual snap when NavHost takes over.
+    val settleMix = ((t - 0.85f) / 0.15f).coerceIn(0f, 1f)
+    val flingScale = rawFlingScale + (1f - rawFlingScale) * settleMix
     val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1f else 1f
+    val commitTravel = max(enteringOffset, bounds.width * 0.22f)
     val closingEnd = bounds.translate(
-        start.closing.left + direction * enteringOffset,
+        start.closing.left + direction * commitTravel,
         0f,
     )
-    val closingAlpha = max(1f - 2.6f * q, 0f)
+    val closingAlpha = max(1f - 4.0f * q, 0f)
     return BackFrame(
         closing = lerp(start.closing, closingEnd, e).scaleCentered(flingScale),
         entering = lerp(start.entering, bounds, e).scaleCentered(flingScale),
@@ -444,6 +450,13 @@ internal class BackGestureState(
         private set
     var cancelledPair by mutableStateOf<Pair<String, String>?>(null)
         private set
+    /**
+     * Outgoing entries whose commit has already completed/flushed and must stay invisible (`alpha = 0f`)
+     * with suppressed exit transitions until NavHost's `visibleEntries` physically unmounts them.
+     * Prevents a popped top page from snapping back opaque during rapid consecutive back swipes.
+     */
+    var dismissedOutgoingIds by mutableStateOf<Set<String>>(emptySet())
+        private set
 
     var viewportSize: IntSize = IntSize.Zero
     var marginPx: Float = 24f
@@ -457,6 +470,7 @@ internal class BackGestureState(
 
     private var nextSessionId = 0L
     private var animationJob: Job? = null
+    private var deferredMountJob: Job? = null
     private var pendingCommitAction: (() -> Unit)? = null
     private var pendingCancelAction: (() -> Unit)? = null
 
@@ -468,11 +482,15 @@ internal class BackGestureState(
     fun isEnteringEntry(entryId: String): Boolean =
         (session?.incomingId ?: handoffHold?.incomingId) == entryId
 
+    fun isDismissedOutgoing(entryId: String): Boolean =
+        completedPair?.first == entryId || entryId in dismissedOutgoingIds
+
     fun isBlockingTouches(): Boolean =
         session?.let { it.phase == BackGesturePhase.Completing || it.phase == BackGesturePhase.Cancelling } == true
 
     fun shouldSuppressTransition(fromId: String, toId: String): Boolean {
         if (session?.matches(fromId, toId) == true) return true
+        if (fromId in dismissedOutgoingIds) return true
         if (completedPair == (fromId to toId)) return true
         if (cancelledPair == (fromId to toId)) return true
         return false
@@ -496,8 +514,14 @@ internal class BackGestureState(
         }
     }
 
-    override fun flushInFlightCommit() {
-        flushInFlightCommitIfNeeded()
+    override fun flushInFlightCommit(): Boolean = flushInFlightCommitIfNeeded()
+
+    override fun scheduleAfterNavSettle(onReady: () -> Unit) {
+        deferredMountJob?.cancel()
+        deferredMountJob = scope.launch {
+            withFrameNanos { }
+            onReady()
+        }
     }
 
     override fun onStarted(event: NavigationEvent): Boolean {
@@ -514,6 +538,8 @@ internal class BackGestureState(
 
         animationJob?.cancel()
         animationJob = null
+        deferredMountJob?.cancel()
+        deferredMountJob = null
         val staleCancel = pendingCancelAction
         pendingCancelAction = null
         completedPair = null
@@ -564,6 +590,7 @@ internal class BackGestureState(
         animationJob?.cancel()
 
         if (!motionEnabled()) {
+            dismissedOutgoingIds = dismissedOutgoingIds + active.outgoingId
             completedPair = active.outgoingId to active.incomingId
             active.recycle()
             session = null
@@ -663,6 +690,7 @@ internal class BackGestureState(
         val commit = pendingCommitAction
         pendingCommitAction = null
         animationJob = null
+        dismissedOutgoingIds = dismissedOutgoingIds + active.outgoingId
         completedPair = active.outgoingId to active.incomingId
         handoffHold = BackFrameHold(
             frame = active.frame,
@@ -677,11 +705,12 @@ internal class BackGestureState(
         commit?.invoke()
     }
 
-    private fun flushInFlightCommitIfNeeded() {
-        val active = session ?: return
-        if (active.phase != BackGesturePhase.Completing) return
+    private fun flushInFlightCommitIfNeeded(): Boolean {
+        val active = session ?: return false
+        if (active.phase != BackGesturePhase.Completing) return false
         animationJob?.cancel()
         finishCommit(active)
+        return true
     }
 
     fun onPageSettled(entryId: String) {
@@ -695,6 +724,12 @@ internal class BackGestureState(
     }
 
     fun retainVisibleEntries(entryIds: Set<String>) {
+        if (dismissedOutgoingIds.isNotEmpty()) {
+            val remaining = dismissedOutgoingIds.filterTo(mutableSetOf()) { it in entryIds }
+            if (remaining.size != dismissedOutgoingIds.size) {
+                dismissedOutgoingIds = remaining
+            }
+        }
         val current = currentEntryId()
         val hold = handoffHold
         if (hold != null) {
@@ -727,6 +762,8 @@ internal class BackGestureState(
     fun abort() {
         animationJob?.cancel()
         animationJob = null
+        deferredMountJob?.cancel()
+        deferredMountJob = null
         val commit = pendingCommitAction
         pendingCommitAction = null
         val cancel = pendingCancelAction
@@ -749,6 +786,8 @@ internal class BackGestureState(
     fun clear() {
         animationJob?.cancel()
         animationJob = null
+        deferredMountJob?.cancel()
+        deferredMountJob = null
         pendingCommitAction = null
         pendingCancelAction = null
         session?.recycle()
@@ -756,6 +795,7 @@ internal class BackGestureState(
         handoffHold = null
         completedPair = null
         cancelledPair = null
+        dismissedOutgoingIds = emptySet()
         syncSharedPrimaryHost()
     }
 

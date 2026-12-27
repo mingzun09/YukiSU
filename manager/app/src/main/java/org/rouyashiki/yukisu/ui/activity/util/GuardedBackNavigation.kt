@@ -24,8 +24,19 @@ import org.rouyashiki.yukisu.ui.util.NavigationLeaveGuard
 internal data class BackTarget(val id: String, val route: String?)
 
 internal interface BackGestureObserver {
-    /** Flushes any in-flight commit transition before starting a new gesture so `currentTarget` is up-to-date. */
-    fun flushInFlightCommit() {}
+    /**
+     * Flushes any in-flight commit transition before starting a new gesture so `currentTarget`
+     * is up-to-date. Returns true when an active commit was actually flushed and popped a route.
+     */
+    fun flushInFlightCommit(): Boolean = false
+
+    /**
+     * Schedules [onReady] after Compose commits one frame so NavHost's SeekableTransitionState
+     * can settle a flushed pop onto the newly exposed entry before seeking the next gesture.
+     */
+    fun scheduleAfterNavSettle(onReady: () -> Unit) {
+        onReady()
+    }
 
     /** Returns true when a visual predictive-back session owns this gesture. */
     fun onStarted(event: NavigationEvent): Boolean
@@ -55,6 +66,8 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
     private var childParkedForVisual = false
     /** Monotonic token so a late cancel/commit callback from an older gesture can never cancel a newer one. */
     private var childGestureGeneration = 0
+    /** Alternates NavHost's parked seek progress (`0.5f` / `0.51f`) so `LaunchedEffect(progress)` never coalesces. */
+    private var parkSeekToggle = false
     var hasEnabledChildren = false
         private set
     var latestHistory: NavigationEventHistory? = null
@@ -100,8 +113,25 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         onHistoryUpdated(history)
     }
 
-    fun flushInFlightCommit() {
-        gestureObserver?.flushInFlightCommit()
+    fun flushInFlightCommit(): Boolean = gestureObserver?.flushInFlightCommit() == true
+
+    private fun nextParkSeekProgress(): Float {
+        parkSeekToggle = !parkSeekToggle
+        return if (parkSeekToggle) NAV_HOST_MOUNT_SEEK_PROGRESS else NAV_HOST_MOUNT_SEEK_PROGRESS_ALT
+    }
+
+    private fun openChildVisualSeek(event: NavigationEvent) {
+        childParkedForVisual = true
+        childGestureOpen = true
+        dispatchOnBackStarted(
+            NavigationEvent(
+                swipeEdge = event.swipeEdge,
+                progress = nextParkSeekProgress(),
+                touchX = event.touchX,
+                touchY = event.touchY,
+                frameTimeMillis = event.frameTimeMillis,
+            ),
+        )
     }
 
     private fun closeChildGestureCompleted(expectedGeneration: Int? = null) {
@@ -129,40 +159,50 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         dispatchOnBackCancelled()
     }
 
-    fun start(event: NavigationEvent, pageGesture: Boolean = false) {
+    fun start(
+        event: NavigationEvent,
+        pageGesture: Boolean = false,
+        deferChildMountAfterFlush: Boolean = false,
+    ) {
         if (!attached) return
         // Ironclad AOSP invariant: never start a new child gesture while a prior one is still open.
         if (childGestureOpen) {
             closeChildGestureCancelled()
         }
-        childGestureGeneration++
+        val generation = ++childGestureGeneration
         this.pageGesture = pageGesture
         if (pageGesture && gestureObserver != null) {
             val startedVisual = gestureObserver.onStarted(event)
             visualSessionActive = startedVisual
             if (startedVisual) {
-                // Park NavHost SeekableTransitionState at a mid-seek so BOTH outgoing and incoming
-                // pages stay mounted without recomposing NavHost at 120Hz on every drag delta.
-                childParkedForVisual = true
-                dispatchOnBackStarted(
-                    NavigationEvent(
-                        swipeEdge = event.swipeEdge,
-                        progress = NAV_HOST_MOUNT_SEEK_PROGRESS,
-                        touchX = event.touchX,
-                        touchY = event.touchY,
-                        frameTimeMillis = event.frameTimeMillis,
-                    ),
-                )
+                if (deferChildMountAfterFlush) {
+                    // Wait 1 frame with inPredictiveBack == false so NavHost's SeekableTransitionState
+                    // settles the flushed pop onto the newly exposed entry before mounting the next pair.
+                    childParkedForVisual = false
+                    childGestureOpen = false
+                    gestureObserver.scheduleAfterNavSettle {
+                        if (attached && started && visualSessionActive &&
+                            childGestureGeneration == generation && !childGestureOpen
+                        ) {
+                            openChildVisualSeek(event)
+                        }
+                    }
+                } else {
+                    // Park NavHost SeekableTransitionState at a mid-seek so BOTH outgoing and incoming
+                    // pages stay mounted without recomposing NavHost at 120Hz on every drag delta.
+                    openChildVisualSeek(event)
+                }
             } else {
                 childParkedForVisual = false
+                childGestureOpen = true
                 dispatchOnBackStarted(event)
             }
         } else {
             visualSessionActive = false
             childParkedForVisual = false
+            childGestureOpen = true
             dispatchOnBackStarted(event)
         }
-        childGestureOpen = true
         started = true
     }
 
@@ -237,6 +277,7 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
 
     companion object {
         internal const val NAV_HOST_MOUNT_SEEK_PROGRESS = 0.5f
+        internal const val NAV_HOST_MOUNT_SEEK_PROGRESS_ALT = 0.51f
     }
 }
 
@@ -320,7 +361,7 @@ internal class GuardedBackHandler(
     }
 
     override fun onBackStarted(event: NavigationEvent) {
-        input.flushInFlightCommit()
+        val flushedCommit = input.flushInFlightCommit()
         onTargetChanged()
         ignoredGesture = pendingTarget != null
         if (ignoredGesture) return
@@ -338,7 +379,11 @@ internal class GuardedBackHandler(
             event.swipeEdge != NavigationEvent.EDGE_NONE &&
             !isPrimaryTabRoute(target?.route)
         if (!isPageBack || allowPredictiveVisual) {
-            input.start(event, pageGesture = allowPredictiveVisual)
+            input.start(
+                event = event,
+                pageGesture = allowPredictiveVisual,
+                deferChildMountAfterFlush = flushedCommit && allowPredictiveVisual,
+            )
             gestureTarget = currentTarget()
         }
     }

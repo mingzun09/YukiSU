@@ -464,7 +464,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                         translationY = 0f
                         scaleX = 1f
                         scaleY = 1f
-                        alpha = if (gestures?.completedPair?.first == entryId) 0f else 1f
+                        alpha = if (gestures?.isDismissedOutgoing(entryId) == true) 0f else 1f
                         shadowElevation = 0f
                         val blurPx = transitionBlurPxState.value
                         renderEffect = if (frame == null && blurPx > 0.5f) {

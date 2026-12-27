@@ -210,18 +210,33 @@ class NavigationHostUiTest {
         assertEquals("third", controller.currentDestination?.route)
         assertColor(Color.Green)
 
-        // Start & complete predictive back from third -> detail
-        compose.runOnIdle { input.start(NavigationEvent.EDGE_LEFT) }
+        // Start & complete predictive back from third (Green) -> detail (Red)
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_RIGHT) }
         frames(2)
-        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_LEFT) }
+        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_RIGHT) }
         frames(2)
         compose.runOnIdle { input.complete() }
-        // Advance only 6 frames (still mid-commit of the 450ms release animation!) then swipe again
+        // Advance only 6 frames (still mid-commit of the release animation!) then swipe again
         frames(6)
-        compose.runOnIdle { input.start(NavigationEvent.EDGE_LEFT) }
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_RIGHT) }
         frames(2)
-        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_LEFT) }
-        frames(2)
+        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_RIGHT) }
+        frames(3)
+        // Crucial regression check from real-device recording: already-popped `third` (Green) must
+        // NEVER snap back opaque over `detail` (Red) while the second swipe is animating!
+        val viewport = bounds("viewport")
+        val pixelsMidSecondSwipe = compose.onNodeWithTag("viewport").captureToImage().toPixelMap()
+        val detailCenter = pixelsMidSecondSwipe[(viewport.width * 0.42f).toInt(), (viewport.height * 0.5f).toInt()]
+        assertTrue(
+            detailCenter.red > 0.5f && detailCenter.green < 0.2f,
+            "Mid second swipe must show shrinking detail (Red), NOT snapped-back third (Green); got $detailCenter",
+        )
+        val revealedHomeStrip = pixelsMidSecondSwipe[(viewport.width * 0.94f).toInt(), (viewport.height * 0.5f).toInt()]
+        assertTrue(
+            revealedHomeStrip.blue > 0.4f && revealedHomeStrip.green < 0.2f,
+            "Mid second right-edge swipe must reveal home (Blue) on the right edge; got $revealedHomeStrip",
+        )
+
         compose.runOnIdle { input.complete() }
         frames(45)
 
