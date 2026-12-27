@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
@@ -21,6 +20,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -175,10 +175,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val navigator = navController.rememberDestinationsNavigator()
-                    val isNonHomeBottomTab = currentDestination?.route in bottomBarRoutes &&
-                        currentDestination?.route != HomeScreenDestination.route
-                    BackHandler(isNonHomeBottomTab) {
-                        navigationLeaveGuard.navigateOrIntercept(currentDestination?.route) {
+                    val onPrimaryTabBack = remember(navigator) {
+                        { _: String? ->
                             navigator.navigate(HomeScreenDestination) {
                                 navigator.clearBackStack(NavGraphs.root as NavHostGraphSpec)
                                 launchSingleTop = true
@@ -329,10 +327,13 @@ class MainActivity : ComponentActivity() {
                         lastPrimaryRoute = currentRoute
                     }
                     val sharedBackMotionHost = remember { SharedBackMotionHost() }
+                    val hasPrimaryBackMotion by remember(sharedBackMotionHost) {
+                        derivedStateOf { sharedBackMotionHost.enteringFrame != null }
+                    }
                     val effectivePrimaryRoute = sharedBackMotionHost.enteringPrimaryRoute ?: lastPrimaryRoute
                     val showPrimaryTabsLayer = (currentRoute != null && currentRoute in bottomBarRoutes) ||
                         visibleEntries.any { it.destination.route in bottomBarRoutes } ||
-                        sharedBackMotionHost.enteringFrame != null
+                        hasPrimaryBackMotion
                     val scaffoldSurfaceColor = CouiTheme.colorScheme.background
                     CompositionLocalProvider(
                         LocalUriHandler provides safeUriHandler,
@@ -361,7 +362,12 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxSize().padding(outerPadding),
                                     navGraph = NavGraphs.root as NavHostGraphSpec,
                                     navController = navController,
-                                    engine = rememberPredictiveBackNavHostEngine(bottomBarRoutes, predictiveBackEnabled),
+                                    engine = rememberPredictiveBackNavHostEngine(
+                                        bottomBarRoutes = bottomBarRoutes,
+                                        predictiveBackEnabled = predictiveBackEnabled,
+                                        homeRoute = HomeScreenDestination.route,
+                                        onPrimaryTabBack = onPrimaryTabBack,
+                                    ),
                                 ) {
                                     predictiveBackSurfaces(NavGraphs.root) { route, contentModifier, content ->
                                         if (route != null && route in bottomBarRoutes) {

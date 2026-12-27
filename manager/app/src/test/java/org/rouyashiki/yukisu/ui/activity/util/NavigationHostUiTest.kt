@@ -27,6 +27,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
@@ -375,6 +379,168 @@ class NavigationHostUiTest {
         frames(35)
         assertEquals("home", controller.currentDestination?.route)
         assertColor(Color.Blue)
+    }
+
+    @Test
+    fun coldStartAndResumeLifecycleKeepPredictiveBackActiveWithoutWindowCallbackChurn() {
+        val lifecycleOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        val enabledEvents = mutableListOf<Boolean>()
+        val probeInput = object : NavigationEventInput() {
+            private var activeGesture = false
+
+            override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
+                enabledEvents += hasEnabledHandlers
+                // Match AOSP WindowOnBackInvokedDispatcher.removeCallbackInternal(): unregistering
+                // an active OnBackAnimationCallback dispatches onBackCancelled() to the callback.
+                if (!hasEnabledHandlers && activeGesture) {
+                    activeGesture = false
+                    dispatchOnBackCancelled()
+                }
+            }
+
+            fun start(edge: Int) {
+                activeGesture = true
+                dispatchOnBackStarted(NavigationEvent(swipeEdge = edge))
+            }
+
+            fun progress(value: Float, edge: Int) =
+                dispatchOnBackProgressed(NavigationEvent(progress = value, swipeEdge = edge))
+
+            fun cancel() {
+                activeGesture = false
+                dispatchOnBackCancelled()
+            }
+
+            fun complete() {
+                activeGesture = false
+                dispatchOnBackCompleted()
+            }
+        }
+        owner.navigationEventDispatcher.addInput(probeInput)
+        compose.mainClock.autoAdvance = false
+        lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
+        val sharedHost = SharedBackMotionHost()
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalNavigationEventDispatcherOwner provides owner,
+                LocalNavigationLeaveGuard provides leaveGuard,
+                LocalSharedBackMotionHost provides sharedHost,
+                LocalYukiMotion provides YukiMotion(enabled = true),
+                LocalYukiVisualEffects provides YukiVisualEffects(
+                    visualBlurEnabled = false,
+                    contourGlowEnabled = false,
+                    animationBlurEnabled = false,
+                ),
+            ) {
+                MaterialTheme {
+                    controller = rememberNavController()
+                    YukiNavigationHost(
+                        navController = controller,
+                        startDestination = "home",
+                        predictiveBackEnabled = true,
+                        bottomBarRoutes = setOf("home", "settings"),
+                        homeRoute = "home",
+                        onPrimaryTabBack = {
+                            controller.navigate("home") {
+                                popUpTo("home") { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().testTag("viewport"),
+                    ) {
+                        composable("home") { entry ->
+                            YukiNavigationPage(entry.id, route = "home") {
+                                Box(Modifier.fillMaxSize().background(Color.Blue)) {
+                                    Button(
+                                        onClick = { controller.navigate("settings") },
+                                        modifier = Modifier.testTag("go-settings"),
+                                    ) { Text("Settings") }
+                                }
+                            }
+                        }
+                        composable("settings") { entry ->
+                            YukiNavigationPage(entry.id, route = "settings") {
+                                Box(Modifier.fillMaxSize().background(Color.Green)) {
+                                    Button(
+                                        onClick = { controller.navigate("more") },
+                                        modifier = Modifier.testTag("go-more"),
+                                    ) { Text("More") }
+                                }
+                            }
+                        }
+                        composable("more") { entry ->
+                            YukiNavigationPage(entry.id, route = "more") {
+                                Box(Modifier.fillMaxSize().background(Color.Red).testTag("more"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Cold start CREATED -> STARTED -> RESUMED
+        compose.runOnIdle { lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED }
+        frames(3)
+        assertEquals("home", controller.currentDestination?.route)
+
+        // Navigate Home -> Settings -> MoreSettings; verify zero unregister/re-register across Settings -> More
+        compose.onNodeWithTag("go-settings").performClick()
+        frames(20)
+        assertEquals("settings", controller.currentDestination?.route)
+        enabledEvents.clear()
+        compose.onNodeWithTag("go-more").performClick()
+        frames(20)
+        assertEquals("more", controller.currentDestination?.route)
+        assertTrue(
+            enabledEvents.none { !it },
+            "Settings -> MoreSettings must keep OnBackInvokedCallback continuously registered, got $enabledEvents",
+        )
+
+        // Cold-start first predictive back swipe from right edge must shrink leftward cleanly
+        val full = bounds("more")
+        compose.runOnIdle { probeInput.start(NavigationEvent.EDGE_RIGHT) }
+        frames(2)
+        compose.runOnIdle { probeInput.progress(0.55f, NavigationEvent.EDGE_RIGHT) }
+        frames(3)
+        val preview = bounds("more")
+        assertTrue(preview.width < full.width * 0.96f, "Cold-start right-edge swipe must shrink page")
+        assertTrue(preview.left < (full.width - preview.width) / 2f, "Right-edge swipe must shift card leftward")
+
+        // Cancel cleanly, then start another drag and simulate ON_STOP -> ON_START mid-gesture
+        compose.runOnIdle { probeInput.cancel() }
+        frames(35)
+        assertFullPage("more", full)
+
+        compose.runOnIdle {
+            probeInput.start(NavigationEvent.EDGE_RIGHT)
+            probeInput.progress(0.4f, NavigationEvent.EDGE_RIGHT)
+        }
+        frames(2)
+        compose.runOnIdle { lifecycleOwner.registry.currentState = Lifecycle.State.CREATED }
+        frames(2)
+        compose.runOnIdle { lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED }
+        frames(3)
+
+        compose.runOnIdle { probeInput.start(NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        compose.runOnIdle { probeInput.progress(0.65f, NavigationEvent.EDGE_LEFT) }
+        frames(3)
+        val postResumePreview = bounds("more")
+        assertTrue(postResumePreview.width < full.width * 0.96f, "Post-resume predictive back must still shrink")
+        compose.runOnIdle { probeInput.complete() }
+        frames(40)
+        assertEquals("settings", controller.currentDestination?.route)
+
+        // Back on Settings returns to Home via unified primary-tab handler
+        compose.runOnIdle {
+            probeInput.start(NavigationEvent.EDGE_LEFT)
+            probeInput.complete()
+        }
+        frames(20)
+        assertEquals("home", controller.currentDestination?.route)
     }
 
     private fun mount() {

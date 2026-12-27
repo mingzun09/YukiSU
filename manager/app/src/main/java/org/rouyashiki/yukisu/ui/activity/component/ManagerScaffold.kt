@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +82,10 @@ fun ManagerScaffold(
     val density = LocalDensity.current
     val sharedBackdropHost = remember { SharedPageBackdropHost() }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
-    val effectiveShowPrimaryTabs = showPrimaryTabsLayer || sharedBackMotionHost.enteringFrame != null
+    val hasPrimaryBackMotion by remember(sharedBackMotionHost) {
+        derivedStateOf { sharedBackMotionHost.enteringFrame != null }
+    }
+    val effectiveShowPrimaryTabs = showPrimaryTabsLayer || hasPrimaryBackMotion
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val windowHeight = with(density) {

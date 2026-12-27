@@ -4,6 +4,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
+import androidx.navigation.compose.NavBackStackEntryInfo
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventHandler
@@ -90,7 +91,8 @@ class NavigationMotionTest {
         assertTrue(midBlurOn.closing.left > 0f, "Left-edge swipe should shift closing card right")
         assertTrue(midBlurOn.closing.top > (bounds.height - midBlurOn.closing.height) / 2f)
         assertEquals(1f, midBlurOn.closingAlpha)
-        assertTrue(midBlurOn.closingBlurPx > 0f)
+        // Closing surface stays razor-sharp during live drag (AOSP / COUI-Kit parity)
+        assertEquals(0f, midBlurOn.closingBlurPx)
         assertEquals(0f, midBlurOn.enteringBlurPx)
         assertEquals(0f, midBlurOff.closingBlurPx)
         assertEquals(0f, midBlurOff.enteringBlurPx)
@@ -121,7 +123,8 @@ class NavigationMotionTest {
             progress = 1f,
             touchDeltaY = 0f,
         )
-        assertEquals(bounds.center.x, fullDragRight.closing.center.x, 0.5f)
+        assertEquals(CouiNavigationDefaults.BACK_SCALE_FACTOR, fullDragRight.closing.width / bounds.width, 0.001f)
+        assertEquals(bounds.left + margin, fullDragRight.closing.left, 0.5f)
     }
 
     @Test
@@ -142,6 +145,7 @@ class NavigationMotionTest {
             start = start,
             bounds = bounds,
             enteringOffset = 288f,
+            swipeEdge = NavigationEvent.EDGE_LEFT,
             timeFraction = 0.35f,
             flingVelocity = 600f,
             animationBlurEnabled = true,
@@ -149,11 +153,13 @@ class NavigationMotionTest {
         assertTrue(midCommit.entering.width <= bounds.width + 0.5f)
         assertTrue(midCommit.closingAlpha < 1f)
         assertTrue(midCommit.scrimFraction < 1f)
+        assertTrue(midCommit.closing.left > start.closing.left, "Left-edge commit should glide rightward")
 
         val endCommit = computeBackCommitFrame(
             start = start,
             bounds = bounds,
             enteringOffset = 288f,
+            swipeEdge = NavigationEvent.EDGE_LEFT,
             timeFraction = 1f,
             flingVelocity = 600f,
             animationBlurEnabled = true,
@@ -163,6 +169,27 @@ class NavigationMotionTest {
         assertEquals(0f, endCommit.closingBlurPx, 0.0001f)
         assertEquals(bounds.width, endCommit.entering.width, 2f)
         assertEquals(bounds.height, endCommit.entering.height, 4f)
+
+        val rightStart = computeBackGestureFrame(
+            bounds = bounds,
+            margin = 24f,
+            enteringOffset = 288f,
+            cornerRadius = 72f,
+            swipeEdge = NavigationEvent.EDGE_RIGHT,
+            progress = 0.6f,
+            touchDeltaY = 0f,
+            animationBlurEnabled = false,
+        )
+        val rightMidCommit = computeBackCommitFrame(
+            start = rightStart,
+            bounds = bounds,
+            enteringOffset = 288f,
+            swipeEdge = NavigationEvent.EDGE_RIGHT,
+            timeFraction = 0.35f,
+            flingVelocity = 600f,
+            animationBlurEnabled = false,
+        )
+        assertTrue(rightMidCommit.closing.left < rightStart.closing.left, "Right-edge commit should glide leftward")
     }
 
     @Test
@@ -350,5 +377,170 @@ class NavigationMotionTest {
         guarded.remove()
         childDispatcher.removeInput(forwardInput)
         parentDispatcher.removeInput(systemInput)
+    }
+
+    @Test
+    fun forwardedBackInputNeverLocksOutChildDispatcherAfterInterruptedCancelOrHostStop() {
+        val childDispatcher = NavigationEventDispatcher()
+        val parentDispatcher = NavigationEventDispatcher()
+        var childStarts = 0
+        var childCancels = 0
+        var childCompletes = 0
+        val childHandler = object : NavigationEventHandler<NavigationEventInfo>(
+            NavBackStackEntryInfo(null),
+            isBackEnabled = true,
+        ) {
+            override fun onBackStarted(event: NavigationEvent) {
+                childStarts++
+            }
+
+            override fun onBackCancelled() {
+                childCancels++
+            }
+
+            override fun onBackCompleted() {
+                childCompletes++
+            }
+        }
+        val systemInput = object : NavigationEventInput() {
+            fun start(edge: Int = NavigationEvent.EDGE_LEFT) =
+                dispatchOnBackStarted(NavigationEvent(swipeEdge = edge, progress = 0.1f))
+            fun cancel() = dispatchOnBackCancelled()
+            fun complete() = dispatchOnBackCompleted()
+        }
+        var deferredCancel: (() -> Unit)? = null
+        val observer = object : BackGestureObserver {
+            override fun onStarted(event: NavigationEvent): Boolean = true
+            override fun onProgressed(event: NavigationEvent) {}
+            override fun onCompleted(commitNavPop: () -> Unit): Boolean {
+                commitNavPop()
+                return true
+            }
+            override fun onCancelled(cancelNavPop: () -> Unit): Boolean {
+                // Simulate async cancel spring that hasn't finished before the next swipe starts
+                deferredCancel = cancelNavPop
+                return true
+            }
+        }
+        val forwardInput = ForwardedBackInput(observer)
+        val leaveGuard = NavigationLeaveGuard()
+        childDispatcher.addHandler(childHandler)
+        childDispatcher.addInput(forwardInput)
+        val guarded = GuardedBackHandler(
+            input = forwardInput,
+            leaveGuard = leaveGuard,
+            predictiveBackEnabled = { true },
+            canPopPageBack = { true },
+            currentTarget = { BackTarget("detail-1", "detail") },
+        )
+        parentDispatcher.addInput(systemInput)
+        parentDispatcher.addHandler(guarded)
+        guarded.setHostStarted(true)
+
+        // Start & cancel asynchronously, then immediately start a second swipe before cancel finishes
+        systemInput.start(NavigationEvent.EDGE_LEFT)
+        systemInput.cancel()
+        assertEquals(1, childStarts)
+        assertEquals(0, childCancels)
+
+        systemInput.start(NavigationEvent.EDGE_RIGHT)
+        assertEquals(1, childCancels, "Prior open child gesture must close cleanly before next start")
+        assertEquals(2, childStarts, "Second gesture must NOT be silently dropped by NavigationEventInput")
+
+        // Stale deferred cancel callback from first gesture must be a harmless no-op
+        deferredCancel?.invoke()
+        assertEquals(1, childCancels)
+
+        systemInput.complete()
+        assertEquals(1, childCompletes)
+
+        guarded.remove()
+        childHandler.remove()
+        childDispatcher.removeInput(forwardInput)
+        parentDispatcher.removeInput(systemInput)
+    }
+
+    @Test
+    fun unifiedGuardedBackHandlerKeepsEnabledContinuousAcrossNonHomePrimaryAndSecondary() {
+        val childDispatcher = NavigationEventDispatcher()
+        val parentDispatcher = NavigationEventDispatcher()
+        val enabledTransitions = mutableListOf<Boolean>()
+        val parentProbeInput = object : NavigationEventInput() {
+            override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
+                enabledTransitions += hasEnabledHandlers
+            }
+
+            fun start(edge: Int = NavigationEvent.EDGE_LEFT) =
+                dispatchOnBackStarted(NavigationEvent(swipeEdge = edge, progress = 0.2f))
+            fun complete() = dispatchOnBackCompleted()
+        }
+        val forwardInput = ForwardedBackInput()
+        val leaveGuard = NavigationLeaveGuard()
+        var current = BackTarget("home-1", "home")
+        var primaryBackCalls = 0
+        var childCompletedCalls = 0
+        val childHandler = object : NavigationEventHandler<NavigationEventInfo>(
+            NavBackStackEntryInfo(null),
+            isBackEnabled = false,
+        ) {
+            override fun onBackCompleted() {
+                childCompletedCalls++
+            }
+        }
+        childDispatcher.addHandler(childHandler)
+        childDispatcher.addInput(forwardInput)
+        val guarded = GuardedBackHandler(
+            input = forwardInput,
+            leaveGuard = leaveGuard,
+            predictiveBackEnabled = { true },
+            canPopPageBack = { current.route != "home" },
+            isPrimaryTabRoute = { it == "home" || it == "settings" },
+            isHomePrimaryTabRoute = { it == "home" },
+            onPrimaryTabBack = { primaryBackCalls++ },
+            currentTarget = { current },
+        )
+        parentDispatcher.addInput(parentProbeInput)
+        parentDispatcher.addHandler(guarded)
+        guarded.setHostStarted(true)
+
+        // On Home: disabled so AOSP native predictive back-to-launcher works
+        assertFalse(guarded.isBackEnabled)
+
+        // Switch to Settings (non-Home primary tab): enabled ONCE
+        enabledTransitions.clear()
+        current = BackTarget("settings-1", "settings")
+        guarded.onTargetChanged()
+        assertTrue(guarded.isBackEnabled)
+        assertEquals(listOf(true), enabledTransitions)
+
+        // Push MoreSettings (secondary screen) from Settings: stays continuously enabled (0 IPC churn!)
+        enabledTransitions.clear()
+        current = BackTarget("more-1", "more_settings")
+        childHandler.isBackEnabled = true
+        guarded.onTargetChanged()
+        assertTrue(guarded.isBackEnabled)
+        assertTrue(enabledTransitions.isEmpty(), "Settings -> MoreSettings must NOT unregister/re-register callback")
+
+        // Pop back to Settings: stays continuously enabled (0 IPC churn!)
+        current = BackTarget("settings-1", "settings")
+        childHandler.isBackEnabled = false
+        guarded.onTargetChanged()
+        assertTrue(guarded.isBackEnabled)
+        assertTrue(enabledTransitions.isEmpty(), "MoreSettings -> Settings must NOT unregister/re-register callback")
+
+        // Back on Settings calls onPrimaryTabBack -> returns to Home -> disables handler
+        parentProbeInput.start(NavigationEvent.EDGE_LEFT)
+        parentProbeInput.complete()
+        assertEquals(1, primaryBackCalls)
+        assertEquals(0, childCompletedCalls)
+
+        current = BackTarget("home-1", "home")
+        guarded.onTargetChanged()
+        assertFalse(guarded.isBackEnabled)
+
+        guarded.remove()
+        childHandler.remove()
+        childDispatcher.removeInput(forwardInput)
+        parentDispatcher.removeInput(parentProbeInput)
     }
 }

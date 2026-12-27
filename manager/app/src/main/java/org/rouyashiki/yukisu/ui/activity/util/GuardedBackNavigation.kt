@@ -49,6 +49,12 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
     private var started = false
     private var pageGesture = false
     private var visualSessionActive = false
+    /** Tracks whether `dispatchOnBackStarted` is currently open on the child dispatcher so it can NEVER lock out. */
+    private var childGestureOpen = false
+    /** Tracks whether the open child gesture is parked at `NAV_HOST_MOUNT_SEEK_PROGRESS` for visual rendering. */
+    private var childParkedForVisual = false
+    /** Monotonic token so a late cancel/commit callback from an older gesture can never cancel a newer one. */
+    private var childGestureGeneration = 0
     var hasEnabledChildren = false
         private set
     var latestHistory: NavigationEventHistory? = null
@@ -58,6 +64,8 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
 
     override fun onAdded(dispatcher: NavigationEventDispatcher) {
         attached = true
+        childGestureOpen = false
+        childParkedForVisual = false
         val history = dispatcher.history.value
         latestHistory = history
         onHistoryUpdated(history)
@@ -69,6 +77,9 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         }
         visualSessionActive = false
         pageGesture = false
+        childGestureOpen = false
+        childParkedForVisual = false
+        childGestureGeneration++
         attached = false
         started = false
         hasEnabledChildren = false
@@ -93,15 +104,46 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         gestureObserver?.flushInFlightCommit()
     }
 
+    private fun closeChildGestureCompleted(expectedGeneration: Int? = null) {
+        if (expectedGeneration != null && expectedGeneration != childGestureGeneration) return
+        val wasParked = childParkedForVisual
+        childGestureOpen = false
+        childParkedForVisual = false
+        if (!attached) return
+        if (wasParked) {
+            dispatchOnBackProgressed(NavigationEvent(progress = 1f))
+        }
+        dispatchOnBackCompleted()
+    }
+
+    private fun closeChildGestureCancelled(expectedGeneration: Int? = null) {
+        if (expectedGeneration != null && expectedGeneration != childGestureGeneration) return
+        val wasOpen = childGestureOpen
+        val wasParked = childParkedForVisual
+        childGestureOpen = false
+        childParkedForVisual = false
+        if (!attached || !wasOpen) return
+        if (wasParked) {
+            dispatchOnBackProgressed(NavigationEvent(progress = 0f))
+        }
+        dispatchOnBackCancelled()
+    }
+
     fun start(event: NavigationEvent, pageGesture: Boolean = false) {
         if (!attached) return
+        // Ironclad AOSP invariant: never start a new child gesture while a prior one is still open.
+        if (childGestureOpen) {
+            closeChildGestureCancelled()
+        }
+        childGestureGeneration++
         this.pageGesture = pageGesture
         if (pageGesture && gestureObserver != null) {
             val startedVisual = gestureObserver.onStarted(event)
             visualSessionActive = startedVisual
             if (startedVisual) {
-                // Park NavHost SeekableTransitionState at a tiny non-zero seek so BOTH outgoing and
-                // incoming pages stay mounted without recomposing NavHost at 120Hz on every drag delta.
+                // Park NavHost SeekableTransitionState at a mid-seek so BOTH outgoing and incoming
+                // pages stay mounted without recomposing NavHost at 120Hz on every drag delta.
+                childParkedForVisual = true
                 dispatchOnBackStarted(
                     NavigationEvent(
                         swipeEdge = event.swipeEdge,
@@ -112,12 +154,15 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
                     ),
                 )
             } else {
+                childParkedForVisual = false
                 dispatchOnBackStarted(event)
             }
         } else {
             visualSessionActive = false
+            childParkedForVisual = false
             dispatchOnBackStarted(event)
         }
+        childGestureOpen = true
         started = true
     }
 
@@ -125,30 +170,39 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         if (!attached || !started) return
         if (visualSessionActive) {
             gestureObserver?.onProgressed(event)
-        } else {
+        } else if (childGestureOpen) {
             dispatchOnBackProgressed(event)
         }
     }
 
     fun complete() {
-        if (!attached) return
+        if (!attached) {
+            started = false
+            pageGesture = false
+            visualSessionActive = false
+            childGestureOpen = false
+            childParkedForVisual = false
+            return
+        }
         val observer = gestureObserver
         val ownsVisual = visualSessionActive && observer != null
+        val generation = childGestureGeneration
         started = false
         pageGesture = false
         visualSessionActive = false
         if (ownsVisual) {
+            var completedInvoked = false
             val handled = observer.onCompleted {
-                if (attached) {
-                    dispatchOnBackProgressed(NavigationEvent(progress = 1f))
-                    dispatchOnBackCompleted()
+                if (!completedInvoked) {
+                    completedInvoked = true
+                    closeChildGestureCompleted(expectedGeneration = generation)
                 }
             }
-            if (!handled && attached) {
-                dispatchOnBackCompleted()
+            if (!handled && !completedInvoked) {
+                closeChildGestureCompleted(expectedGeneration = generation)
             }
         } else {
-            dispatchOnBackCompleted()
+            closeChildGestureCompleted(expectedGeneration = generation)
         }
     }
 
@@ -156,27 +210,33 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         val observer = gestureObserver
         val ownsVisual = visualSessionActive && observer != null
         val wasStarted = started
+        val generation = childGestureGeneration
         started = false
         pageGesture = false
         visualSessionActive = false
-        if (!attached) return
+        if (!attached) {
+            childGestureOpen = false
+            childParkedForVisual = false
+            return
+        }
         if (ownsVisual) {
+            var cancelledInvoked = false
             val handled = observer.onCancelled {
-                if (attached && wasStarted) {
-                    dispatchOnBackProgressed(NavigationEvent(progress = 0f))
-                    dispatchOnBackCancelled()
+                if (!cancelledInvoked) {
+                    cancelledInvoked = true
+                    closeChildGestureCancelled(expectedGeneration = generation)
                 }
             }
-            if (!handled && attached && wasStarted) {
-                dispatchOnBackCancelled()
+            if (!handled && !cancelledInvoked) {
+                closeChildGestureCancelled(expectedGeneration = generation)
             }
-        } else if (wasStarted) {
-            dispatchOnBackCancelled()
+        } else if (wasStarted || childGestureOpen) {
+            closeChildGestureCancelled(expectedGeneration = generation)
         }
     }
 
     companion object {
-        internal const val NAV_HOST_MOUNT_SEEK_PROGRESS = 0.01f
+        internal const val NAV_HOST_MOUNT_SEEK_PROGRESS = 0.5f
     }
 }
 
@@ -186,6 +246,8 @@ internal class GuardedBackHandler(
     private val predictiveBackEnabled: () -> Boolean = { false },
     private val canPopPageBack: () -> Boolean = { true },
     private val isPrimaryTabRoute: (String?) -> Boolean = { false },
+    private val isHomePrimaryTabRoute: (String?) -> Boolean = { false },
+    private val onPrimaryTabBack: ((String?) -> Unit)? = null,
     private val currentTarget: () -> BackTarget?,
 ) : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, isBackEnabled = false) {
     private var revision = 0
@@ -195,6 +257,7 @@ internal class GuardedBackHandler(
     private var hostStarted = false
     private var childEnabled = false
     private var hasHistoryEntry = false
+    private var lastAppliedHistory: NavigationEventHistory? = null
 
     init {
         childEnabled = input.hasEnabledChildren
@@ -211,6 +274,8 @@ internal class GuardedBackHandler(
     }
 
     private fun applyHistory(history: NavigationEventHistory) {
+        if (history === lastAppliedHistory) return
+        lastAppliedHistory = history
         val index = history.currentIndex
         val entries = history.mergedHistory
         hasHistoryEntry = index in entries.indices
@@ -221,6 +286,12 @@ internal class GuardedBackHandler(
         )
     }
 
+    private fun hasLocalChildHandler(): Boolean =
+        childEnabled && hasHistoryEntry && currentInfo !is NavBackStackEntryInfo
+
+    private fun isNonHomePrimaryTab(route: String?): Boolean =
+        onPrimaryTabBack != null && isPrimaryTabRoute(route) && !isHomePrimaryTabRoute(route)
+
     private fun isPageBackContext(): Boolean {
         if (currentInfo is NavBackStackEntryInfo) return true
         // Cold-start defense: only fall back to page-back when child history is completely empty
@@ -230,9 +301,16 @@ internal class GuardedBackHandler(
     }
 
     private fun syncEnabled() {
-        val pageOnlyBlockedOnPrimaryTab =
-            isPageBackContext() && isPrimaryTabRoute(currentTarget()?.route)
-        isBackEnabled = hostStarted && childEnabled && !pageOnlyBlockedOnPrimaryTab
+        val route = currentTarget()?.route
+        val localChildActive = hasLocalChildHandler()
+        val handlePrimaryTabToHome = !localChildActive && isNonHomePrimaryTab(route)
+        val blockedOnPrimaryTab = !localChildActive && isPrimaryTabRoute(route) && !handlePrimaryTabToHome
+        val nextEnabled = hostStarted && (
+            handlePrimaryTabToHome || (childEnabled && !blockedOnPrimaryTab)
+        )
+        if (isBackEnabled != nextEnabled) {
+            isBackEnabled = nextEnabled
+        }
     }
 
     fun syncState() {
@@ -249,6 +327,11 @@ internal class GuardedBackHandler(
         cancelPending()
         val target = currentTarget()
         gestureTarget = target
+        if (!hasLocalChildHandler() && isNonHomePrimaryTab(target?.route)) {
+            // Non-Home primary tabs return directly to Home on commit without shrinking like a
+            // pushed secondary page, while keeping OnBackInvokedCallback continuously registered.
+            return
+        }
         val isPageBack = isPageBackContext()
         val allowPredictiveVisual = isPageBack &&
             predictiveBackEnabled() &&
@@ -280,22 +363,42 @@ internal class GuardedBackHandler(
             return
         }
         if (pendingTarget != null) return
+        val target = currentTarget()
+        val primaryTabHandler = onPrimaryTabBack
+        if (!hasLocalChildHandler() && primaryTabHandler != null && isNonHomePrimaryTab(target?.route)) {
+            val activeTarget = target ?: return cancelPending()
+            val requestRevision = ++revision
+            pendingTarget = activeTarget
+            fun finishPrimary(allowed: Boolean) {
+                if (revision != requestRevision || pendingTarget != activeTarget) return
+                pendingTarget = null
+                gestureTarget = null
+                revision++
+                if (allowed && currentTarget()?.id == activeTarget.id) {
+                    primaryTabHandler(activeTarget.route)
+                }
+            }
+            leaveGuard.navigateOrIntercept(activeTarget.route, onIntercepted = { finishPrimary(false) }) {
+                finishPrimary(true)
+            }
+            return
+        }
         if (!isPageBackContext()) {
             gestureTarget = null
             input.complete()
             return
         }
-        val target = currentTarget() ?: return cancelPending()
+        val activeTarget = target ?: return cancelPending()
         val requestRevision = ++revision
-        pendingTarget = target
+        pendingTarget = activeTarget
         fun finish(allowed: Boolean) {
-            if (revision != requestRevision || pendingTarget != target) return
+            if (revision != requestRevision || pendingTarget != activeTarget) return
             pendingTarget = null
             gestureTarget = null
             revision++
-            if (allowed && currentTarget()?.id == target.id) input.complete() else input.cancel()
+            if (allowed && currentTarget()?.id == activeTarget.id) input.complete() else input.cancel()
         }
-        leaveGuard.navigateOrIntercept(target.route, onIntercepted = { finish(false) }) {
+        leaveGuard.navigateOrIntercept(activeTarget.route, onIntercepted = { finish(false) }) {
             finish(true)
         }
     }
@@ -320,6 +423,7 @@ internal class GuardedBackHandler(
     fun setHostStarted(started: Boolean) {
         hostStarted = started
         if (!started) {
+            input.flushInFlightCommit()
             cancelPending()
             ignoredGesture = false
         } else {
@@ -335,6 +439,8 @@ internal fun rememberGuardedNavigationDispatcher(
     navController: NavHostController,
     predictiveBackEnabled: Boolean,
     bottomBarRoutes: Set<String> = emptySet(),
+    homeRoute: String? = null,
+    onPrimaryTabBack: ((String?) -> Unit)? = null,
     gestureObserver: BackGestureObserver? = null,
 ): NavigationEventDispatcherOwner {
     val parent = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
@@ -344,6 +450,8 @@ internal fun rememberGuardedNavigationDispatcher(
     val input = remember(dispatcher, gestureObserver) { ForwardedBackInput(gestureObserver) }
     val enabled = rememberUpdatedState(predictiveBackEnabled)
     val primaryRoutes = rememberUpdatedState(bottomBarRoutes)
+    val resolvedHomeRoute = rememberUpdatedState(homeRoute)
+    val primaryTabBackCallback = rememberUpdatedState(onPrimaryTabBack)
     val handler = remember(input, leaveGuard, navController) {
         GuardedBackHandler(
             input = input,
@@ -351,6 +459,11 @@ internal fun rememberGuardedNavigationDispatcher(
             predictiveBackEnabled = { enabled.value },
             canPopPageBack = { navController.previousBackStackEntry != null },
             isPrimaryTabRoute = { route -> route != null && route in primaryRoutes.value },
+            isHomePrimaryTabRoute = { route ->
+                val home = resolvedHomeRoute.value
+                home != null && route == home
+            },
+            onPrimaryTabBack = onPrimaryTabBack?.let { { route -> primaryTabBackCallback.value?.invoke(route) } },
             currentTarget = {
                 navController.currentBackStackEntry?.let { BackTarget(it.id, it.destination.route) }
             },
@@ -360,12 +473,9 @@ internal fun rememberGuardedNavigationDispatcher(
     SideEffect {
         handler.syncState()
     }
-    LifecycleStartEffect(handler) {
-        handler.setHostStarted(true)
-        onStopOrDispose {
-            handler.setHostStarted(false)
-        }
-    }
+    // Register on parent inside DisposableEffect (matching BackHandlerKt & NavHostEventHandlerKt
+    // with ActivityFlags.isOnBackPressedLifecycleOrderMaintained = true) so lazily-mounted search
+    // BackHandlers on primary tabs always keep higher LIFO priority across ON_STOP -> ON_START.
     DisposableEffect(parent, dispatcher, handler, input) {
         dispatcher.addInput(input)
         parent.addHandler(handler)
@@ -374,6 +484,12 @@ internal fun rememberGuardedNavigationDispatcher(
             handler.cancelPending()
             handler.remove()
             dispatcher.removeInput(input)
+        }
+    }
+    LifecycleStartEffect(handler) {
+        handler.setHostStarted(true)
+        onStopOrDispose {
+            handler.setHostStarted(false)
         }
     }
     LaunchedEffect(navController, handler) {

@@ -8,6 +8,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,16 +68,31 @@ private val COUI_NAVIGATION_TRANSLATION = CouiNavigationDefaults.NavigationTrans
 private val COUI_TAB_ENTER_TRANSLATION = 36.dp
 private val COUI_TAB_EXIT_TRANSLATION = 20.dp
 
+// Keep NavHost's SeekableTransitionState duration non-zero (matching COUI-Kit BackTransitions)
+// so parking at progress = 0.5f keeps both outgoing and entering entries mounted while pixel
+// geometry and commit timing are driven entirely by BackGestureState.
+private val COUI_PREDICTIVE_MOUNT_ENTER = fadeIn(initialAlpha = 1f, animationSpec = tween(1))
+private val COUI_PREDICTIVE_MOUNT_EXIT = fadeOut(targetAlpha = 1f, animationSpec = tween(1))
+
 @Composable
 fun rememberPredictiveBackNavHostEngine(
     bottomBarRoutes: Collection<String>,
     predictiveBackEnabled: Boolean,
+    homeRoute: String? = null,
+    onPrimaryTabBack: ((String?) -> Unit)? = null,
 ): NavHostEngine {
     val delegate = rememberNavHostEngine()
     val enabled = rememberUpdatedState(predictiveBackEnabled)
+    val primaryBackState = rememberUpdatedState(onPrimaryTabBack)
     val orderedRoutes = remember(bottomBarRoutes) { bottomBarRoutes.toList() }
-    return remember(delegate, orderedRoutes) {
-        PredictiveBackNavHostEngine(delegate, orderedRoutes, enabled)
+    return remember(delegate, orderedRoutes, homeRoute, onPrimaryTabBack != null) {
+        PredictiveBackNavHostEngine(
+            delegate = delegate,
+            bottomBarRoutes = orderedRoutes,
+            predictiveBackEnabled = enabled,
+            homeRoute = homeRoute,
+            onPrimaryTabBack = onPrimaryTabBack?.let { { route -> primaryBackState.value?.invoke(route) } },
+        )
     }
 }
 
@@ -82,6 +100,8 @@ private class PredictiveBackNavHostEngine(
     delegate: NavHostEngine,
     private val bottomBarRoutes: List<String>,
     private val predictiveBackEnabled: State<Boolean>,
+    private val homeRoute: String?,
+    private val onPrimaryTabBack: ((String?) -> Unit)?,
 ) : NavHostEngine by delegate {
     @Composable
     override fun NavHost(
@@ -98,6 +118,8 @@ private class PredictiveBackNavHostEngine(
             modifier = modifier,
             route = route,
             bottomBarRoutes = bottomBarRoutes,
+            homeRoute = homeRoute,
+            onPrimaryTabBack = onPrimaryTabBack,
             predictiveBackEnabled = predictiveBackEnabled.value,
             builder = builder,
         )
@@ -111,6 +133,8 @@ internal fun YukiNavigationHost(
     modifier: Modifier = Modifier,
     route: String? = null,
     bottomBarRoutes: Collection<String> = emptyList(),
+    homeRoute: String? = null,
+    onPrimaryTabBack: ((String?) -> Unit)? = null,
     predictiveBackEnabled: Boolean = true,
     builder: NavGraphBuilder.() -> Unit,
 ) {
@@ -194,6 +218,8 @@ internal fun YukiNavigationHost(
         navController = navController,
         predictiveBackEnabled = predictiveBackEnabled,
         bottomBarRoutes = bottomBarRouteSet,
+        homeRoute = homeRoute,
+        onPrimaryTabBack = onPrimaryTabBack,
         gestureObserver = gestures,
     )
 
@@ -276,8 +302,8 @@ internal fun YukiNavigationHost(
                     if (isTabSwitch) motion.tabExit(tabDirection(from, to)) else motion.popExit()
                 }
             },
-            predictivePopEnterTransition = { EnterTransition.None },
-            predictivePopExitTransition = { ExitTransition.None },
+            predictivePopEnterTransition = { COUI_PREDICTIVE_MOUNT_ENTER },
+            predictivePopExitTransition = { COUI_PREDICTIVE_MOUNT_EXIT },
             builder = builder,
         )
     }
@@ -326,8 +352,12 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
 
     // Lightweight ColorOS 17 Animation Blur during non-gesture secondary entry only
     // (avoids simultaneously running two full-screen BlurEffect FBOs on push/pop).
-    val hasActiveBackFrame = gestures?.renderFrame() != null
-    val transitionBlurPx by transition.animateFloat(
+    // Use derivedStateOf + State<Float> read inside graphicsLayer so 120Hz drag/commit
+    // frames trigger ZERO page recompositions.
+    val hasActiveBackFrame by remember(gestures) {
+        derivedStateOf { gestures?.renderFrame() != null }
+    }
+    val transitionBlurPxState = transition.animateFloat(
         transitionSpec = {
             if (animationBlurActive && !hasActiveBackFrame && !isPrimaryTab) {
                 tween(durationMillis = 180, easing = FastOutSlowInEasing)
@@ -420,11 +450,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                         scaleY = rect.height / size.height
                         val layerAlpha = if (isClosing) frame.closingAlpha else 1f
                         alpha = layerAlpha
-                        shadowElevation = if (isClosing) {
-                            16.dp.toPx() * (1f - scaleX).coerceIn(0f, 0.15f) / 0.15f
-                        } else {
-                            0f
-                        }
+                        shadowElevation = 0f
                         val blurPx = if (isClosing) frame.closingBlurPx else frame.enteringBlurPx
                         renderEffect = if (blurPx > 0.5f && layerAlpha > 0.02f) {
                             BlurEffect(null, blurPx, blurPx, TileMode.Clamp)
@@ -440,8 +466,9 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
                         scaleY = 1f
                         alpha = if (gestures?.completedPair?.first == entryId) 0f else 1f
                         shadowElevation = 0f
-                        renderEffect = if (frame == null && transitionBlurPx > 0.5f) {
-                            BlurEffect(null, transitionBlurPx, transitionBlurPx, TileMode.Clamp)
+                        val blurPx = transitionBlurPxState.value
+                        renderEffect = if (frame == null && blurPx > 0.5f) {
+                            BlurEffect(null, blurPx, blurPx, TileMode.Clamp)
                         } else {
                             null
                         }

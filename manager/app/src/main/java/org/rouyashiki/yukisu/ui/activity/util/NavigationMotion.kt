@@ -55,9 +55,9 @@ internal object CouiNavigationDefaults {
     const val TAB_EXIT_SLIDE_MS = 160
     const val TAB_EXIT_FADE_MS = 130
     const val TAB_SCALE_FACTOR = 0.985f
-    const val BACK_RELEASE_DURATION_MS = 450
+    const val BACK_RELEASE_DURATION_MS = 350
 
-    const val BACK_SCALE_FACTOR = 0.85f
+    const val BACK_SCALE_FACTOR = 0.88f
     const val BACK_ENTERING_INITIAL_SCALE = 0.95f
     val BackDisplayMargin = 8.dp
     val NavigationTranslation = 96.dp
@@ -229,8 +229,10 @@ internal fun computeBackGestureFrame(
     val safeProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     val p = CouiNavigationDefaults.BackGestureEasing.transform(safeProgress)
     val closingTarget = bounds.scaleCentered(CouiNavigationDefaults.BACK_SCALE_FACTOR).let { centered ->
+        // AOSP DefaultCrossActivityBackAnimation: shift closing surface away from the swiped edge
+        // leaving an 8.dp margin (left-edge swipe shifts right; right-edge swipe shifts left).
         if (swipeEdge == NavigationEvent.EDGE_RIGHT) {
-            centered
+            centered.translate(bounds.left + margin - centered.left, 0f)
         } else {
             centered.translate(bounds.right - centered.right - margin, 0f)
         }
@@ -255,7 +257,9 @@ internal fun computeBackGestureFrame(
         entering = entering,
         closingAlpha = 1f,
         scrimFraction = 1f - 0.25f * p,
-        closingBlurPx = if (animationBlurEnabled) 3f * p else 0f,
+        // Keep closing page razor-sharp during live drag (matching AOSP CrossActivityBackAnimation
+        // & COUI-Kit); apply optional animation blur only during post-commit release fade-out.
+        closingBlurPx = 0f,
         enteringBlurPx = 0f,
     )
 }
@@ -264,6 +268,7 @@ internal fun computeBackCommitFrame(
     start: BackFrame,
     bounds: Rect,
     enteringOffset: Float,
+    swipeEdge: Int,
     timeFraction: Float,
     flingVelocity: Float,
     animationBlurEnabled: Boolean = false,
@@ -280,17 +285,18 @@ internal fun computeBackCommitFrame(
         ),
         1f,
     )
-    val closingAlpha = max(1f - 2.8f * q, 0f)
+    val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1f else 1f
+    val closingEnd = bounds.translate(
+        start.closing.left + direction * enteringOffset,
+        0f,
+    )
+    val closingAlpha = max(1f - 2.6f * q, 0f)
     return BackFrame(
-        closing = lerp(
-            start.closing,
-            bounds.translate(start.closing.left + enteringOffset, 0f),
-            e,
-        ).scaleCentered(flingScale),
+        closing = lerp(start.closing, closingEnd, e).scaleCentered(flingScale),
         entering = lerp(start.entering, bounds, e).scaleCentered(flingScale),
         closingAlpha = closingAlpha,
         scrimFraction = (1f - q).coerceIn(0f, 1f),
-        closingBlurPx = if (animationBlurEnabled && closingAlpha > 0.02f) 12f * q else 0f,
+        closingBlurPx = if (animationBlurEnabled && closingAlpha > 0.02f) 10f * q else 0f,
         enteringBlurPx = 0f,
     )
 }
@@ -452,6 +458,7 @@ internal class BackGestureState(
     private var nextSessionId = 0L
     private var animationJob: Job? = null
     private var pendingCommitAction: (() -> Unit)? = null
+    private var pendingCancelAction: (() -> Unit)? = null
 
     fun renderFrame(): BackFrame? = session?.frame ?: handoffHold?.frame
 
@@ -507,10 +514,14 @@ internal class BackGestureState(
 
         animationJob?.cancel()
         animationJob = null
+        val staleCancel = pendingCancelAction
+        pendingCancelAction = null
         completedPair = null
         cancelledPair = null
         handoffHold = null
         session?.recycle()
+        session = null
+        staleCancel?.invoke()
 
         val startY = if (event.touchY.isFinite()) event.touchY else bounds.center.y
         val downTime = event.frameTimeMillis.takeIf { it > 0L } ?: safeUptimeMillis()
@@ -583,6 +594,7 @@ internal class BackGestureState(
                     start = start,
                     bounds = active.bounds,
                     enteringOffset = active.enteringOffset,
+                    swipeEdge = active.swipeEdge,
                     timeFraction = value,
                     flingVelocity = velocity,
                     animationBlurEnabled = active.animationBlurEnabled,
@@ -615,6 +627,7 @@ internal class BackGestureState(
 
         active.phase = BackGesturePhase.Cancelling
         active.releaseProgress = active.rawProgress
+        pendingCancelAction = cancelNavPop
         animationJob = scope.launch {
             animate(
                 initialValue = active.rawProgress,
@@ -626,6 +639,8 @@ internal class BackGestureState(
                 syncSharedPrimaryHost()
             }
             if (session === active) {
+                val cancelAction = pendingCancelAction
+                pendingCancelAction = null
                 cancelledPair = active.outgoingId to active.incomingId
                 handoffHold = BackFrameHold(
                     frame = active.gestureFrame(),
@@ -638,7 +653,7 @@ internal class BackGestureState(
                 session = null
                 animationJob = null
                 syncSharedPrimaryHost()
-                cancelNavPop()
+                cancelAction?.invoke()
             }
         }
         return true
@@ -714,7 +729,10 @@ internal class BackGestureState(
         animationJob = null
         val commit = pendingCommitAction
         pendingCommitAction = null
+        val cancel = pendingCancelAction
+        pendingCancelAction = null
         val wasCommitting = session?.phase == BackGesturePhase.Completing
+        val wasCancelling = session?.phase == BackGesturePhase.Cancelling
         session?.recycle()
         session = null
         handoffHold = null
@@ -723,6 +741,8 @@ internal class BackGestureState(
         syncSharedPrimaryHost()
         if (wasCommitting) {
             commit?.invoke()
+        } else if (wasCancelling) {
+            cancel?.invoke()
         }
     }
 
@@ -730,6 +750,7 @@ internal class BackGestureState(
         animationJob?.cancel()
         animationJob = null
         pendingCommitAction = null
+        pendingCancelAction = null
         session?.recycle()
         session = null
         handoffHold = null
