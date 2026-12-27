@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -23,7 +24,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.collectAsState
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
@@ -277,6 +280,101 @@ class NavigationHostUiTest {
         compose.onNodeWithTag("underlying-primary-btn").performClick()
         frames(2)
         assertEquals(1, underlyingClicks, "Idle Z=2 NavHost must NOT intercept touches meant for Z=0 primary layer")
+    }
+
+    @Test
+    fun predictiveBackFromSecondaryToUnplacedPrimaryLayerNeverFlashesWhite() {
+        owner.navigationEventDispatcher.addInput(input)
+        compose.mainClock.autoAdvance = false
+        val sharedHost = SharedBackMotionHost()
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalNavigationEventDispatcherOwner provides owner,
+                LocalNavigationLeaveGuard provides leaveGuard,
+                LocalSharedBackMotionHost provides sharedHost,
+                LocalYukiMotion provides YukiMotion(enabled = true),
+                LocalYukiVisualEffects provides YukiVisualEffects(
+                    visualBlurEnabled = false,
+                    contourGlowEnabled = false,
+                    animationBlurEnabled = false,
+                ),
+            ) {
+                MaterialTheme {
+                    controller = rememberNavController()
+                    val visibleEntries by controller.visibleEntries.collectAsState()
+                    val currentRoute = controller.currentBackStackEntryAsState().value?.destination?.route
+                    val showPrimary = currentRoute == "home" ||
+                        visibleEntries.any { it.destination.route == "home" } ||
+                        sharedHost.enteringFrame != null
+                    Box(Modifier.fillMaxSize().background(Color.White).testTag("viewport")) {
+                        // Z=0: Persistent primary layer (unplaced while on secondary screen, revealed on swipe!)
+                        val primaryMod = if (!showPrimary) {
+                            Modifier.layout { _, _ -> layout(0, 0) {} }
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        Box(primaryMod.background(Color.Blue)) {
+                            Button(
+                                onClick = { controller.navigate("detail") },
+                                modifier = Modifier.testTag("open-secondary"),
+                            ) { Text("Open") }
+                        }
+                        // Z=2: Secondary overlay NavHost with transparent primary-tab anchor
+                        YukiNavigationHost(
+                            navController = controller,
+                            startDestination = "home",
+                            predictiveBackEnabled = true,
+                            bottomBarRoutes = setOf("home"),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            composable("home") { entry ->
+                                YukiNavigationPage(entry.id, route = "home") {
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                            composable("detail") { entry ->
+                                YukiNavigationPage(entry.id, route = "detail") {
+                                    Box(Modifier.fillMaxSize().background(Color.Red).testTag("detail"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        frames(3)
+        // Navigate to secondary screen -> Z=0 primary layer becomes unplaced
+        compose.onNodeWithTag("open-secondary").performClick()
+        frames(30)
+        assertEquals("detail", controller.currentDestination?.route)
+
+        // Start predictive back drag -> Z=0 Blue primary layer MUST appear behind Red card (never White!)
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        compose.runOnIdle { input.progress(0.65f, NavigationEvent.EDGE_LEFT) }
+        frames(3)
+        val viewport = bounds("viewport")
+        val pixelsMidDrag = compose.onNodeWithTag("viewport").captureToImage().toPixelMap()
+        // Sample left-side revealed strip (10% from left, vertical center) where detail card moved right
+        val revealedDragPixel = pixelsMidDrag[(viewport.width * 0.08f).toInt(), (viewport.height * 0.5f).toInt()]
+        assertTrue(
+            revealedDragPixel.blue > 0.4f && revealedDragPixel.red < 0.25f,
+            "Mid-drag revealed region must show primary Blue layer (not white!), got $revealedDragPixel",
+        )
+
+        // Release to commit -> sample mid-commit (~220ms = 14 frames, after closing card fades out!)
+        compose.runOnIdle { input.complete() }
+        frames(14)
+        val pixelsMidCommit = compose.onNodeWithTag("viewport").captureToImage().toPixelMap()
+        val centerCommitPixel = pixelsMidCommit[(viewport.width * 0.5f).toInt(), (viewport.height * 0.5f).toInt()]
+        assertTrue(
+            centerCommitPixel.blue > 0.4f && centerCommitPixel.red < 0.25f,
+            "Mid-commit center must show primary Blue layer (never white screen!), got $centerCommitPixel",
+        )
+
+        frames(35)
+        assertEquals("home", controller.currentDestination?.route)
+        assertColor(Color.Blue)
     }
 
     private fun mount() {

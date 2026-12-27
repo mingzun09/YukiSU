@@ -75,12 +75,13 @@ fun ManagerScaffold(
     snackbarHost: @Composable () -> Unit,
     primaryTabs: @Composable () -> Unit,
     secondaryHost: @Composable (PaddingValues) -> Unit,
+    sharedBackMotionHost: SharedBackMotionHost = remember { SharedBackMotionHost() },
 ) {
     val surfaceStyle = LocalYukiSurfaceStyle.current
     val density = LocalDensity.current
     val sharedBackdropHost = remember { SharedPageBackdropHost() }
-    val sharedBackMotionHost = remember { SharedBackMotionHost() }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val effectiveShowPrimaryTabs = showPrimaryTabsLayer || sharedBackMotionHost.enteringFrame != null
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val windowHeight = with(density) {
@@ -135,7 +136,7 @@ fun ManagerScaffold(
                         // coordinates first (CompositingStrategy.Offscreen) so CouiNavigationBar's
                         // BlendMode.Src glass patch never develops fractional-scale seams, then apply
                         // COUI-Kit's entering BackFrame + unscaled full-screen scrim.
-                        val primaryGroupModifier = if (!showPrimaryTabsLayer) {
+                        val primaryGroupModifier = if (!effectiveShowPrimaryTabs) {
                             Modifier.layout { _, _ -> layout(0, 0) {} }
                         } else {
                             Modifier
@@ -144,7 +145,7 @@ fun ManagerScaffold(
                                     drawContent()
                                     val frame = sharedBackMotionHost.enteringFrame
                                     if (frame != null) {
-                                        val scrimMax = if (sharedBackMotionHost.isDark) 0.55f else 0.20f
+                                        val scrimMax = if (sharedBackMotionHost.isDark) 0.55f else 0.18f
                                         val scrimAlpha = (scrimMax * frame.scrimFraction).coerceIn(0f, 1f)
                                         if (scrimAlpha > 0.001f) {
                                             drawRect(Color.Black, alpha = scrimAlpha)

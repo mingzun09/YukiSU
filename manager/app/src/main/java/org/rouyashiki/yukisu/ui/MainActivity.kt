@@ -53,6 +53,7 @@ import org.rouyashiki.yukisu.ui.activity.util.DataRefreshUtils
 import org.rouyashiki.yukisu.ui.activity.util.IntentDispatcher
 import org.rouyashiki.yukisu.ui.activity.util.DisplayUtils
 import org.rouyashiki.yukisu.ui.activity.util.LocalPredictiveBackEnabled
+import org.rouyashiki.yukisu.ui.activity.util.SharedBackMotionHost
 import org.rouyashiki.yukisu.ui.activity.util.predictiveBackSurfaces
 import org.rouyashiki.yukisu.ui.activity.util.rememberPredictiveBackEnabled
 import org.rouyashiki.yukisu.ui.activity.util.rememberPredictiveBackNavHostEngine
@@ -327,8 +328,11 @@ class MainActivity : ComponentActivity() {
                     if (currentRoute != null && currentRoute in bottomBarRoutes) {
                         lastPrimaryRoute = currentRoute
                     }
+                    val sharedBackMotionHost = remember { SharedBackMotionHost() }
+                    val effectivePrimaryRoute = sharedBackMotionHost.enteringPrimaryRoute ?: lastPrimaryRoute
                     val showPrimaryTabsLayer = (currentRoute != null && currentRoute in bottomBarRoutes) ||
-                        visibleEntries.any { it.destination.route in bottomBarRoutes }
+                        visibleEntries.any { it.destination.route in bottomBarRoutes } ||
+                        sharedBackMotionHost.enteringFrame != null
                     val scaffoldSurfaceColor = CouiTheme.colorScheme.background
                     CompositionLocalProvider(
                         LocalUriHandler provides safeUriHandler,
@@ -340,6 +344,7 @@ class MainActivity : ComponentActivity() {
                             navController = navController,
                             showNavigation = currentRoute in bottomBarRoutes,
                             showPrimaryTabsLayer = showPrimaryTabsLayer,
+                            sharedBackMotionHost = sharedBackMotionHost,
                             containerColor = scaffoldSurfaceColor,
                             snackbarHost = {
                                 SnackbarHost(hostState = snackBarHostState.hostState)
@@ -347,7 +352,7 @@ class MainActivity : ComponentActivity() {
                             primaryTabs = {
                                 PrimaryTabsHost(
                                     navigator = navigator,
-                                    activeRoute = lastPrimaryRoute,
+                                    activeRoute = effectivePrimaryRoute,
                                     layerVisible = showPrimaryTabsLayer,
                                 )
                             },

@@ -91,13 +91,13 @@ class NavigationMotionTest {
         assertTrue(midBlurOn.closing.top > (bounds.height - midBlurOn.closing.height) / 2f)
         assertEquals(1f, midBlurOn.closingAlpha)
         assertTrue(midBlurOn.closingBlurPx > 0f)
-        assertTrue(midBlurOn.enteringBlurPx > 0f)
+        assertEquals(0f, midBlurOn.enteringBlurPx)
         assertEquals(0f, midBlurOff.closingBlurPx)
         assertEquals(0f, midBlurOff.enteringBlurPx)
 
         val enteringScale = midBlurOn.entering.width / bounds.width
-        assertTrue(enteringScale < 1f)
-        assertTrue(midBlurOn.entering.left < 0f, "Entering page should start shifted left")
+        assertTrue(enteringScale in 0.95f..1f)
+        assertTrue(midBlurOn.entering.left <= 0f, "Entering page should start gently shifted left")
         assertTrue(midBlurOn.scrimFraction in 0f..1f)
 
         val fullDragLeft = computeBackGestureFrame(

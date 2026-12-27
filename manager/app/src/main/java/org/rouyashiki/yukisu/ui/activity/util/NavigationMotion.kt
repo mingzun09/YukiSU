@@ -240,32 +240,23 @@ internal fun computeBackGestureFrame(
     val yRatio = (abs(touchDeltaY) / halfHeight).coerceIn(0f, 1f)
     val yOffset = max(0f, (bounds.height - closing.height) / 2f - margin) *
         (1f - (1f - yRatio) * (1f - yRatio)) * sign(touchDeltaY)
-    val initialScale = min(
-        CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE,
-        if (bounds.height > 1f) {
-            ((bounds.height - 2f * cornerRadius) / bounds.height).coerceIn(0f, 1f)
-        } else {
-            CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE
-        },
-    )
-    val enteringStart = bounds.scaleCentered(initialScale).let { scaled ->
-        scaled.translate(
-            -max(scaled.width * (1f - CouiNavigationDefaults.BACK_SCALE_FACTOR), enteringOffset),
-            0f,
-        )
+    val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1f else 1f
+    val baseEnteringScale = if (bounds.height > 1f) {
+        ((bounds.height - cornerRadius * 0.5f) / bounds.height).coerceIn(0.95f, 0.965f)
+    } else {
+        0.96f
     }
-    val entering = lerp(
-        enteringStart,
-        enteringStart.scaleCentered(CouiNavigationDefaults.BACK_SCALE_FACTOR),
-        p,
-    )
+    val enteringScale = baseEnteringScale + (0.985f - baseEnteringScale) * p
+    val maxShiftX = min(enteringOffset * 0.25f, bounds.width * 0.03f)
+    val enteringShiftX = -direction * maxShiftX * (1f - 0.5f * p)
+    val entering = bounds.scaleCentered(enteringScale).translate(enteringShiftX, 0f)
     return BackFrame(
         closing = closing.translate(0f, yOffset),
-        entering = entering.translate(0f, yOffset),
+        entering = entering,
         closingAlpha = 1f,
-        scrimFraction = 1f - 0.15f * p,
+        scrimFraction = 1f - 0.25f * p,
         closingBlurPx = if (animationBlurEnabled) 3f * p else 0f,
-        enteringBlurPx = if (animationBlurEnabled && p > 0.02f) 6f * (1f - p) else 0f,
+        enteringBlurPx = 0f,
     )
 }
 
@@ -289,7 +280,7 @@ internal fun computeBackCommitFrame(
         ),
         1f,
     )
-    val closingAlpha = max(1f - 5f * q, 0f)
+    val closingAlpha = max(1f - 2.8f * q, 0f)
     return BackFrame(
         closing = lerp(
             start.closing,
@@ -299,8 +290,8 @@ internal fun computeBackCommitFrame(
         entering = lerp(start.entering, bounds, e).scaleCentered(flingScale),
         closingAlpha = closingAlpha,
         scrimFraction = (1f - q).coerceIn(0f, 1f),
-        closingBlurPx = if (animationBlurEnabled && closingAlpha > 0.02f) 14f * q else 0f,
-        enteringBlurPx = if (animationBlurEnabled && q < 0.92f) 5f * (1f - q) else 0f,
+        closingBlurPx = if (animationBlurEnabled && closingAlpha > 0.02f) 12f * q else 0f,
+        enteringBlurPx = 0f,
     )
 }
 
@@ -411,10 +402,11 @@ internal data class BackFrameHold(
  * tab + BottomBar as one seamless offscreen surface with zero glass seam artifacts.
  */
 @Stable
-internal class SharedBackMotionHost {
-    var enteringFrame by mutableStateOf<BackFrame?>(null)
-    var cornerShape by mutableStateOf<Shape>(CouiShape(24.dp))
-    var isDark by mutableStateOf(false)
+class SharedBackMotionHost {
+    internal var enteringFrame by mutableStateOf<BackFrame?>(null)
+    internal var enteringPrimaryRoute by mutableStateOf<String?>(null)
+    internal var cornerShape by mutableStateOf<Shape>(CouiShape(24.dp))
+    internal var isDark by mutableStateOf(false)
 }
 
 internal val LocalSharedBackMotionHost = staticCompositionLocalOf<SharedBackMotionHost?> { null }
@@ -489,8 +481,10 @@ internal class BackGestureState(
         if (frame != null && incomingRoute != null && incomingRoute in primaryRoutes) {
             host.cornerShape = cornerShape
             host.isDark = isDarkTheme
+            host.enteringPrimaryRoute = incomingRoute
             host.enteringFrame = frame
         } else {
+            host.enteringPrimaryRoute = null
             host.enteringFrame = null
         }
     }
