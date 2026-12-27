@@ -222,6 +222,63 @@ class NavigationHostUiTest {
         assertColor(Color.Blue)
     }
 
+    @Test
+    fun idleOverlayNavHostPassesTouchesThroughToUnderlyingPrimaryTabLayer() {
+        owner.navigationEventDispatcher.addInput(input)
+        compose.mainClock.autoAdvance = false
+        var underlyingClicks = 0
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalNavigationEventDispatcherOwner provides owner,
+                LocalNavigationLeaveGuard provides leaveGuard,
+                LocalYukiMotion provides YukiMotion(enabled = true),
+                LocalYukiVisualEffects provides YukiVisualEffects(
+                    visualBlurEnabled = false,
+                    contourGlowEnabled = false,
+                    animationBlurEnabled = false,
+                ),
+            ) {
+                MaterialTheme {
+                    controller = rememberNavController()
+                    Box(Modifier.fillMaxSize()) {
+                        // Z=0: Simulates persistent PrimaryTabsHost + BottomBar beneath Z=2 NavHost
+                        Box(Modifier.fillMaxSize().background(Color.Blue)) {
+                            Button(
+                                onClick = { underlyingClicks++ },
+                                modifier = Modifier.align(Alignment.Center).testTag("underlying-primary-btn"),
+                            ) {
+                                Text("Primary Tap")
+                            }
+                        }
+                        // Z=2: Overlay YukiNavigationHost with empty primary-tab anchor
+                        YukiNavigationHost(
+                            navController = controller,
+                            startDestination = "home",
+                            predictiveBackEnabled = true,
+                            bottomBarRoutes = setOf("home"),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            composable("home") { entry ->
+                                YukiNavigationPage(entry.id, route = "home") {
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                            composable("detail") { entry ->
+                                YukiNavigationPage(entry.id, route = "detail") {
+                                    Box(Modifier.fillMaxSize().background(Color.Red))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        frames(3)
+        compose.onNodeWithTag("underlying-primary-btn").performClick()
+        frames(2)
+        assertEquals(1, underlyingClicks, "Idle Z=2 NavHost must NOT intercept touches meant for Z=0 primary layer")
+    }
+
     private fun mount() {
         owner.navigationEventDispatcher.addInput(input)
         compose.mainClock.autoAdvance = false

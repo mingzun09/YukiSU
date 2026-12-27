@@ -205,6 +205,22 @@ internal fun YukiNavigationHost(
     }
     DisposableEffect(gestures) { onDispose { gestures.clear() } }
 
+    // CRITICAL: YukiNavigationHost sits at Z=2 above PrimaryTabsHost (Z=0) and BottomBar (Z=1) in
+    // ManagerScaffold. Never attach an unconditional pointerInput modifier to NavHost, because any
+    // PointerInputModifierNode at Z=2 intercepts Compose sibling hit-testing even without consume()
+    // and blocks all taps/scrolls on Z=0/Z=1! Only mount the touch shield during active commit/cancel.
+    val touchShieldModifier = if (gestures.isBlockingTouches()) {
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
     CompositionLocalProvider(
         LocalPredictiveBackEnabled provides predictiveBackEnabled,
         LocalBackGestureState provides gestures,
@@ -217,16 +233,7 @@ internal fun YukiNavigationHost(
             modifier = modifier
                 .fillMaxSize()
                 .onSizeChanged(gestures::resize)
-                .pointerInput(gestures) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (gestures.isBlockingTouches()) {
-                                event.changes.forEach { it.consume() }
-                            }
-                        }
-                    }
-                },
+                .then(touchShieldModifier),
             route = route,
             contentAlignment = Alignment.Center,
             enterTransition = {
