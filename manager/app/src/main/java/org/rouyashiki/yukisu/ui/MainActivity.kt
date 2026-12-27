@@ -124,6 +124,11 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
 
             super.onCreate(savedInstanceState)
+            // Eagerly initialize OnBackPressedDispatcher / NavigationEventDispatcher before
+            // setContent so ComponentActivity's ON_CREATE observer deterministically wires
+            // Window.onBackInvokedDispatcher on Android 14-17 cold starts.
+            onBackPressedDispatcher
+            navigationEventDispatcher
             intentDispatcher.initialize(intent)
             lifecycleScope.launch(Dispatchers.IO) {
                 RamdiskExternalFiles(File(cacheDir, "ramdisk_external")).cleanExpired()

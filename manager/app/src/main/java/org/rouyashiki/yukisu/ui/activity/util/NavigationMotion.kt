@@ -1,13 +1,17 @@
 package org.rouyashiki.yukisu.ui.activity.util
 
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FloatSpringSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,21 +19,33 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.navigationevent.NavigationEvent
+import com.itos.coui.shape.CouiShape
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.rouyashiki.yukisu.ui.motion.YukiMotion
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sign
 
 /**
  * Pure COUI-Kit standard page transition & predictive back physics
- * (aligned directly with `com.itos.coui.navigation3.BackTransitions` & `BackMotionState`).
+ * (1:1 aligned with `com.itos.coui.navigation3.BackTransitions` & `BackMotionState`).
  */
 internal object CouiNavigationDefaults {
     const val FORWARD_DURATION_MS = 300
@@ -43,6 +59,8 @@ internal object CouiNavigationDefaults {
 
     const val BACK_SCALE_FACTOR = 0.85f
     const val BACK_ENTERING_INITIAL_SCALE = 0.95f
+    val BackDisplayMargin = 8.dp
+    val NavigationTranslation = 96.dp
 
     val TabEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val BackGestureEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
@@ -118,12 +136,6 @@ internal class CouiPageMotion(
         easing = CouiNavigationDefaults.TabEasing,
     )
 
-    /**
-     * Directional ColorOS 17 primary tab entry transition:
-     * - [direction] > 0: moving right across bottom tabs (incoming glides softly from right).
-     * - [direction] < 0: moving left across bottom tabs (incoming glides softly from left).
-     * - [direction] == 0: smooth crossfade + subtle scale-in fallback.
-     */
     fun tabEnter(direction: Int = 0): EnterTransition = if (!enabled) {
         EnterTransition.None
     } else {
@@ -140,9 +152,6 @@ internal class CouiPageMotion(
         }
     }
 
-    /**
-     * Directional ColorOS 17 primary tab exit transition with gentle opposite parallax drift.
-     */
     fun tabExit(direction: Int = 0): ExitTransition = if (!enabled) {
         ExitTransition.None
     } else {
@@ -186,225 +195,557 @@ internal class CouiPageMotion(
     }
 }
 
+/**
+ * Exact dual-page geometry for one frame of ColorOS 17 / COUI-Kit predictive back
+ * (matching `com.itos.coui.navigation3.BackFrame`).
+ */
+internal data class BackFrame(
+    val closing: Rect,
+    val entering: Rect,
+    val closingAlpha: Float = 1f,
+    val scrimFraction: Float = 1f,
+    val closingBlurPx: Float = 0f,
+    val enteringBlurPx: Float = 0f,
+)
+
+private fun Rect.scaleCentered(scale: Float): Rect =
+    Rect(
+        left = center.x - width * scale / 2f,
+        top = center.y - height * scale / 2f,
+        right = center.x + width * scale / 2f,
+        bottom = center.y + height * scale / 2f,
+    )
+
+internal fun computeBackGestureFrame(
+    bounds: Rect,
+    margin: Float,
+    enteringOffset: Float,
+    cornerRadius: Float,
+    swipeEdge: Int,
+    progress: Float,
+    touchDeltaY: Float,
+    animationBlurEnabled: Boolean = false,
+): BackFrame {
+    val safeProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    val p = CouiNavigationDefaults.BackGestureEasing.transform(safeProgress)
+    val closingTarget = bounds.scaleCentered(CouiNavigationDefaults.BACK_SCALE_FACTOR).let { centered ->
+        if (swipeEdge == NavigationEvent.EDGE_RIGHT) {
+            centered
+        } else {
+            centered.translate(bounds.right - centered.right - margin, 0f)
+        }
+    }
+    val closing = lerp(bounds, closingTarget, p)
+    val halfHeight = (bounds.height / 2f).coerceAtLeast(1f)
+    val yRatio = (abs(touchDeltaY) / halfHeight).coerceIn(0f, 1f)
+    val yOffset = max(0f, (bounds.height - closing.height) / 2f - margin) *
+        (1f - (1f - yRatio) * (1f - yRatio)) * sign(touchDeltaY)
+    val initialScale = min(
+        CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE,
+        if (bounds.height > 1f) {
+            ((bounds.height - 2f * cornerRadius) / bounds.height).coerceIn(0f, 1f)
+        } else {
+            CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE
+        },
+    )
+    val enteringStart = bounds.scaleCentered(initialScale).let { scaled ->
+        scaled.translate(
+            -max(scaled.width * (1f - CouiNavigationDefaults.BACK_SCALE_FACTOR), enteringOffset),
+            0f,
+        )
+    }
+    val entering = lerp(
+        enteringStart,
+        enteringStart.scaleCentered(CouiNavigationDefaults.BACK_SCALE_FACTOR),
+        p,
+    )
+    return BackFrame(
+        closing = closing.translate(0f, yOffset),
+        entering = entering.translate(0f, yOffset),
+        closingAlpha = 1f,
+        scrimFraction = 1f - 0.15f * p,
+        closingBlurPx = if (animationBlurEnabled) 3f * p else 0f,
+        enteringBlurPx = if (animationBlurEnabled && p > 0.02f) 6f * (1f - p) else 0f,
+    )
+}
+
+internal fun computeBackCommitFrame(
+    start: BackFrame,
+    bounds: Rect,
+    enteringOffset: Float,
+    timeFraction: Float,
+    flingVelocity: Float,
+    animationBlurEnabled: Boolean = false,
+): BackFrame {
+    val t = timeFraction.coerceIn(0f, 1f)
+    val q = ((1.0 - cos(Math.PI * t)) / 2.0).toFloat()
+    val e = CouiNavigationDefaults.backCommitInterpolate(q)
+    val flingScale = min(
+        CouiNavigationDefaults.BackFlingSpring.getValueFromNanos(
+            playTimeNanos = (t * CouiNavigationDefaults.BACK_RELEASE_DURATION_MS * 1_000_000L).toLong(),
+            initialValue = 1f,
+            targetValue = 1f,
+            initialVelocity = -flingVelocity / 100f,
+        ),
+        1f,
+    )
+    val closingAlpha = max(1f - 5f * q, 0f)
+    return BackFrame(
+        closing = lerp(
+            start.closing,
+            bounds.translate(start.closing.left + enteringOffset, 0f),
+            e,
+        ).scaleCentered(flingScale),
+        entering = lerp(start.entering, bounds, e).scaleCentered(flingScale),
+        closingAlpha = closingAlpha,
+        scrimFraction = (1f - q).coerceIn(0f, 1f),
+        closingBlurPx = if (animationBlurEnabled && closingAlpha > 0.02f) 14f * q else 0f,
+        enteringBlurPx = if (animationBlurEnabled && q < 0.92f) 5f * (1f - q) else 0f,
+    )
+}
+
+private fun safeUptimeMillis(): Long =
+    runCatching { SystemClock.uptimeMillis() }.getOrElse { System.nanoTime() / 1_000_000L }
+
 internal enum class BackGesturePhase { Dragging, Cancelling, Completing }
 
-internal data class BackGestureSession(
+internal class BackGestureSession(
     val outgoingId: String,
     val incomingId: String,
+    val incomingRoute: String?,
     val swipeEdge: Int,
-    val phase: BackGesturePhase = BackGesturePhase.Dragging,
-    val releaseProgress: Float = 0f,
-    val initialTouchY: Float = 0f,
-    val currentTouchY: Float = 0f,
-    val sessionId: Long = 0L,
+    val bounds: Rect,
+    val margin: Float,
+    val enteringOffset: Float,
+    val cornerRadius: Float,
+    val initialTouchY: Float,
+    val downTimeMillis: Long,
+    val sessionId: Long,
+    val animationBlurEnabled: Boolean,
 ) {
+    private var velocityTracker: VelocityTracker? = runCatching { VelocityTracker.obtain() }.getOrNull()
+    var phase by mutableStateOf(BackGesturePhase.Dragging)
+    var rawProgress by mutableFloatStateOf(0f)
+    var touchDeltaY by mutableFloatStateOf(0f)
+    var releaseProgress by mutableFloatStateOf(0f)
+    var frame by mutableStateOf(gestureFrame())
+    var lastRenderedFrame: BackFrame? = null
+
     fun matches(fromId: String, toId: String) = outgoingId == fromId && incomingId == toId
     fun contains(entryId: String) = entryId == outgoingId || entryId == incomingId
 
-    val touchDeltaY: Float
-        get() = if (initialTouchY.isFinite() && currentTouchY.isFinite()) currentTouchY - initialTouchY else 0f
+    fun gestureFrame(): BackFrame = computeBackGestureFrame(
+        bounds = bounds,
+        margin = margin,
+        enteringOffset = enteringOffset,
+        cornerRadius = cornerRadius,
+        swipeEdge = swipeEdge,
+        progress = rawProgress,
+        touchDeltaY = touchDeltaY,
+        animationBlurEnabled = animationBlurEnabled,
+    )
+
+    fun update(event: NavigationEvent) {
+        val nextProgress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
+        rawProgress = nextProgress
+        touchDeltaY = if (event.touchY.isFinite() && initialTouchY.isFinite()) {
+            event.touchY - initialTouchY
+        } else {
+            0f
+        }
+        frame = gestureFrame()
+        val tracker = velocityTracker ?: return
+        val time = event.frameTimeMillis.takeIf { it > 0L } ?: safeUptimeMillis()
+        val _ = runCatching {
+            val movement = MotionEvent.obtain(
+                downTimeMillis,
+                time,
+                MotionEvent.ACTION_MOVE,
+                CouiNavigationDefaults.BackGestureEasing.transform(nextProgress),
+                0f,
+                0,
+            )
+            tracker.addMovement(movement)
+            movement.recycle()
+        }
+    }
+
+    fun flingVelocity(): Float {
+        val tracker = velocityTracker
+        val velocity = if (tracker != null) {
+            runCatching {
+                tracker.computeCurrentVelocity(1000)
+                tracker.xVelocity.takeIf { it.isFinite() } ?: 0f
+            }.getOrDefault(0f)
+        } else {
+            0f
+        }
+        var result = velocity * 100f * (1f - CouiNavigationDefaults.BACK_SCALE_FACTOR) * 2f
+        if (CouiNavigationDefaults.BackGestureEasing.transform(rawProgress) < 0.1f) {
+            result = max(result, 120f)
+        }
+        return result.coerceIn(0f, 1000f)
+    }
+
+    fun recycle() {
+        val _ = runCatching { velocityTracker?.recycle() }
+        velocityTracker = null
+    }
 }
 
+internal data class BackFrameHold(
+    val frame: BackFrame,
+    val outgoingId: String,
+    val incomingId: String,
+    val incomingRoute: String?,
+    val committed: Boolean,
+) {
+    val settledId: String
+        get() = if (committed) incomingId else outgoingId
+}
+
+/**
+ * Shared predictive-back visual bridge between [YukiNavigationHost] (Z=2 secondary routes) and
+ * [org.rouyashiki.yukisu.ui.activity.component.ManagerScaffold] (Z=0+Z=1 persistent primary tabs
+ * + floating glass BottomBar), so secondary -> primary predictive back animates the real primary
+ * tab + BottomBar as one seamless offscreen surface with zero glass seam artifacts.
+ */
+@Stable
+internal class SharedBackMotionHost {
+    var enteringFrame by mutableStateOf<BackFrame?>(null)
+    var cornerShape by mutableStateOf<Shape>(CouiShape(24.dp))
+    var isDark by mutableStateOf(false)
+}
+
+internal val LocalSharedBackMotionHost = staticCompositionLocalOf<SharedBackMotionHost?> { null }
+
+/**
+ * Dedicated ColorOS 17 / COUI-Kit predictive-back motion controller:
+ * - Decouples drag/commit/cancel physics completely from NavHost's `transition.animateFloat`,
+ *   eliminating cold-start early-settle snaps and 120Hz NavHost recomposition overhead.
+ * - Uses `VelocityTracker` + `BackCommitInterpolator` + `FloatSpringSpec(0.75f, 200f)` on commit,
+ *   `spring(dampingRatio = 1f, stiffness = 1500f)` on cancel, and `BackFrameHold` across the
+ *   zero-duration NavHost pop handoff so the final frame never flashes or jumps.
+ */
+@Stable
 internal class BackGestureState(
+    private val scope: CoroutineScope,
     private val currentEntryId: () -> String?,
     private val previousEntryId: () -> String?,
+    private val previousEntryRoute: () -> String? = { null },
+    private val bottomBarRoutes: () -> Set<String> = { emptySet() },
+    private val motionEnabled: () -> Boolean = { true },
+    private val animationBlurEnabled: () -> Boolean = { true },
+    private val sharedHost: SharedBackMotionHost? = null,
 ) : BackGestureObserver {
     var session by mutableStateOf<BackGestureSession?>(null)
         private set
-    var dragProgress by mutableFloatStateOf(0f)
+    var handoffHold by mutableStateOf<BackFrameHold?>(null)
         private set
+    var completedPair by mutableStateOf<Pair<String, String>?>(null)
+        private set
+    var cancelledPair by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
+    var viewportSize: IntSize = IntSize.Zero
+    var marginPx: Float = 24f
+    var enteringOffsetPx: Float = 288f
+    var cornerRadiusPx: Float = 72f
+    var cornerShape: Shape = CouiShape(24.dp)
+    var isDarkTheme: Boolean = false
+
+    val dragProgress: Float
+        get() = session?.rawProgress ?: 0f
+
     private var nextSessionId = 0L
-    private val progressKeys = mutableMapOf<String, Pair<String, String>>()
+    private var animationJob: Job? = null
+    private var pendingCommitAction: (() -> Unit)? = null
 
-    fun progressKey(entryId: String): Pair<String, String>? =
-        if (entryId == currentEntryId() || session?.contains(entryId) == true) progressKeys[entryId] else null
+    fun renderFrame(): BackFrame? = session?.frame ?: handoffHold?.frame
 
-    override fun onStarted(event: NavigationEvent) {
-        val current = currentEntryId() ?: return
-        val previous = previousEntryId() ?: return
-        val progressKey = current to previous
-        progressKeys[current] = progressKey
-        progressKeys[previous] = progressKey
-        val initialProgress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
-        dragProgress = initialProgress
-        val startY = if (event.touchY.isFinite()) event.touchY else 0f
-        session = BackGestureSession(
+    fun isClosingEntry(entryId: String): Boolean =
+        (session?.outgoingId ?: handoffHold?.outgoingId) == entryId
+
+    fun isEnteringEntry(entryId: String): Boolean =
+        (session?.incomingId ?: handoffHold?.incomingId) == entryId
+
+    fun isBlockingTouches(): Boolean =
+        session?.let { it.phase == BackGesturePhase.Completing || it.phase == BackGesturePhase.Cancelling } == true
+
+    fun shouldSuppressTransition(fromId: String, toId: String): Boolean {
+        if (session?.matches(fromId, toId) == true) return true
+        if (completedPair == (fromId to toId)) return true
+        if (cancelledPair == (fromId to toId)) return true
+        return false
+    }
+
+    private fun syncSharedPrimaryHost() {
+        val host = sharedHost ?: return
+        val activeSession = session
+        val activeHold = handoffHold
+        val primaryRoutes = bottomBarRoutes()
+        val incomingRoute = activeSession?.incomingRoute ?: activeHold?.incomingRoute
+        val frame = renderFrame()
+        if (frame != null && incomingRoute != null && incomingRoute in primaryRoutes) {
+            host.cornerShape = cornerShape
+            host.isDark = isDarkTheme
+            host.enteringFrame = frame
+        } else {
+            host.enteringFrame = null
+        }
+    }
+
+    override fun flushInFlightCommit() {
+        flushInFlightCommitIfNeeded()
+    }
+
+    override fun onStarted(event: NavigationEvent): Boolean {
+        if (!motionEnabled()) return false
+        if (event.swipeEdge == NavigationEvent.EDGE_NONE) return false
+
+        // Rapid back-to-back gesture while previous commit is still animating: finish the in-flight
+        // commit immediately so the first pop is never lost before starting the next gesture.
+        flushInFlightCommitIfNeeded()
+
+        val current = currentEntryId() ?: return false
+        val previous = previousEntryId() ?: return false
+        val bounds = resolveBounds() ?: return false
+
+        animationJob?.cancel()
+        animationJob = null
+        completedPair = null
+        cancelledPair = null
+        handoffHold = null
+        session?.recycle()
+
+        val startY = if (event.touchY.isFinite()) event.touchY else bounds.center.y
+        val downTime = event.frameTimeMillis.takeIf { it > 0L } ?: safeUptimeMillis()
+        val nextSession = BackGestureSession(
             outgoingId = current,
             incomingId = previous,
+            incomingRoute = previousEntryRoute(),
             swipeEdge = event.swipeEdge,
+            bounds = bounds,
+            margin = marginPx,
+            enteringOffset = enteringOffsetPx,
+            cornerRadius = cornerRadiusPx,
             initialTouchY = startY,
-            currentTouchY = startY,
+            downTimeMillis = downTime,
             sessionId = ++nextSessionId,
+            animationBlurEnabled = animationBlurEnabled(),
         )
+        nextSession.update(event)
+        session = nextSession
+        syncSharedPrimaryHost()
+        return true
     }
 
     override fun onProgressed(event: NavigationEvent) {
-        val nextProgress = if (event.progress.isFinite()) event.progress.coerceIn(0f, 1f) else 0f
-        dragProgress = nextProgress
         val active = session
         if (active == null) {
-            onStarted(event)
+            if (event.swipeEdge != NavigationEvent.EDGE_NONE) {
+                onStarted(event)
+            }
             return
         }
-        if (event.touchY.isFinite() && active.currentTouchY != event.touchY) {
-            session = active.copy(currentTouchY = event.touchY)
-        }
+        if (active.phase != BackGesturePhase.Dragging) return
+        active.update(event)
+        syncSharedPrimaryHost()
     }
 
-    override fun onCompleted() {
-        session = session?.copy(phase = BackGesturePhase.Completing, releaseProgress = dragProgress)
-    }
+    override fun onCompleted(commitNavPop: () -> Unit): Boolean {
+        val active = session ?: return false
+        if (active.phase == BackGesturePhase.Completing) return true
+        animationJob?.cancel()
 
-    override fun onCancelled() {
-        val active = session ?: return
-        if (dragProgress <= 0.001f) {
-            dragProgress = 0f
+        if (!motionEnabled()) {
+            completedPair = active.outgoingId to active.incomingId
+            active.recycle()
             session = null
-        } else {
-            session = active.copy(phase = BackGesturePhase.Cancelling, releaseProgress = dragProgress)
+            handoffHold = null
+            syncSharedPrimaryHost()
+            commitNavPop()
+            return true
         }
+
+        active.phase = BackGesturePhase.Completing
+        active.releaseProgress = active.rawProgress
+        val start = active.lastRenderedFrame ?: active.frame
+        val velocity = active.flingVelocity()
+        active.frame = start
+        syncSharedPrimaryHost()
+
+        pendingCommitAction = commitNavPop
+        animationJob = scope.launch {
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = CouiNavigationDefaults.BACK_RELEASE_DURATION_MS,
+                    easing = LinearEasing,
+                ),
+            ) { value, _ ->
+                active.frame = computeBackCommitFrame(
+                    start = start,
+                    bounds = active.bounds,
+                    enteringOffset = active.enteringOffset,
+                    timeFraction = value,
+                    flingVelocity = velocity,
+                    animationBlurEnabled = active.animationBlurEnabled,
+                )
+                syncSharedPrimaryHost()
+            }
+            if (session === active) {
+                finishCommit(active)
+            }
+        }
+        return true
+    }
+
+    override fun onCancelled(cancelNavPop: () -> Unit): Boolean {
+        val active = session ?: return false
+        if (active.phase == BackGesturePhase.Completing || active.phase == BackGesturePhase.Cancelling) {
+            return true
+        }
+        animationJob?.cancel()
+
+        if (!motionEnabled() || active.rawProgress <= 0.001f) {
+            cancelledPair = active.outgoingId to active.incomingId
+            active.recycle()
+            session = null
+            handoffHold = null
+            syncSharedPrimaryHost()
+            cancelNavPop()
+            return true
+        }
+
+        active.phase = BackGesturePhase.Cancelling
+        active.releaseProgress = active.rawProgress
+        animationJob = scope.launch {
+            animate(
+                initialValue = active.rawProgress,
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 1500f),
+            ) { value, _ ->
+                active.rawProgress = value.coerceIn(0f, 1f)
+                active.frame = active.gestureFrame()
+                syncSharedPrimaryHost()
+            }
+            if (session === active) {
+                cancelledPair = active.outgoingId to active.incomingId
+                handoffHold = BackFrameHold(
+                    frame = active.gestureFrame(),
+                    outgoingId = active.outgoingId,
+                    incomingId = active.incomingId,
+                    incomingRoute = active.incomingRoute,
+                    committed = false,
+                )
+                active.recycle()
+                session = null
+                animationJob = null
+                syncSharedPrimaryHost()
+                cancelNavPop()
+            }
+        }
+        return true
+    }
+
+    private fun finishCommit(active: BackGestureSession) {
+        val commit = pendingCommitAction
+        pendingCommitAction = null
+        animationJob = null
+        completedPair = active.outgoingId to active.incomingId
+        handoffHold = BackFrameHold(
+            frame = active.frame,
+            outgoingId = active.outgoingId,
+            incomingId = active.incomingId,
+            incomingRoute = active.incomingRoute,
+            committed = true,
+        )
+        active.recycle()
+        session = null
+        syncSharedPrimaryHost()
+        commit?.invoke()
+    }
+
+    private fun flushInFlightCommitIfNeeded() {
+        val active = session ?: return
+        if (active.phase != BackGesturePhase.Completing) return
+        animationJob?.cancel()
+        finishCommit(active)
     }
 
     fun onPageSettled(entryId: String) {
-        val active = session ?: return
-        if (active.phase == BackGesturePhase.Dragging) return
-        val current = currentEntryId()
-        if (entryId == current && active.contains(entryId)) {
-            dragProgress = 0f
-            session = null
+        val hold = handoffHold
+        if (hold != null && entryId == hold.settledId && entryId == currentEntryId()) {
+            handoffHold = null
+            completedPair = null
+            cancelledPair = null
+            syncSharedPrimaryHost()
         }
     }
 
     fun retainVisibleEntries(entryIds: Set<String>) {
-        progressKeys.keys.removeAll { it !in entryIds && it != currentEntryId() }
-        val active = session ?: return
         val current = currentEntryId()
+        val hold = handoffHold
+        if (hold != null) {
+            val settledPresent = hold.settledId in entryIds && current == hold.settledId
+            val oldGone = if (hold.committed) hold.outgoingId !in entryIds else hold.incomingId !in entryIds
+            if ((current != null && current != hold.settledId) || (settledPresent && oldGone)) {
+                handoffHold = null
+                completedPair = null
+                cancelledPair = null
+                syncSharedPrimaryHost()
+            }
+        }
+        val active = session ?: return
+        if (active.phase == BackGesturePhase.Completing) return
         if ((current != null && !active.contains(current)) ||
             (active.outgoingId !in entryIds && active.incomingId !in entryIds)
         ) {
-            dragProgress = 0f
-            session = null
+            abort()
+        }
+    }
+
+    fun resize(newSize: IntSize) {
+        if (newSize.width <= 0 || newSize.height <= 0) return
+        if (viewportSize != IntSize.Zero && viewportSize != newSize && session != null) {
+            abort()
+        }
+        viewportSize = newSize
+    }
+
+    fun abort() {
+        animationJob?.cancel()
+        animationJob = null
+        val commit = pendingCommitAction
+        pendingCommitAction = null
+        val wasCommitting = session?.phase == BackGesturePhase.Completing
+        session?.recycle()
+        session = null
+        handoffHold = null
+        completedPair = null
+        cancelledPair = null
+        syncSharedPrimaryHost()
+        if (wasCommitting) {
+            commit?.invoke()
         }
     }
 
     fun clear() {
-        dragProgress = 0f
+        animationJob?.cancel()
+        animationJob = null
+        pendingCommitAction = null
+        session?.recycle()
         session = null
-        progressKeys.clear()
-    }
-}
-
-internal fun <T> predictiveBackSpec(): FiniteAnimationSpec<T> =
-    tween(CouiNavigationDefaults.BACK_RELEASE_DURATION_MS, easing = LinearEasing)
-
-internal data class PredictivePageTransform(
-    val scale: Float = 1f,
-    val offsetXFraction: Float = 0f,
-    val offsetYFraction: Float = 0f,
-    val alpha: Float = 1f,
-    val dim: Float = 0f,
-    val blurRadiusPx: Float = 0f,
-)
-
-/**
- * Computes COUI-Kit standard `CouiBackPreset.AOSP` predictive-back geometry + ColorOS 17 motion blur:
- * - Outgoing card scales smoothly to `0.85f` with `CubicBezierEasing(0.1f, 0.1f, 0f, 1f)`,
- *   tracks finger Y offset, and settles smoothly with `BackCommitInterpolator` on release.
- * - Entering page underneath reveals from `0.95f` scale shifted subtly left with scrim dimming.
- * - Optional ColorOS 17 Animation Blur gently blurs the outgoing surface during fast release.
- */
-internal fun predictivePageTransform(
-    session: BackGestureSession,
-    outgoing: Boolean,
-    progress: Float,
-    viewportHeightPx: Float = 2400f,
-    isDark: Boolean = true,
-    animationBlurEnabled: Boolean = true,
-): PredictivePageTransform {
-    val raw = progress.coerceIn(0f, 1f)
-    val eased = CouiNavigationDefaults.BackGestureEasing.transform(raw)
-    val direction = when (session.swipeEdge) {
-        NavigationEvent.EDGE_LEFT -> 1
-        NavigationEvent.EDGE_RIGHT -> -1
-        else -> 1
-    }
-    val scrimMax = if (isDark) 0.55f else 0.20f
-
-    if (!outgoing) {
-        val enteringScale = if (session.phase == BackGesturePhase.Completing) {
-            val remaining = (1f - session.releaseProgress).coerceAtLeast(0.001f)
-            val commitFraction = ((raw - session.releaseProgress) / remaining).coerceIn(0f, 1f)
-            val q = ((1.0 - cos(Math.PI * commitFraction)) / 2.0).toFloat()
-            val e = CouiNavigationDefaults.backCommitInterpolate(q)
-            val startScale = CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE
-            startScale + (1f - startScale) * e
-        } else {
-            CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE +
-                (1f - CouiNavigationDefaults.BACK_ENTERING_INITIAL_SCALE) * eased * 0.25f
-        }
-        val offsetFraction = -direction * 0.04f * (1f - eased)
-        val dimAlpha = scrimMax * (1f - raw)
-        val blurPx = if (animationBlurEnabled && raw > 0.02f && raw < 0.98f) {
-            (1f - raw) * 8f
-        } else {
-            0f
-        }
-        return PredictivePageTransform(
-            scale = enteringScale,
-            offsetXFraction = offsetFraction,
-            dim = dimAlpha,
-            blurRadiusPx = blurPx,
-        )
+        handoffHold = null
+        completedPair = null
+        cancelledPair = null
+        syncSharedPrimaryHost()
     }
 
-    val scale = 1f - (1f - CouiNavigationDefaults.BACK_SCALE_FACTOR) * eased
-    val marginFraction = 0.02f
-    val targetOffset = if (session.swipeEdge == NavigationEvent.EDGE_RIGHT) {
-        0f
-    } else {
-        (1f - scale) / 2f - marginFraction
+    private fun resolveBounds(): Rect? {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return null
+        return Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat())
     }
-    val yRatio = if (viewportHeightPx > 1f) {
-        (abs(session.touchDeltaY) / (viewportHeightPx / 2f)).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val maxYFraction = max(0f, (1f - scale) / 2f - marginFraction)
-    val yOffsetFraction = maxYFraction * (1f - (1f - yRatio) * (1f - yRatio)) * sign(session.touchDeltaY)
-
-    if (session.phase == BackGesturePhase.Cancelling && session.releaseProgress > 0f) {
-        val remaining = (raw / session.releaseProgress).coerceIn(0f, 1f)
-        return PredictivePageTransform(
-            scale = 1f - (1f - scale) * remaining,
-            offsetXFraction = targetOffset * remaining,
-            offsetYFraction = yOffsetFraction * remaining,
-            alpha = 1f,
-            blurRadiusPx = 0f,
-        )
-    }
-
-    if (session.phase == BackGesturePhase.Completing) {
-        val remaining = (1f - session.releaseProgress).coerceAtLeast(0.001f)
-        val commitFraction = ((raw - session.releaseProgress) / remaining).coerceIn(0f, 1f)
-        val q = ((1.0 - cos(Math.PI * commitFraction)) / 2.0).toFloat()
-        val e = CouiNavigationDefaults.backCommitInterpolate(q)
-        val exitAlpha = max(1f - 3.2f * q, 0f)
-        val blurPx = if (animationBlurEnabled) 18f * q else 0f
-        return PredictivePageTransform(
-            scale = scale * (1f - 0.05f * e),
-            offsetXFraction = targetOffset + direction * 0.14f * e,
-            offsetYFraction = yOffsetFraction * (1f - e),
-            alpha = exitAlpha,
-            blurRadiusPx = blurPx,
-        )
-    }
-
-    val dragBlur = if (animationBlurEnabled) 4f * eased else 0f
-    return PredictivePageTransform(
-        scale = scale,
-        offsetXFraction = targetOffset * eased,
-        offsetYFraction = yOffsetFraction * eased,
-        alpha = 1f,
-        blurRadiusPx = dragBlur,
-    )
 }

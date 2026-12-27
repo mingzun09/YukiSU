@@ -194,6 +194,34 @@ class NavigationHostUiTest {
         assertColor(Color.Blue)
     }
 
+    @Test
+    fun rapidDoublePredictiveBackPopsTwoSecondaryPagesWithoutDroppingSecondGesture() {
+        mount()
+        openDetail()
+        compose.onNodeWithTag("next").performClick()
+        frames(30)
+        assertEquals("third", controller.currentDestination?.route)
+        assertColor(Color.Green)
+
+        // Start & complete predictive back from third -> detail
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        compose.runOnIdle { input.complete() }
+        // Advance only 6 frames (still mid-commit of the 450ms release animation!) then swipe again
+        frames(6)
+        compose.runOnIdle { input.start(NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        compose.runOnIdle { input.progress(0.6f, NavigationEvent.EDGE_LEFT) }
+        frames(2)
+        compose.runOnIdle { input.complete() }
+        frames(45)
+
+        assertEquals("home", controller.currentDestination?.route)
+        assertColor(Color.Blue)
+    }
+
     private fun mount() {
         owner.navigationEventDispatcher.addInput(input)
         compose.mainClock.autoAdvance = false

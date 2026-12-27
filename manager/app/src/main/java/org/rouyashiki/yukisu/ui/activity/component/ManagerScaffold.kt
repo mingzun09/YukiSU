@@ -23,7 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +38,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
+import org.rouyashiki.yukisu.ui.activity.util.LocalSharedBackMotionHost
+import org.rouyashiki.yukisu.ui.activity.util.SharedBackMotionHost
 import org.rouyashiki.yukisu.ui.kit.LocalSharedPageBackdropHost
 import org.rouyashiki.yukisu.ui.kit.LocalTabBottomPadding
 import org.rouyashiki.yukisu.ui.kit.SharedPageBackdropHost
@@ -71,6 +79,7 @@ fun ManagerScaffold(
     val surfaceStyle = LocalYukiSurfaceStyle.current
     val density = LocalDensity.current
     val sharedBackdropHost = remember { SharedPageBackdropHost() }
+    val sharedBackMotionHost = remember { SharedBackMotionHost() }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -103,6 +112,7 @@ fun ManagerScaffold(
         CompositionLocalProvider(
             LocalCompactWindow provides compactHeight,
             LocalSharedPageBackdropHost provides sharedBackdropHost,
+            LocalSharedBackMotionHost provides sharedBackMotionHost,
         ) {
             ProvideCouiMenuBackdrop(sharedBackdropHost.activeBackdrop) {
                 Row(Modifier.fillMaxSize()) {
@@ -120,43 +130,92 @@ fun ManagerScaffold(
                             BackgroundLayer(surfaceStyle.isDark)
                         }
 
-                        // Z=0 + Z=1: Primary tabs + floating glass BottomBar (bound together underneath secondary pages)
+                        // Z=0 + Z=1: Primary tabs + floating glass BottomBar (bound together underneath secondary pages).
+                        // During secondary -> primary predictive back, composite Z=0+Z=1 in native 1:1
+                        // coordinates first (CompositingStrategy.Offscreen) so CouiNavigationBar's
+                        // BlendMode.Src glass patch never develops fractional-scale seams, then apply
+                        // COUI-Kit's entering BackFrame + unscaled full-screen scrim.
                         val primaryGroupModifier = if (!showPrimaryTabsLayer) {
                             Modifier.layout { _, _ -> layout(0, 0) {} }
                         } else {
-                            Modifier.fillMaxSize()
+                            Modifier
+                                .fillMaxSize()
+                                .drawWithContent {
+                                    drawContent()
+                                    val frame = sharedBackMotionHost.enteringFrame
+                                    if (frame != null) {
+                                        val scrimMax = if (sharedBackMotionHost.isDark) 0.55f else 0.20f
+                                        val scrimAlpha = (scrimMax * frame.scrimFraction).coerceIn(0f, 1f)
+                                        if (scrimAlpha > 0.001f) {
+                                            drawRect(Color.Black, alpha = scrimAlpha)
+                                        }
+                                    }
+                                }
                         }
                         Box(modifier = primaryGroupModifier, contentAlignment = Alignment.TopCenter) {
-                            CompositionLocalProvider(
-                                LocalTabBottomPadding provides primaryBarClearance,
-                                LocalFloatingBottomBarPadding provides primaryBarClearance,
-                            ) {
-                                Box(
-                                    Modifier
-                                        .widthIn(max = ManagerUi.ListMaxWidth)
-                                        .fillMaxSize(),
-                                ) {
-                                    primaryTabs()
-                                }
-                            }
-
-                            if (!useRail) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .onSizeChanged { size ->
-                                            if (size.height > 0 && size.height != bottomBarHeightPx) {
-                                                bottomBarHeightPx = size.height
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val frame = sharedBackMotionHost.enteringFrame
+                                        val rect = frame?.entering
+                                        if (rect != null && size.width > 0f && size.height > 0f) {
+                                            compositingStrategy = CompositingStrategy.Offscreen
+                                            clip = true
+                                            shape = sharedBackMotionHost.cornerShape
+                                            transformOrigin = TransformOrigin(0f, 0f)
+                                            translationX = rect.left
+                                            translationY = rect.top
+                                            scaleX = rect.width / size.width
+                                            scaleY = rect.height / size.height
+                                            renderEffect = if (frame.enteringBlurPx > 0.5f) {
+                                                BlurEffect(null, frame.enteringBlurPx, frame.enteringBlurPx, TileMode.Clamp)
+                                            } else {
+                                                null
                                             }
-                                        },
+                                        } else {
+                                            compositingStrategy = CompositingStrategy.Auto
+                                            clip = false
+                                            translationX = 0f
+                                            translationY = 0f
+                                            scaleX = 1f
+                                            scaleY = 1f
+                                            renderEffect = null
+                                        }
+                                    },
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalTabBottomPadding provides primaryBarClearance,
+                                    LocalFloatingBottomBarPadding provides primaryBarClearance,
                                 ) {
-                                    BottomBar(
-                                        navController = navController,
-                                        vertical = false,
-                                        visible = true,
-                                        backdrop = sharedBackdropHost.activeBackdrop,
-                                    )
+                                    Box(
+                                        Modifier
+                                            .widthIn(max = ManagerUi.ListMaxWidth)
+                                            .fillMaxSize(),
+                                    ) {
+                                        primaryTabs()
+                                    }
+                                }
+
+                                if (!useRail) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .onSizeChanged { size ->
+                                                if (size.height > 0 && size.height != bottomBarHeightPx) {
+                                                    bottomBarHeightPx = size.height
+                                                }
+                                            },
+                                    ) {
+                                        BottomBar(
+                                            navController = navController,
+                                            vertical = false,
+                                            visible = true,
+                                            backdrop = sharedBackdropHost.activeBackdrop,
+                                        )
+                                    }
                                 }
                             }
                         }

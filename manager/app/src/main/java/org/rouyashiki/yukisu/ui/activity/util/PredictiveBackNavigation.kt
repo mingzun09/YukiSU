@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
@@ -15,26 +14,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -58,7 +61,7 @@ internal val LocalPredictiveBackEnabled = staticCompositionLocalOf { true }
 private val LocalBackGestureState = staticCompositionLocalOf<BackGestureState?> { null }
 private val LocalBottomBarRoutes = staticCompositionLocalOf<Set<String>> { emptySet() }
 
-private val COUI_NAVIGATION_TRANSLATION = 96.dp
+private val COUI_NAVIGATION_TRANSLATION = CouiNavigationDefaults.NavigationTranslation
 private val COUI_TAB_ENTER_TRANSLATION = 36.dp
 private val COUI_TAB_EXIT_TRANSLATION = 20.dp
 
@@ -111,13 +114,33 @@ internal fun YukiNavigationHost(
     predictiveBackEnabled: Boolean = true,
     builder: NavGraphBuilder.() -> Unit,
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
     val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val scope = rememberCoroutineScope()
+    val sharedHost = LocalSharedBackMotionHost.current
+    val surfaceStyle = LocalYukiSurfaceStyle.current
+    val visualEffects = LocalYukiVisualEffects.current
+    val yukiMotion = LocalYukiMotion.current
+
     val translationPx = with(density) { COUI_NAVIGATION_TRANSLATION.roundToPx() }
+    val marginPx = with(density) { CouiNavigationDefaults.BackDisplayMargin.toPx() }
     val tabEnterPx = with(density) { COUI_TAB_ENTER_TRANSLATION.roundToPx() }
     val tabExitPx = with(density) { COUI_TAB_EXIT_TRANSLATION.roundToPx() }
+
+    val cornerRadiusPx = remember(context, view, view.rootWindowInsets, density) {
+        ScreenShape.resolveDeviceCornerRadiusPx(context, view, density)
+    }
+    val cornerShape = remember(cornerRadiusPx, density) {
+        ScreenShape.resolveDeviceCornerShape(cornerRadiusPx, density)
+    }
+
+    val motionEnabledState = rememberUpdatedState(yukiMotion.enabled)
+    val animationBlurState = rememberUpdatedState(visualEffects.animationBlurEnabled && yukiMotion.enabled)
     val motion by rememberUpdatedState(
         CouiPageMotion(
-            motion = LocalYukiMotion.current,
+            motion = yukiMotion,
             translationPx = translationPx,
             tabEnterTranslationPx = tabEnterPx,
             tabExitTranslationPx = tabExitPx,
@@ -127,18 +150,52 @@ internal fun YukiNavigationHost(
         bottomBarRoutes.withIndex().associate { (idx, r) -> r to idx }
     }
     val bottomBarRouteSet = remember(bottomBarRoutes) { bottomBarRoutes.toSet() }
+    val bottomBarRoutesState = rememberUpdatedState(bottomBarRouteSet)
+
     fun tabDirection(fromRoute: String?, toRoute: String?): Int {
         val fromIdx = routeOrder[fromRoute] ?: return 0
         val toIdx = routeOrder[toRoute] ?: return 0
         return (toIdx - fromIdx).coerceIn(-1, 1)
     }
-    val gestures = remember(navController) {
+
+    val gestures = remember(navController, scope, sharedHost) {
         BackGestureState(
+            scope = scope,
             currentEntryId = { navController.currentBackStackEntry?.id },
             previousEntryId = { navController.previousBackStackEntry?.id },
+            previousEntryRoute = { navController.previousBackStackEntry?.destination?.route },
+            bottomBarRoutes = { bottomBarRoutesState.value },
+            motionEnabled = { motionEnabledState.value },
+            animationBlurEnabled = { animationBlurState.value },
+            sharedHost = sharedHost,
         )
     }
-    val dispatcherOwner = rememberGuardedNavigationDispatcher(navController, predictiveBackEnabled, gestures)
+
+    // Seed viewport bounds immediately on cold-start Frame 0 before onSizeChanged runs.
+    SideEffect {
+        gestures.marginPx = marginPx
+        gestures.enteringOffsetPx = translationPx.toFloat()
+        gestures.cornerRadiusPx = cornerRadiusPx
+        gestures.cornerShape = cornerShape
+        gestures.isDarkTheme = surfaceStyle.isDark
+        if (gestures.viewportSize == IntSize.Zero) {
+            val fallbackSize = when {
+                windowSize.width > 0 && windowSize.height > 0 -> windowSize
+                view.width > 0 && view.height > 0 -> IntSize(view.width, view.height)
+                else -> IntSize.Zero
+            }
+            if (fallbackSize != IntSize.Zero) {
+                gestures.viewportSize = fallbackSize
+            }
+        }
+    }
+
+    val dispatcherOwner = rememberGuardedNavigationDispatcher(
+        navController = navController,
+        predictiveBackEnabled = predictiveBackEnabled,
+        bottomBarRoutes = bottomBarRouteSet,
+        gestureObserver = gestures,
+    )
 
     LaunchedEffect(navController, gestures) {
         navController.visibleEntries.collect { entries ->
@@ -157,11 +214,23 @@ internal fun YukiNavigationHost(
         androidx.navigation.compose.NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .onSizeChanged(gestures::resize)
+                .pointerInput(gestures) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (gestures.isBlockingTouches()) {
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                },
             route = route,
             contentAlignment = Alignment.Center,
             enterTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                if (gestures.shouldSuppressTransition(initialState.id, targetState.id)) {
                     EnterTransition.None
                 } else {
                     val from = initialState.destination.route
@@ -171,7 +240,7 @@ internal fun YukiNavigationHost(
                 }
             },
             exitTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                if (gestures.shouldSuppressTransition(initialState.id, targetState.id)) {
                     ExitTransition.None
                 } else {
                     val from = initialState.destination.route
@@ -181,7 +250,7 @@ internal fun YukiNavigationHost(
                 }
             },
             popEnterTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                if (gestures.shouldSuppressTransition(initialState.id, targetState.id)) {
                     EnterTransition.None
                 } else {
                     val from = initialState.destination.route
@@ -191,7 +260,7 @@ internal fun YukiNavigationHost(
                 }
             },
             popExitTransition = {
-                if (gestures.session?.matches(initialState.id, targetState.id) == true) {
+                if (gestures.shouldSuppressTransition(initialState.id, targetState.id)) {
                     ExitTransition.None
                 } else {
                     val from = initialState.destination.route
@@ -240,8 +309,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
     content: @Composable () -> Unit,
 ) {
     val gestures = LocalBackGestureState.current
-    val session = gestures?.session?.takeIf { it.contains(entryId) }
-    val outgoing = session?.outgoingId == entryId
+    val sharedHost = LocalSharedBackMotionHost.current
     val bottomBarRoutes = LocalBottomBarRoutes.current
     val isPrimaryTab = route != null && route in bottomBarRoutes
     val visualEffects = LocalYukiVisualEffects.current
@@ -249,26 +317,12 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
     val motionEnabled = LocalYukiMotion.current.enabled
     val animationBlurActive = visualEffects.animationBlurEnabled && motionEnabled
 
-    val progress = key(gestures?.progressKey(entryId)) {
-        transition.animateFloat(
-            transitionSpec = { if (session != null) predictiveBackSpec() else snap() },
-            label = "couiPredictiveBackProgress",
-        ) { state ->
-            if (session == null) {
-                0f
-            } else if (outgoing) {
-                if (state == EnterExitState.PostExit) 1f else 0f
-            } else {
-                if (state == EnterExitState.PreEnter) 0f else 1f
-            }
-        }
-    }
-
     // Lightweight ColorOS 17 Animation Blur during non-gesture secondary entry only
-    // (avoids simultaneously running two full-screen 1272x2772 BlurEffect FBOs on push/pop).
+    // (avoids simultaneously running two full-screen BlurEffect FBOs on push/pop).
+    val hasActiveBackFrame = gestures?.renderFrame() != null
     val transitionBlurPx by transition.animateFloat(
         transitionSpec = {
-            if (animationBlurActive && session == null && !isPrimaryTab) {
+            if (animationBlurActive && !hasActiveBackFrame && !isPrimaryTab) {
                 tween(durationMillis = 180, easing = FastOutSlowInEasing)
             } else {
                 snap()
@@ -276,7 +330,7 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         },
         label = "couiTransitionAnimationBlur",
     ) { state ->
-        if (!animationBlurActive || session != null || isPrimaryTab) {
+        if (!animationBlurActive || hasActiveBackFrame || isPrimaryTab) {
             0f
         } else {
             when (state) {
@@ -286,33 +340,13 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         }
     }
 
-    val cancelFallback = remember(session?.sessionId) { Animatable(0f) }
-    var cancelFallbackDone by remember(session?.sessionId) { mutableStateOf(false) }
-
-    LaunchedEffect(session?.sessionId, session?.phase) {
-        val active = session ?: return@LaunchedEffect
-        if (active.phase == BackGesturePhase.Cancelling) {
-            cancelFallbackDone = false
-            cancelFallback.snapTo(active.releaseProgress)
-            val durationMs = (active.releaseProgress * 260f).toInt().coerceIn(80, 260)
-            cancelFallback.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
-            )
-            cancelFallbackDone = true
-        }
-    }
-
     LaunchedEffect(
-        session,
+        gestures?.handoffHold,
         transition.currentState,
         transition.targetState,
         transition.isRunning,
-        cancelFallbackDone,
     ) {
-        val active = session ?: return@LaunchedEffect
-        val cancelReady = active.phase != BackGesturePhase.Cancelling || cancelFallbackDone
-        if (cancelReady &&
+        if (gestures?.handoffHold != null &&
             transition.targetState == EnterExitState.Visible &&
             !transition.isRunning &&
             transition.currentState != EnterExitState.PreEnter
@@ -321,96 +355,100 @@ internal fun AnimatedVisibilityScope.YukiNavigationPage(
         }
     }
 
-    val view = LocalView.current
-    var screenShape by remember(view) { mutableStateOf(ScreenShape.fromInsets(view.rootWindowInsets)) }
-    var viewportHeightPx by remember { mutableFloatStateOf(2400f) }
-    var lastMeasuredWidth by remember { mutableIntStateOf(0) }
-    var lastMeasuredHeight by remember { mutableIntStateOf(0) }
     val isActivePage = transition.targetState == EnterExitState.Visible
+    val scrimMax = if (surfaceStyle.isDark) 0.55f else 0.20f
 
-    fun effectiveProgress(): Float {
-        val active = session ?: return 0f
-        return when (active.phase) {
-            BackGesturePhase.Dragging -> gestures.dragProgress
-            BackGesturePhase.Cancelling -> {
-                val fallback = if (cancelFallbackDone) 0f else {
-                    if (cancelFallback.isRunning) cancelFallback.value else active.releaseProgress
-                }
-                maxOf(progress.value, fallback)
-            }
-            BackGesturePhase.Completing -> progress.value.coerceAtLeast(active.releaseProgress)
-        }
-    }
+    // When ManagerScaffold hosts PrimaryTabsHost (sharedHost != null), the Z=0+Z=1 primary layer
+    // already renders the entering BackFrame + scrim directly; skip painting/scrimming the empty
+    // Z=2 primary-tab anchor here so there is zero double-dimming or white-screen occlusion.
+    val delegatePrimaryEnteringToHost = isPrimaryTab && sharedHost != null
 
+    // Outer Box paints the unscaled inter-page scrim (matching COUI-Kit BackMotionScene) and
+    // records lastRenderedFrame without invalidating the inner content layer on drag frames.
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { coords ->
-                val w = coords.size.width
-                val h = coords.size.height
-                if (h > 0 && (w != lastMeasuredWidth || h != lastMeasuredHeight)) {
-                    lastMeasuredWidth = w
-                    lastMeasuredHeight = h
-                    viewportHeightPx = h.toFloat()
-                    screenShape = ScreenShape.fromInsets(view.rootWindowInsets)
-                }
-            }
-            .graphicsLayer {
-                if (session != null && (!isPrimaryTab || outgoing)) {
-                    val currentProgress = effectiveProgress()
-                    val current = predictivePageTransform(
-                        session = session,
-                        outgoing = outgoing,
-                        progress = currentProgress,
-                        viewportHeightPx = viewportHeightPx,
-                        isDark = surfaceStyle.isDark,
-                        animationBlurEnabled = animationBlurActive,
-                    )
-                    scaleX = current.scale
-                    scaleY = current.scale
-                    translationX = size.width * current.offsetXFraction
-                    translationY = size.height * current.offsetYFraction
-                    alpha = current.alpha
-                    shape = screenShape
-                    clip = true
-                    shadowElevation = if (outgoing) 16.dp.toPx() * currentProgress else 0f
-                    renderEffect = if (current.blurRadiusPx > 0.5f) {
-                        BlurEffect(null, current.blurRadiusPx, current.blurRadiusPx, TileMode.Clamp)
-                    } else {
-                        null
-                    }
-                } else if (session == null) {
-                    renderEffect = if (transitionBlurPx > 0.5f) {
-                        BlurEffect(null, transitionBlurPx, transitionBlurPx, TileMode.Clamp)
-                    } else {
-                        null
-                    }
-                } else {
-                    renderEffect = null
-                }
-            }
             .drawWithContent {
                 drawContent()
-                if (session != null && !outgoing) {
-                    val dim = predictivePageTransform(
-                        session = session,
-                        outgoing = false,
-                        progress = effectiveProgress(),
-                        viewportHeightPx = viewportHeightPx,
-                        isDark = surfaceStyle.isDark,
-                        animationBlurEnabled = false,
-                    ).dim
-                    if (dim > 0f) drawRect(Color.Black, alpha = dim)
+                val frame = gestures?.renderFrame()
+                val active = gestures?.session
+                if (active != null && active.outgoingId == entryId && frame != null) {
+                    active.lastRenderedFrame = frame
+                }
+                if (frame != null &&
+                    gestures.isEnteringEntry(entryId) &&
+                    !delegatePrimaryEnteringToHost
+                ) {
+                    val alpha = (scrimMax * frame.scrimFraction).coerceIn(0f, 1f)
+                    if (alpha > 0.001f) {
+                        drawRect(Color.Black, alpha = alpha)
+                    }
                 }
             },
     ) {
-        // Primary tabs are rendered persistently in PrimaryTabsHost beneath DestinationsNavHost (Z=0/Z=1);
-        // never paint an opaque BackgroundLayer on their Z=2 NavHost anchor during predictive back!
-        if (!isPrimaryTab) {
-            BackgroundLayer(surfaceStyle.isDark)
-        }
-        CompositionLocalProvider(LocalIsActivePage provides isActivePage) {
-            content()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val frame = gestures?.renderFrame()
+                    val isClosing = gestures?.isClosingEntry(entryId) == true
+                    val isEntering = gestures?.isEnteringEntry(entryId) == true &&
+                        !delegatePrimaryEnteringToHost
+                    val rect = when {
+                        frame == null -> null
+                        isClosing -> frame.closing
+                        isEntering -> frame.entering
+                        else -> null
+                    }
+                    if (gestures != null && frame != null && rect != null && size.width > 0f && size.height > 0f) {
+                        // Composite in page-local coordinates before fractional scaling so glass /
+                        // backdrop patches never develop seams during predictive back (COUI-Kit).
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        clip = true
+                        shape = gestures.cornerShape
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        translationX = rect.left
+                        translationY = rect.top
+                        scaleX = rect.width / size.width
+                        scaleY = rect.height / size.height
+                        val layerAlpha = if (isClosing) frame.closingAlpha else 1f
+                        alpha = layerAlpha
+                        shadowElevation = if (isClosing) {
+                            16.dp.toPx() * (1f - scaleX).coerceIn(0f, 0.15f) / 0.15f
+                        } else {
+                            0f
+                        }
+                        val blurPx = if (isClosing) frame.closingBlurPx else frame.enteringBlurPx
+                        renderEffect = if (blurPx > 0.5f && layerAlpha > 0.02f) {
+                            BlurEffect(null, blurPx, blurPx, TileMode.Clamp)
+                        } else {
+                            null
+                        }
+                    } else {
+                        compositingStrategy = CompositingStrategy.Auto
+                        clip = false
+                        translationX = 0f
+                        translationY = 0f
+                        scaleX = 1f
+                        scaleY = 1f
+                        alpha = if (gestures?.completedPair?.first == entryId) 0f else 1f
+                        shadowElevation = 0f
+                        renderEffect = if (frame == null && transitionBlurPx > 0.5f) {
+                            BlurEffect(null, transitionBlurPx, transitionBlurPx, TileMode.Clamp)
+                        } else {
+                            null
+                        }
+                    }
+                },
+        ) {
+            // Primary tabs are rendered persistently in PrimaryTabsHost beneath DestinationsNavHost (Z=0/Z=1);
+            // never paint an opaque BackgroundLayer on their Z=2 NavHost anchor!
+            if (!isPrimaryTab) {
+                BackgroundLayer(surfaceStyle.isDark)
+            }
+            CompositionLocalProvider(LocalIsActivePage provides isActivePage) {
+                content()
+            }
         }
     }
 }

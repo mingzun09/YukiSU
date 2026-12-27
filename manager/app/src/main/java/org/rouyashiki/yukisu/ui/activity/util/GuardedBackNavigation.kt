@@ -3,6 +3,7 @@ package org.rouyashiki.yukisu.ui.activity.util
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -23,16 +24,31 @@ import org.rouyashiki.yukisu.ui.util.NavigationLeaveGuard
 internal data class BackTarget(val id: String, val route: String?)
 
 internal interface BackGestureObserver {
-    fun onStarted(event: NavigationEvent)
+    /** Flushes any in-flight commit transition before starting a new gesture so `currentTarget` is up-to-date. */
+    fun flushInFlightCommit() {}
+
+    /** Returns true when a visual predictive-back session owns this gesture. */
+    fun onStarted(event: NavigationEvent): Boolean
     fun onProgressed(event: NavigationEvent)
-    fun onCompleted()
-    fun onCancelled()
+
+    /**
+     * Finishes a visual predictive-back gesture and invokes [commitNavPop] when NavHost should pop.
+     * Returns true if the observer took ownership of invoking [commitNavPop].
+     */
+    fun onCompleted(commitNavPop: () -> Unit): Boolean
+
+    /**
+     * Cancels a visual predictive-back gesture and invokes [cancelNavPop] when NavHost should reset.
+     * Returns true if the observer took ownership of invoking [cancelNavPop].
+     */
+    fun onCancelled(cancelNavPop: () -> Unit): Boolean
 }
 
 internal class ForwardedBackInput(private val gestureObserver: BackGestureObserver? = null) : NavigationEventInput() {
     private var attached = false
     private var started = false
     private var pageGesture = false
+    private var visualSessionActive = false
     var hasEnabledChildren = false
         private set
     var latestHistory: NavigationEventHistory? = null
@@ -46,53 +62,121 @@ internal class ForwardedBackInput(private val gestureObserver: BackGestureObserv
         latestHistory = history
         onHistoryUpdated(history)
     }
+
     override fun onRemoved() {
-        if (pageGesture) gestureObserver?.onCancelled()
+        if (visualSessionActive) {
+            gestureObserver?.onCancelled {}
+        }
+        visualSessionActive = false
         pageGesture = false
         attached = false
         started = false
         hasEnabledChildren = false
         onEnabledChanged(false)
     }
+
     override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
         hasEnabledChildren = hasEnabledHandlers
         onEnabledChanged(hasEnabledHandlers)
     }
+
+    internal fun notifyEnabledHandlersChangedForTest(hasEnabledHandlers: Boolean) {
+        onHasEnabledHandlersChanged(hasEnabledHandlers)
+    }
+
     override fun onHistoryChanged(history: NavigationEventHistory) {
         latestHistory = history
         onHistoryUpdated(history)
     }
 
+    fun flushInFlightCommit() {
+        gestureObserver?.flushInFlightCommit()
+    }
+
     fun start(event: NavigationEvent, pageGesture: Boolean = false) {
         if (!attached) return
         this.pageGesture = pageGesture
-        if (pageGesture) gestureObserver?.onStarted(event)
-        dispatchOnBackStarted(event)
+        if (pageGesture && gestureObserver != null) {
+            val startedVisual = gestureObserver.onStarted(event)
+            visualSessionActive = startedVisual
+            if (startedVisual) {
+                // Park NavHost SeekableTransitionState at a tiny non-zero seek so BOTH outgoing and
+                // incoming pages stay mounted without recomposing NavHost at 120Hz on every drag delta.
+                dispatchOnBackStarted(
+                    NavigationEvent(
+                        swipeEdge = event.swipeEdge,
+                        progress = NAV_HOST_MOUNT_SEEK_PROGRESS,
+                        touchX = event.touchX,
+                        touchY = event.touchY,
+                        frameTimeMillis = event.frameTimeMillis,
+                    ),
+                )
+            } else {
+                dispatchOnBackStarted(event)
+            }
+        } else {
+            visualSessionActive = false
+            dispatchOnBackStarted(event)
+        }
         started = true
     }
 
     fun progress(event: NavigationEvent) {
-        if (attached && started) {
-            if (pageGesture) gestureObserver?.onProgressed(event)
+        if (!attached || !started) return
+        if (visualSessionActive) {
+            gestureObserver?.onProgressed(event)
+        } else {
             dispatchOnBackProgressed(event)
         }
     }
 
     fun complete() {
         if (!attached) return
-        if (pageGesture) gestureObserver?.onCompleted()
-        dispatchOnBackCompleted()
+        val observer = gestureObserver
+        val ownsVisual = visualSessionActive && observer != null
         started = false
         pageGesture = false
+        visualSessionActive = false
+        if (ownsVisual) {
+            val handled = observer.onCompleted {
+                if (attached) {
+                    dispatchOnBackProgressed(NavigationEvent(progress = 1f))
+                    dispatchOnBackCompleted()
+                }
+            }
+            if (!handled && attached) {
+                dispatchOnBackCompleted()
+            }
+        } else {
+            dispatchOnBackCompleted()
+        }
     }
 
     fun cancel() {
-        if (attached && started) {
-            if (pageGesture) gestureObserver?.onCancelled()
-            dispatchOnBackCancelled()
-        }
+        val observer = gestureObserver
+        val ownsVisual = visualSessionActive && observer != null
+        val wasStarted = started
         started = false
         pageGesture = false
+        visualSessionActive = false
+        if (!attached) return
+        if (ownsVisual) {
+            val handled = observer.onCancelled {
+                if (attached && wasStarted) {
+                    dispatchOnBackProgressed(NavigationEvent(progress = 0f))
+                    dispatchOnBackCancelled()
+                }
+            }
+            if (!handled && attached && wasStarted) {
+                dispatchOnBackCancelled()
+            }
+        } else if (wasStarted) {
+            dispatchOnBackCancelled()
+        }
+    }
+
+    companion object {
+        internal const val NAV_HOST_MOUNT_SEEK_PROGRESS = 0.01f
     }
 }
 
@@ -100,6 +184,8 @@ internal class GuardedBackHandler(
     private val input: ForwardedBackInput,
     private val leaveGuard: NavigationLeaveGuard,
     private val predictiveBackEnabled: () -> Boolean = { false },
+    private val canPopPageBack: () -> Boolean = { true },
+    private val isPrimaryTabRoute: (String?) -> Boolean = { false },
     private val currentTarget: () -> BackTarget?,
 ) : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, isBackEnabled = false) {
     private var revision = 0
@@ -108,36 +194,69 @@ internal class GuardedBackHandler(
     private var ignoredGesture = false
     private var hostStarted = false
     private var childEnabled = false
+    private var hasHistoryEntry = false
 
     init {
-        fun applyHistory(history: NavigationEventHistory) {
-            val index = history.currentIndex
-            val entries = history.mergedHistory
-            setInfo(
-                currentInfo = entries.getOrNull(index) ?: NavigationEventInfo.None,
-                backInfo = if (index >= 0) entries.take(index) else emptyList(),
-                forwardInfo = if (index >= 0) entries.drop(index + 1) else emptyList(),
-            )
-        }
         childEnabled = input.hasEnabledChildren
-        isBackEnabled = hostStarted && childEnabled
         input.latestHistory?.let(::applyHistory)
+        syncEnabled()
         input.onEnabledChanged = {
             childEnabled = it
-            isBackEnabled = hostStarted && childEnabled
+            syncEnabled()
         }
-        input.onHistoryUpdated = ::applyHistory
+        input.onHistoryUpdated = {
+            applyHistory(it)
+            syncEnabled()
+        }
+    }
+
+    private fun applyHistory(history: NavigationEventHistory) {
+        val index = history.currentIndex
+        val entries = history.mergedHistory
+        hasHistoryEntry = index in entries.indices
+        setInfo(
+            currentInfo = entries.getOrNull(index) ?: NavigationEventInfo.None,
+            backInfo = if (index >= 0) entries.take(index) else emptyList(),
+            forwardInfo = if (index >= 0) entries.drop(index + 1) else emptyList(),
+        )
+    }
+
+    private fun isPageBackContext(): Boolean {
+        if (currentInfo is NavBackStackEntryInfo) return true
+        // Cold-start defense: only fall back to page-back when child history is completely empty
+        // (before NavHost's initial history propagation). If any concrete non-NavHost handler
+        // (including local NavigationEventInfo.None handlers like YukiFB) owns history, respect it.
+        return !hasHistoryEntry && canPopPageBack()
+    }
+
+    private fun syncEnabled() {
+        val pageOnlyBlockedOnPrimaryTab =
+            isPageBackContext() && isPrimaryTabRoute(currentTarget()?.route)
+        isBackEnabled = hostStarted && childEnabled && !pageOnlyBlockedOnPrimaryTab
+    }
+
+    fun syncState() {
+        childEnabled = input.hasEnabledChildren
+        input.latestHistory?.let(::applyHistory)
+        syncEnabled()
     }
 
     override fun onBackStarted(event: NavigationEvent) {
+        input.flushInFlightCommit()
         onTargetChanged()
         ignoredGesture = pendingTarget != null
         if (ignoredGesture) return
         cancelPending()
-        gestureTarget = currentTarget()
-        val isPageBack = currentInfo is NavBackStackEntryInfo
-        if (!isPageBack || predictiveBackEnabled()) {
-            input.start(event, pageGesture = isPageBack)
+        val target = currentTarget()
+        gestureTarget = target
+        val isPageBack = isPageBackContext()
+        val allowPredictiveVisual = isPageBack &&
+            predictiveBackEnabled() &&
+            event.swipeEdge != NavigationEvent.EDGE_NONE &&
+            !isPrimaryTabRoute(target?.route)
+        if (!isPageBack || allowPredictiveVisual) {
+            input.start(event, pageGesture = allowPredictiveVisual)
+            gestureTarget = currentTarget()
         }
     }
 
@@ -161,7 +280,7 @@ internal class GuardedBackHandler(
             return
         }
         if (pendingTarget != null) return
-        if (currentInfo !is NavBackStackEntryInfo) {
+        if (!isPageBackContext()) {
             gestureTarget = null
             input.complete()
             return
@@ -195,6 +314,7 @@ internal class GuardedBackHandler(
             cancelPending()
             if (ignoreTerminal) ignoredGesture = true
         }
+        syncEnabled()
     }
 
     fun setHostStarted(started: Boolean) {
@@ -206,7 +326,7 @@ internal class GuardedBackHandler(
             ignoredGesture = false
             onTargetChanged()
         }
-        isBackEnabled = hostStarted && childEnabled
+        syncState()
     }
 }
 
@@ -214,6 +334,7 @@ internal class GuardedBackHandler(
 internal fun rememberGuardedNavigationDispatcher(
     navController: NavHostController,
     predictiveBackEnabled: Boolean,
+    bottomBarRoutes: Set<String> = emptySet(),
     gestureObserver: BackGestureObserver? = null,
 ): NavigationEventDispatcherOwner {
     val parent = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
@@ -222,12 +343,23 @@ internal fun rememberGuardedNavigationDispatcher(
     val leaveGuard = LocalNavigationLeaveGuard.current
     val input = remember(dispatcher, gestureObserver) { ForwardedBackInput(gestureObserver) }
     val enabled = rememberUpdatedState(predictiveBackEnabled)
+    val primaryRoutes = rememberUpdatedState(bottomBarRoutes)
     val handler = remember(input, leaveGuard, navController) {
-        GuardedBackHandler(input, leaveGuard, predictiveBackEnabled = { enabled.value }) {
-            navController.currentBackStackEntry?.let { BackTarget(it.id, it.destination.route) }
-        }
+        GuardedBackHandler(
+            input = input,
+            leaveGuard = leaveGuard,
+            predictiveBackEnabled = { enabled.value },
+            canPopPageBack = { navController.previousBackStackEntry != null },
+            isPrimaryTabRoute = { route -> route != null && route in primaryRoutes.value },
+            currentTarget = {
+                navController.currentBackStackEntry?.let { BackTarget(it.id, it.destination.route) }
+            },
+        )
     }
 
+    SideEffect {
+        handler.syncState()
+    }
     LifecycleStartEffect(handler) {
         handler.setHostStarted(true)
         onStopOrDispose {
@@ -237,6 +369,7 @@ internal fun rememberGuardedNavigationDispatcher(
     DisposableEffect(parent, dispatcher, handler, input) {
         dispatcher.addInput(input)
         parent.addHandler(handler)
+        handler.syncState()
         onDispose {
             handler.cancelPending()
             handler.remove()
