@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -66,6 +69,7 @@ private const val AGY_BEAM_AGSL_SRC = """
     uniform float2 u_size;
     uniform float u_pad;
     uniform float u_radius;
+    uniform float u_weight;
     uniform float u_phase;
     uniform float u_arc;
     uniform float u_glow;
@@ -83,14 +87,36 @@ private const val AGY_BEAM_AGSL_SRC = """
     uniform float4 u_c6;
     uniform float4 u_c7;
 
-    float sdRoundedBox(float2 p, float2 hs, float r) {
-        float2 q = abs(p) - (hs - r);
-        return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    float safePow(float x, float p) {
+        return x > 0.0 ? pow(x, p) : 0.0;
     }
 
-    float perimeterParam(float2 p, float2 hs, float r) {
+    float lpNorm2(float2 v, float n) {
+        if (n <= 2.001) return length(v);
+        float s = safePow(v.x, n) + safePow(v.y, n);
+        return s > 0.0 ? pow(s, 1.0 / n) : 0.0;
+    }
+
+    float cornerArcLen(float r, float n) {
+        float t = clamp((n - 2.0) / (n + 1.0), 0.0, 1.0);
+        return r * mix(PI * 0.5, 2.0, t);
+    }
+
+    float sdRoundedBox(float2 p, float2 hs, float r, float n) {
+        float2 q = abs(p) - (hs - r);
+        if (q.x > 0.0 && q.y > 0.0) {
+            float dCorner = lpNorm2(q, n);
+            if (n <= 2.001) return dCorner - r;
+            float2 u = q / max(dCorner, 0.0001);
+            float2 g = float2(safePow(u.x, n - 1.0), safePow(u.y, n - 1.0));
+            return (dCorner - r) / max(length(g), 0.5);
+        }
+        return max(q.x, q.y) - r;
+    }
+
+    float perimeterParam(float2 p, float2 hs, float r, float n) {
         float2 ih = max(hs - r, float2(0.0));
-        float q = PI * r * 0.5;
+        float q = cornerArcLen(r, n);
         float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
         float baseBL = ih.y + q + 2.0 * ih.x;
         float baseL = baseBL + q;
@@ -101,10 +127,11 @@ private const val AGY_BEAM_AGSL_SRC = """
         if (ap.x > ih.x && ap.y > ih.y) {
             float2 v = ap - ih;
             float ang = atan(v.y, v.x);
-            if (p.x >= 0.0 && p.y >= 0.0) s = ih.y + r * ang;
-            else if (p.x < 0.0 && p.y >= 0.0) s = baseBL + r * (PI * 0.5 - ang);
-            else if (p.x < 0.0) s = baseTL + r * ang;
-            else s = baseTR + r * (PI * 0.5 - ang);
+            float u = ang / (PI * 0.5);
+            if (p.x >= 0.0 && p.y >= 0.0) s = ih.y + q * u;
+            else if (p.x < 0.0 && p.y >= 0.0) s = baseBL + q * (1.0 - u);
+            else if (p.x < 0.0) s = baseTL + q * u;
+            else s = baseTR + q * (1.0 - u);
         } else if ((hs.x - ap.x) < (hs.y - ap.y)) {
             if (p.x >= 0.0) s = p.y >= 0.0 ? p.y : L + p.y;
             else s = baseL + (ih.y - p.y);
@@ -135,27 +162,46 @@ private const val AGY_BEAM_AGSL_SRC = """
         return mix(getColor(i), getColor(i + 1), f);
     }
 
-    float2 boundaryPoint(float s, float2 hs, float r) {
+    float2 superCornerDir(float a, float n) {
+        float ca = max(cos(a), 0.0);
+        float sa = max(sin(a), 0.0);
+        float norm = max(lpNorm2(float2(ca, sa), n), 0.001);
+        return float2(ca, sa) / norm;
+    }
+
+    float2 boundaryPoint(float s, float2 hs, float r, float n) {
         float2 ih = max(hs - r, float2(0.0));
-        float q = PI * r * 0.5;
+        float q = cornerArcLen(r, n);
+        float qq = max(q, 0.001);
         float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
-        float rr = max(r, 0.001);
         s = s - L * floor(s / max(L, 0.001));
         float l = ih.y;
         if (s < l) return float2(hs.x, s); s -= l;
-        l = q; if (s < l) { float a = s / rr; return float2(ih.x, ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = q; if (s < l) {
+            float2 dir = superCornerDir((s / qq) * (PI * 0.5), n);
+            return float2(ih.x, ih.y) + r * dir;
+        } s -= l;
         l = 2.0 * ih.x; if (s < l) return float2(ih.x - s, hs.y); s -= l;
-        l = q; if (s < l) { float a = PI * 0.5 + s / rr; return float2(-ih.x, ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = q; if (s < l) {
+            float2 dir = superCornerDir((s / qq) * (PI * 0.5), n);
+            return float2(-ih.x, ih.y) + r * float2(-dir.y, dir.x);
+        } s -= l;
         l = 2.0 * ih.y; if (s < l) return float2(-hs.x, ih.y - s); s -= l;
-        l = q; if (s < l) { float a = PI + s / rr; return float2(-ih.x, -ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = q; if (s < l) {
+            float2 dir = superCornerDir((s / qq) * (PI * 0.5), n);
+            return float2(-ih.x, -ih.y) + r * float2(-dir.x, -dir.y);
+        } s -= l;
         l = 2.0 * ih.x; if (s < l) return float2(-ih.x + s, -hs.y); s -= l;
-        l = q; if (s < l) { float a = PI * 1.5 + s / rr; return float2(ih.x, -ih.y) + r * float2(cos(a), sin(a)); } s -= l;
+        l = q; if (s < l) {
+            float2 dir = superCornerDir((s / qq) * (PI * 0.5), n);
+            return float2(ih.x, -ih.y) + r * float2(dir.y, -dir.x);
+        } s -= l;
         return float2(hs.x, -ih.y + s);
     }
 
-    float4 orbitGlowBlobs(float2 p, float absSd, float2 hs, float r, float sigmaBase) {
+    float4 orbitGlowBlobs(float2 p, float absSd, float2 hs, float r, float n, float sigmaBase) {
         float2 ih = max(hs - r, float2(0.0));
-        float q = PI * r * 0.5;
+        float q = cornerArcLen(r, n);
         float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
         float delta = u_arc * L / 32.0;
         float sigmaN = max(sigmaBase, 0.5);
@@ -170,7 +216,7 @@ private const val AGY_BEAM_AGSL_SRC = """
         for (int k = 0; k < 32; k++) {
             float t = (float(k) + 0.5) / 32.0;
             float sp = fract(start + t * u_arc + u_phase);
-            float2 pt = boundaryPoint(sp * L, hs, r);
+            float2 pt = boundaryPoint(sp * L, hs, r, n);
             float2 dv = p - pt;
             float d2 = dot(dv, dv);
             float dt2 = max(0.0, d2 - dn2);
@@ -188,17 +234,18 @@ private const val AGY_BEAM_AGSL_SRC = """
         if (u_fade <= 0.001) return half4(0.0);
         float2 pos = fragCoord / max(u_dpr, 0.001);
         float2 hs = u_size * 0.5;
-        float r = min(u_radius, min(hs.x, hs.y));
+        float r = clamp(u_radius, 0.0, min(hs.x, hs.y));
+        float n = max(u_weight, 2.0);
         float2 p = pos - hs;
         float thickness = clamp(u_thickness, 0.25, 2.0);
-        float sd = sdRoundedBox(p, hs, r);
+        float sd = sdRoundedBox(p, hs, r, n);
         if (sd > u_pad) return half4(0.0);
         float distIn = max(0.0, -sd);
         float outsideFade = min(max(u_pad - 0.4, 0.5), 4.4 * thickness);
         float outsideMask = 1.0 - smoothstep(0.0, outsideFade, max(0.0, sd));
         float insideMask = smoothstep(min(u_pad, 2.4 * thickness), -0.4 * thickness, sd);
         float4 acc = float4(0.0);
-        float aParam = perimeterParam(p, hs, r);
+        float aParam = perimeterParam(p, hs, r, n);
         float tt = (fract(aParam - u_phase) - (1.0 - u_arc)) / u_arc;
         if (tt >= 0.0) {
             float profile = pow(sin(PI * clamp(tt, 0.0, 1.0)), 1.2);
@@ -213,7 +260,7 @@ private const val AGY_BEAM_AGSL_SRC = """
             float w = (crisp + halo) * profile * clamp(c4.a, 0.0, 1.0);
             acc += float4(c4.rgb * w, w);
         }
-        float4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, max(u_glow, 0.001) * 0.72);
+        float4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, n, max(u_glow, 0.001) * 0.72);
         float blobGain = mix(0.32, 0.54, u_dark) * max(insideMask, 0.24 * outsideMask);
         acc += blobGain * blobs;
         float total = acc.a;
@@ -487,6 +534,37 @@ internal fun resolveHaloColors(
     }
 }
 
+internal data class HaloCornerParams(
+    val radiusDp: Float,
+    val cornerWeight: Float,
+)
+
+/**
+ * Resolves exact corner radius (in dp) and Lp superellipse weight for [shape] so the AGSL
+ * flowing halo hugs both ColorOS G2 [CouiShape] cards (16dp/2.5, 24dp/3.0, 28dp/3.0) and
+ * standard Material [CornerBasedShape] cards with 0.00px contour mismatch.
+ */
+internal fun resolveHaloCornerParams(
+    shape: Shape,
+    size: Size,
+    density: Density,
+): HaloCornerParams {
+    val dpr = density.density.coerceAtLeast(0.001f)
+    val maxRadiusDp = (min(size.width, size.height) / dpr) * 0.5f
+    val (rawRadiusDp, rawWeight) = when (shape) {
+        is CouiShape -> shape.radius.value to shape.cornerWeight
+        is CornerBasedShape -> (shape.topStart.toPx(size, density) / dpr) to 2.0f
+        else -> 24f to 2.5f
+    }
+    val clampedRadius = if (maxRadiusDp > 0f && rawRadiusDp.isFinite()) {
+        rawRadiusDp.coerceIn(0f, maxRadiusDp)
+    } else {
+        rawRadiusDp.takeIf { it.isFinite() && it >= 0f } ?: 24f
+    }
+    val clampedWeight = if (rawWeight.isFinite()) rawWeight.coerceIn(2.0f, 8.0f) else 2.0f
+    return HaloCornerParams(radiusDp = clampedRadius, cornerWeight = clampedWeight)
+}
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun RuntimeShader.setPaletteUniforms(colors: List<Color>) {
     val count = colors.size.coerceIn(1, 8)
@@ -559,20 +637,20 @@ fun Modifier.yukiFlowingHalo(
             runCatching { RuntimeShader(AGY_BEAM_AGSL_SRC) }.getOrNull()
         }
         if (beamShader != null) {
-            val cornerRadiusDp = (shape as? CouiShape)?.radius ?: 24.dp
             return@composed this.drawWithCache {
                 val dpr = density
                 val wDp = size.width / dpr
                 val hDp = size.height / dpr
                 val padDp = maxOf(6f, ceil(4.4f * clampedThickness + 1.6f))
                 val padPx = padDp * dpr
-                val rDp = cornerRadiusDp.value.coerceIn(4f, min(wDp, hDp) * 0.5f)
+                val cornerParams = resolveHaloCornerParams(shape, size, this)
                 val glowDp = (if (dark) 12.5f else 9.0f) * clampedThickness
 
                 beamShader.setFloatUniform("u_dpr", dpr)
                 beamShader.setFloatUniform("u_size", wDp, hDp)
                 beamShader.setFloatUniform("u_pad", padDp)
-                beamShader.setFloatUniform("u_radius", rDp)
+                beamShader.setFloatUniform("u_radius", cornerParams.radiusDp)
+                beamShader.setFloatUniform("u_weight", cornerParams.cornerWeight)
                 beamShader.setFloatUniform("u_arc", AGY_BEAM_ARC)
                 beamShader.setFloatUniform("u_glow", glowDp)
                 beamShader.setFloatUniform("u_thickness", clampedThickness)

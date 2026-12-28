@@ -322,15 +322,16 @@ fun YukiPageScaffold(
     val contentTransitionModifier = LocalTabContentTransitionModifier.current
     // Keep .couiBackdrop attached on hidden unplaced primary tabs (layout(0,0) skips draw so GPU
     // cost is zero, while avoiding backdrop.detach() clearing `recorded` -> zero 1-frame black flash!).
-    var hasRecordedBackdrop by remember(backdrop) { mutableStateOf(false) }
-    if (sharedHost != null && isPrimaryTabHost && isActivePage) {
-        SideEffect {
-            if (!blurEnabled) {
-                sharedHost.activeBackdrop = null
-            } else if (hasRecordedBackdrop) {
-                sharedHost.activeBackdrop = backdrop
-            }
-        }
+    // Keyed on (backdrop, blurEnabled) so toggling visual blur off/on resets readiness cleanly.
+    var hasRecordedBackdrop by remember(backdrop, blurEnabled) { mutableStateOf(false) }
+    if (sharedHost != null && isPrimaryTabHost) {
+        SyncPrimaryBackdropEffect(
+            sharedHost = sharedHost,
+            backdrop = backdrop,
+            blurEnabled = blurEnabled,
+            isActivePage = isActivePage,
+            isRecorded = { hasRecordedBackdrop },
+        )
     }
     DisposableEffect(sharedHost, backdrop) {
         onDispose {
@@ -350,7 +351,7 @@ fun YukiPageScaffold(
             .fillMaxSize()
             .drawWithContent {
                 drawContent()
-                if (!hasRecordedBackdrop) {
+                if (!hasRecordedBackdrop && size.width > 0f && size.height > 0f) {
                     hasRecordedBackdrop = true
                 }
             }
@@ -454,6 +455,31 @@ fun YukiPageScaffold(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Isolated zero-UI recompose scope so flipping `hasRecordedBackdrop` after a lazily-mounted
+ * primary tab's first real draw immediately publishes its [CouiBackdrop] to [SharedPageBackdropHost]
+ * on the very next frame without recomposing [YukiPageScaffold] or its scrollable content.
+ */
+@Composable
+internal fun SyncPrimaryBackdropEffect(
+    sharedHost: SharedPageBackdropHost,
+    backdrop: CouiBackdrop,
+    blurEnabled: Boolean,
+    isActivePage: Boolean,
+    isRecorded: () -> Boolean,
+) {
+    val recorded = if (isActivePage && blurEnabled) isRecorded() else false
+    if (isActivePage) {
+        SideEffect {
+            if (!blurEnabled) {
+                sharedHost.activeBackdrop = null
+            } else if (recorded) {
+                sharedHost.activeBackdrop = backdrop
             }
         }
     }

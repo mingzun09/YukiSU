@@ -2,13 +2,19 @@ package org.rouyashiki.yukisu.ui.kit
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.rouyashiki.yukisu.ui.theme.CardCornerStyle
 import org.rouyashiki.yukisu.ui.theme.HaloPalette
 import org.rouyashiki.yukisu.ui.theme.ThemeConfig
 import org.rouyashiki.yukisu.ui.theme.ThemeManager
@@ -140,5 +146,44 @@ class YukiFlowingHaloTest {
         assertEquals(HaloPalette.Dynamic, ThemeConfig.cardHaloPalette)
         assertEquals(2.0f, ThemeConfig.cardHaloSpeed)
         assertEquals(0.25f, ThemeConfig.cardHaloThickness)
+    }
+
+    @Test
+    fun resolveHaloCornerParamsTracksAllPersonalizationCouiShapesAndFallbacks() {
+        val density = Density(density = 3.0f)
+        val cardSize = Size(width = 1169f, height = 310f)
+
+        // Every Personalization CardCornerStyle must sync BOTH radiusDp AND Lp cornerWeight
+        for (style in CardCornerStyle.entries) {
+            val params = resolveHaloCornerParams(style.cardShape, cardSize, density)
+            assertEquals(
+                style.cardShape.radius.value,
+                params.radiusDp,
+                0.001f,
+                "Radius mismatch for CardCornerStyle.$style",
+            )
+            assertEquals(
+                style.cardShape.cornerWeight,
+                params.cornerWeight,
+                0.001f,
+                "Corner weight mismatch for CardCornerStyle.$style",
+            )
+        }
+
+        // Standard Material RoundedCornerShape uses L2 circular corner weight (2.0)
+        val roundedParams = resolveHaloCornerParams(RoundedCornerShape(14.dp), cardSize, density)
+        assertEquals(14f, roundedParams.radiusDp, 0.001f)
+        assertEquals(2.0f, roundedParams.cornerWeight, 0.001f)
+
+        // Small card clamps radiusDp cleanly to half min dimension
+        val tinyCard = Size(width = 300f, height = 60f) // 20dp tall -> max radius 10dp
+        val clamped = resolveHaloCornerParams(CardCornerStyle.Soft.cardShape, tinyCard, density)
+        assertEquals(10f, clamped.radiusDp, 0.001f)
+        assertEquals(CardCornerStyle.Soft.cardShape.cornerWeight, clamped.cornerWeight, 0.001f)
+
+        // Unknown non-corner shape falls back safely without NaN
+        val fallback = resolveHaloCornerParams(RectangleShape, cardSize, density)
+        assertEquals(24f, fallback.radiusDp, 0.001f)
+        assertEquals(2.5f, fallback.cornerWeight, 0.001f)
     }
 }

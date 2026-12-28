@@ -78,6 +78,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
 import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
 import org.rouyashiki.yukisu.ui.kit.YukiSection
 import org.rouyashiki.yukisu.ui.kit.YukiSectionDivider
+import org.rouyashiki.yukisu.ui.kit.YukiShapes
 import org.rouyashiki.yukisu.ui.kit.YukiSlider
 import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
@@ -370,7 +371,7 @@ private fun CardHaloSettingsSection(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 ) {
                     val previewOuterShape = remember { CouiShape(20.dp, 3f) }
-                    val previewCardShape = remember { CouiShape(24.dp, 3f) }
+                    val previewCardShape = YukiShapes.cardCouiShape()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
