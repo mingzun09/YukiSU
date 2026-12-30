@@ -3,11 +3,9 @@ package org.rouyashiki.yukisu.ui.screen.moreSettings
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +27,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +44,8 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +54,6 @@ import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.drawCouiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.effect.CouiGlassPanelDefaults
-import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.effect.couiGlassPanel
 import com.itos.coui.effect.rememberCouiMaterialEffect
 import com.itos.coui.icon.Icon as CouiIcon
@@ -72,6 +68,7 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.ui.kit.HaloPaletteSwatch
 import org.rouyashiki.yukisu.ui.kit.YukiBadge
+import org.rouyashiki.yukisu.ui.kit.YukiChip
 import org.rouyashiki.yukisu.ui.kit.YukiCompactTopAppBar
 import org.rouyashiki.yukisu.ui.kit.YukiControlGroup
 import org.rouyashiki.yukisu.ui.kit.YukiItemPosition
@@ -241,8 +238,7 @@ private fun CardHaloSettingsSection(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         HaloPalette.entries.forEach { option ->
-                            val selected = option == palette
-                            val interaction = remember { MutableInteractionSource() }
+                            val isSelected = option == palette
                             val label = when (option) {
                                 HaloPalette.Dynamic -> stringResource(R.string.card_halo_palette_dynamic)
                                 HaloPalette.Gemini -> stringResource(R.string.card_halo_palette_gemini)
@@ -252,48 +248,21 @@ private fun CardHaloSettingsSection(
                                 HaloPalette.Theme -> stringResource(R.string.card_halo_palette_theme)
                                 HaloPalette.Status -> stringResource(R.string.card_halo_palette_status)
                             }
-                            val chipBg = if (selected) {
-                                colors.accent.copy(alpha = if (dark) 0.24f else 0.14f)
-                            } else {
-                                if (dark) Color(0x18FFFFFF) else Color(0x0A000000)
-                            }
-                            val chipBorder = if (selected) {
-                                BorderStroke(1.2.dp, colors.controlAccent)
-                            } else {
-                                BorderStroke(0.75.dp, if (dark) Color(0x26FFFFFF) else Color(0x1A000000))
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 36.dp)
-                                    .clip(CouiCapsuleShape)
-                                    .background(chipBg)
-                                    .border(chipBorder, CouiCapsuleShape)
-                                    .couiButtonFeedback(dark, interaction)
-                                    .selectable(
-                                        selected = selected,
-                                        interactionSource = interaction,
-                                        indication = null,
-                                        role = Role.RadioButton,
-                                        onClick = { onPaletteChange(option) },
+                            YukiChip(
+                                label = label,
+                                selected = isSelected,
+                                onClick = { onPaletteChange(option) },
+                                modifier = Modifier.semantics { selected = isSelected },
+                                icon = {
+                                    HaloPaletteSwatch(
+                                        palette = option,
+                                        themeAccent = colors.accent,
+                                        statusAccent = extendedColors.info,
+                                        secondaryStatusAccent = extendedColors.success,
+                                        size = 14.dp,
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                HaloPaletteSwatch(
-                                    palette = option,
-                                    themeAccent = colors.accent,
-                                    statusAccent = extendedColors.info,
-                                    secondaryStatusAccent = extendedColors.success,
-                                    size = 14.dp,
-                                )
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                                )
-                            }
+                                },
+                            )
                         }
                     }
                 }

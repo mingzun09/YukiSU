@@ -403,6 +403,7 @@ fun YukiBottomSheet(
     onTrailingAction: (() -> Unit)? = null,
     showDragHandle: Boolean = true,
     scrollableContent: Boolean = false,
+    placement: CouiDialogPlacement = defaultCouiDialogPlacement(),
     onDismissRequest: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -424,6 +425,7 @@ fun YukiBottomSheet(
             backdrop = backdrop,
             material = material,
             themeTint = Color.Transparent,
+            placement = placement,
             showDragHandle = showDragHandle,
             scrollableContent = scrollableContent,
             leadingButton = leadingActionLabel?.let { label ->

@@ -73,6 +73,9 @@ import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.checkbox.Checkbox as CouiCheckbox
+import com.itos.coui.chip.Chip as CouiChip
+import com.itos.coui.chip.CouiChipColors
+import com.itos.coui.chip.CouiChipDefaults
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.floatingactionbutton.Fab as CouiFab
@@ -86,6 +89,7 @@ import com.itos.coui.radiobutton.RadioButton as CouiRadioButton
 import com.itos.coui.segmentbutton.SegmentedControl as CouiSegmentedControl
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.shape.CouiShape
+import com.itos.coui.slider.RangeSlider as CouiRangeSlider
 import com.itos.coui.slider.Slider as CouiSlider
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
@@ -217,6 +221,7 @@ fun YukiSlider(
     steps: Int = 0,
     showTickMarks: Boolean = steps > 0,
     enabled: Boolean = true,
+    hapticEnabled: Boolean = true,
     onValueChangeFinished: () -> Unit = {},
 ) {
     val coerced = value.coerceIn(valueRange)
@@ -228,8 +233,87 @@ fun YukiSlider(
         steps = steps,
         showTickMarks = showTickMarks,
         enabled = enabled,
+        hapticEnabled = hapticEnabled,
         onValueChangeFinished = onValueChangeFinished,
     )
+}
+
+/**
+ * Pure COUI-Kit 17.0.3 dual-thumb range slider ([CouiRangeSlider]) with continuous / discrete
+ * snapping, momentum fling, minimum separation enforcement, and over-pull spring rebound.
+ */
+@Composable
+fun YukiRangeSlider(
+    value: ClosedFloatingPointRange<Float>,
+    onValueChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    minSeparation: Float = 0f,
+    steps: Int = 0,
+    showTickMarks: Boolean = steps > 0,
+    enabled: Boolean = true,
+    hapticEnabled: Boolean = true,
+    onValueChangeFinished: () -> Unit = {},
+) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0f)
+    val safeMinSep = minSeparation.coerceIn(0f, span)
+    val rawStart = minOf(value.start, value.endInclusive).coerceIn(valueRange)
+    val rawEnd = maxOf(value.start, value.endInclusive).coerceIn(valueRange)
+    val safeEnd = maxOf(rawEnd, (rawStart + safeMinSep).coerceAtMost(valueRange.endInclusive))
+    val safeStart = minOf(rawStart, (safeEnd - safeMinSep).coerceAtLeast(valueRange.start))
+    CouiRangeSlider(
+        modifier = modifier.fillMaxWidth(),
+        value = safeStart..safeEnd,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        minSeparation = safeMinSep,
+        steps = steps.coerceAtLeast(0),
+        showTickMarks = showTickMarks,
+        enabled = enabled,
+        hapticEnabled = hapticEnabled,
+        onValueChangeFinished = onValueChangeFinished,
+    )
+}
+
+/**
+ * Pure COUI-Kit 17.0.3 standalone action/filter [CouiChip] with native drag-to-rebound physics,
+ * focus outline, [CouiTextKind.Chip] typography, and optional selected highlight styling.
+ */
+@Composable
+fun YukiChip(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    shape: Shape = CouiCapsuleShape,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    val dark = CouiTheme.isDark
+    val theme = CouiTheme.colorScheme
+    val defaultColors = CouiChipDefaults.colors(dark)
+    val chipColors: CouiChipColors = if (selected) {
+        defaultColors.copy(
+            container = theme.accent.copy(alpha = if (dark) 0.24f else 0.14f),
+            content = theme.accentOnSurface,
+        )
+    } else {
+        defaultColors
+    }
+    CouiChip(
+        modifier = modifier,
+        onClick = onClick,
+        enabled = enabled,
+        dark = dark,
+        colors = chipColors,
+        shape = shape,
+        icon = icon,
+    ) {
+        CouiText(
+            text = label,
+            kind = CouiTextKind.Chip,
+        )
+    }
 }
 
 @Composable
@@ -310,7 +394,7 @@ fun <T : Any> YukiChipTabRow(
                 item.icon?.invoke()
                 CouiText(
                     text = item.label,
-                    kind = CouiTextKind.ItemValue,
+                    kind = CouiTextKind.Chip,
                     color = fg,
                     maxLines = 1,
                 )

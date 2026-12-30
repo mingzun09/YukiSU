@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.dialog.CouiDialogPlacement
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -98,6 +99,8 @@ class YukiKitDualUiTest {
         var checked by mutableStateOf(false)
         var selectedSegment by mutableIntStateOf(0)
         var clicks by mutableIntStateOf(0)
+        var chipSelected by mutableStateOf(false)
+        var range by mutableStateOf(20f..80f)
 
         compose.setContent {
             KernelSUTheme(showBackground = false) {
@@ -125,6 +128,17 @@ class YukiKitDualUiTest {
                             selectedIndex = selectedSegment,
                             onSelected = { selectedSegment = it },
                         )
+                        YukiChip(
+                            label = "Aurora Chip",
+                            selected = chipSelected,
+                            onClick = { chipSelected = !chipSelected },
+                        )
+                        YukiRangeSlider(
+                            value = range,
+                            onValueChange = { range = it },
+                            valueRange = 0f..100f,
+                            minSeparation = 10f,
+                        )
                         YukiButton(onClick = { clicks++ }) {
                             Text("Primary Action")
                         }
@@ -138,11 +152,13 @@ class YukiKitDualUiTest {
 
         compose.onNodeWithText("Demo Switch").assertIsOff().performClick().assertIsOn()
         compose.onNodeWithText("Beta").performClick()
+        compose.onNodeWithText("Aurora Chip").performClick()
         compose.onNodeWithText("Primary Action").performClick()
         compose.onNodeWithText("Demo Row").performClick()
         compose.onNodeWithText("Active").assertExists()
         compose.runOnIdle {
             assertTrue(checked)
+            assertTrue(chipSelected)
             assertEquals(1, selectedSegment)
             assertEquals(2, clicks)
         }
@@ -212,6 +228,7 @@ class YukiKitDualUiTest {
                     YukiBottomSheet(
                         visible = visible,
                         title = "Sheet Header",
+                        placement = CouiDialogPlacement.Center,
                     ) {
                         Text("Sheet Body Content")
                     }
