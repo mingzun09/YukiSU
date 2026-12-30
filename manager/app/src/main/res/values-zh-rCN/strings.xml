@@ -336,6 +336,9 @@
     <string name="install_jailbreak_button">触发 late-load</string>
     <string name="install_jailbreak_failed">触发 late-load 失败</string>
     <string name="advanced_options">高级选项</string>
+    <plurals name="install_advanced_options_active_count">
+        <item quantity="other">已启用 %1$d 项</item>
+    </plurals>
     <string name="allow_shell">总是给 shell 授予 root 权限</string>
     <string name="allow_shell_summary">总是允许 adb shell 调用 su ，非必要请勿开启。</string>
     <string name="enable_adb">启动时强制启用 ADB 调试</string>
@@ -348,6 +351,9 @@
     <string name="install_only_support_ko_file">仅支持选择 .ko 文件</string>
     <string name="select_file_tip">建议选择 %1$s 分区镜像</string>
     <string name="select_kmi">选择 KMI</string>
+    <string name="install_no_supported_kmi">未找到内置 KMI 列表，请手动选择本地 LKM 文件</string>
+    <string name="install_select_kmi_detected_unsupported">检测到的 KMI（%1$s）不在内置支持列表中，请手动选择 KMI</string>
+    <string name="install_select_kmi_ota_fallback">未能自动识别未使用槽位的 KMI，请手动选择</string>
     <string name="settings_uninstall">卸载</string>
     <string name="settings_uninstall_permanent">永久卸载</string>
     <string name="settings_restore_stock_image">恢复原厂镜像</string>

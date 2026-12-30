@@ -216,6 +216,10 @@ object Natives {
     const val FEATURE_UNSHARE_MNT = 107
     const val FEATURE_AVC_SPOOF = 108
 
+    /** Flags returned by [getFeatureFlags], mirroring `uapi/supercall.h`. */
+    const val FEATURE_FLAG_SUPPORTED = 1 shl 0
+    const val FEATURE_FLAG_FORCED = 1 shl 1
+
     /**
      * Reads a feature's value straight from the kernel, or -1 when the kernel
      * does not support it. Prefer [isFeatureSupported] / [isFeatureEnabled];

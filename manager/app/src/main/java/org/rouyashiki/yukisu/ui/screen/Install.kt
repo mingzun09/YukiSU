@@ -27,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -71,11 +72,9 @@ import org.rouyashiki.yukisu.Natives
 import org.rouyashiki.yukisu.R
 import org.rouyashiki.yukisu.magica.MagicaHelper
 import org.rouyashiki.yukisu.superkey.SuperKeyHelper
-import org.rouyashiki.yukisu.ui.component.DialogHandle
 import org.rouyashiki.yukisu.ui.component.SuperDropdown
 import org.rouyashiki.yukisu.ui.component.YukiIcon
 import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
-import org.rouyashiki.yukisu.ui.component.rememberCustomDialog
 import org.rouyashiki.yukisu.ui.component.rememberLoadingDialog
 import org.rouyashiki.yukisu.ui.component.performClickHapticFeedback
 import org.rouyashiki.yukisu.ui.theme.LocalYukiExtendedColors
@@ -155,16 +154,14 @@ fun InstallScreen(
         }
     }
 
-    if (showRebootDialog) {
-        RebootDialog(
-            show = true,
-            onDismiss = { showRebootDialog = false },
-            onConfirm = {
-                showRebootDialog = false
-                reboot()
-            }
-        )
-    }
+    RebootDialog(
+        show = showRebootDialog,
+        onDismiss = { showRebootDialog = false },
+        onConfirm = {
+            showRebootDialog = false
+            reboot()
+        }
+    )
 
     var partitionSelectionIndex by remember { mutableIntStateOf(0) }
     var partitionsState by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -180,38 +177,92 @@ fun InstallScreen(
     var usingSavedKey by remember { mutableStateOf(savedSuperKey != null) }
     var superKey by remember { mutableStateOf("") }
     val effectiveSuperKey = if (usingSavedKey) savedSuperKey.orEmpty() else superKey
-    var showSuperKeyInput by remember { mutableStateOf(false) }
     // Signature bypass - when enabled, only SuperKey authentication works
-    var signatureBypass by remember { mutableStateOf(false) }
-    var allowShell by remember { mutableStateOf(false) }
+    var signatureBypass by rememberSaveable { mutableStateOf(false) }
+    var signatureBypassTouched by rememberSaveable { mutableStateOf(false) }
+    var allowShell by rememberSaveable { mutableStateOf(false) }
+    var allowShellTouched by rememberSaveable { mutableStateOf(false) }
     var advancedOptionsExpanded by rememberSaveable { mutableStateOf(false) }
     var noInstall by rememberSaveable { mutableStateOf(false) }
     var noPreinit by rememberSaveable { mutableStateOf(false) }
+    var noPreinitTouched by rememberSaveable { mutableStateOf(false) }
     var noCustomRc by rememberSaveable { mutableStateOf(false) }
+    var noCustomRcTouched by rememberSaveable { mutableStateOf(false) }
     var forcedFeatures by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var forcedFeaturesTouched by rememberSaveable { mutableStateOf(false) }
     var blockModulesEnabled by rememberSaveable { mutableStateOf(false) }
     var blockModules by rememberSaveable { mutableStateOf("") }
-    var blockModulesInitialized by rememberSaveable { mutableStateOf(false) }
+    var blockModulesTouched by rememberSaveable { mutableStateOf(false) }
     val normalizedBlockModules = normalizeBlockModules(if (blockModulesEnabled) blockModules else "")
-    LaunchedEffect(Unit) {
-        if (!blockModulesInitialized) {
-            val loaded = getLoadedBlockableModules().joinToString(",")
-            if (!blockModulesInitialized) {
-                blockModules = loaded
-                blockModulesInitialized = true
-            }
-        }
-    }
-    var enableAdb by remember { mutableStateOf(false) }
+    var enableAdb by rememberSaveable { mutableStateOf(false) }
+    var enableAdbTouched by rememberSaveable { mutableStateOf(false) }
     var forceBackup by remember { mutableStateOf(false) }
-    val embedLkmInBootByDefault = remember {
-        runCatching { Natives.getLoadMode() == Natives.LOAD_MODE_IMAGE_PATCH }
-            .getOrDefault(false)
+    var embedLkmInBootByDefault by rememberSaveable {
+        mutableStateOf(
+            runCatching { Natives.getLoadMode() == Natives.LOAD_MODE_IMAGE_PATCH }
+                .getOrDefault(false)
+        )
     }
     var embedLkmInBoot by rememberSaveable {
         mutableStateOf(embedLkmInBootByDefault)
     }
+    var embedLkmTouched by rememberSaveable { mutableStateOf(false) }
+    var runningConfigApplied by rememberSaveable { mutableStateOf(false) }
 
+    // Preload currently running image's modified boot config into Advanced Options.
+    // Unmodified options remain disabled / empty and user edits are never overwritten.
+    LaunchedEffect(Unit) {
+        if (!runningConfigApplied) {
+            val runningConfig = runCatching { readRunningBootPatchConfig() }
+                .getOrDefault(RunningBootPatchConfig())
+            runningConfigApplied = true
+            embedLkmInBootByDefault = runningConfig.embedLkmInBoot
+            val currentMethod = installMethod
+            val canEmbedForCurrentMethod = currentMethod == null ||
+                currentMethod is InstallMethod.SelectFile ||
+                currentMethod is InstallMethod.DirectInstall ||
+                currentMethod is InstallMethod.DirectInstallToInactiveSlot
+            if (!embedLkmTouched && runningConfig.embedLkmInBoot && canEmbedForCurrentMethod) {
+                embedLkmInBoot = true
+            }
+            val latestSuperKey = if (usingSavedKey) savedSuperKey.orEmpty() else superKey
+            if (!signatureBypassTouched && runningConfig.signatureBypass && latestSuperKey.isNotBlank()) {
+                signatureBypass = true
+            }
+            if (!allowShellTouched && runningConfig.allowShell) {
+                allowShell = true
+            }
+            if (!enableAdbTouched && runningConfig.enableAdb) {
+                enableAdb = true
+            }
+            if (!noPreinitTouched && runningConfig.noPreinit) {
+                noPreinit = true
+            }
+            if (!noCustomRcTouched && runningConfig.noCustomRc) {
+                noCustomRc = true
+            }
+            if (!forcedFeaturesTouched && runningConfig.forcedFeatures.isNotEmpty()) {
+                forcedFeatures = runningConfig.forcedFeatures
+            }
+            if (!blockModulesTouched && runningConfig.hasBlockedModules) {
+                blockModulesEnabled = true
+                blockModules = runningConfig.blockModules
+            }
+        }
+    }
+
+    var supportedKmis by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showSelectKmiDialog by remember { mutableStateOf(false) }
+    var selectKmiMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val preloaded = runCatching { getSupportedKmis() }.getOrDefault(emptyList())
+        if (preloaded.isNotEmpty() && supportedKmis.isEmpty()) {
+            supportedKmis = preloaded
+        }
+    }
+
+    val effectiveSignatureBypass = signatureBypass && effectiveSuperKey.isNotBlank()
     val configOnly = noInstall && installMethod is InstallMethod.SelectFile && !embedLkmInBoot
     val bootConfig = BootConfigOptions(configOnly, noPreinit, noCustomRc, forcedFeatures)
     val directKernelMethod = installMethod is InstallMethod.SelectFile ||
@@ -238,7 +289,11 @@ fun InstallScreen(
 
     LaunchedEffect(installMethod) {
         noInstall = false
-        embedLkmInBoot = directKernelMethod && embedLkmInBootByDefault
+        if (!directKernelMethod) {
+            embedLkmInBoot = false
+        } else if (!embedLkmTouched) {
+            embedLkmInBoot = embedLkmInBootByDefault
+        }
     }
 
     val onInstall: (InstallMethod, LkmSelection, String) -> Unit =
@@ -275,7 +330,7 @@ fun InstallScreen(
                             enableAdb = enableAdb,
                             backup = false,
                             superKey = effectiveSuperKey.ifBlank { null },
-                            signatureBypass = signatureBypass,
+                            signatureBypass = effectiveSignatureBypass,
                             embedLkmInBoot = true,
                         )
                     )
@@ -307,7 +362,7 @@ fun InstallScreen(
                     enableAdb = enableAdb,
                     backup = forceBackup,
                     superKey = effectiveSuperKey.ifBlank { null },
-                    signatureBypass = signatureBypass,
+                    signatureBypass = effectiveSignatureBypass,
                 )
             } else FlashIt.FlashBoot(
                 boot = if (!utsBootRepatch && method is InstallMethod.SelectFile) {
@@ -331,17 +386,24 @@ fun InstallScreen(
                     method is InstallMethod.SelectFile &&
                     forceBackup,
                 superKey = effectiveSuperKey.ifBlank { null },
-                signatureBypass = signatureBypass
+                signatureBypass = effectiveSignatureBypass
             )
             navigator.navigate(FlashScreenDestination(flashIt))
         }
 
-    val selectKmiDialog = rememberSelectKmiDialog { kmi ->
-        val method = installMethod
-        if (kmi != null && method != null) {
-            onInstall(method, lkmSelection, kmi)
-        }
-    }
+    SelectKmiDialog(
+        visible = showSelectKmiDialog,
+        kmis = supportedKmis,
+        message = selectKmiMessage,
+        onSelected = { picked ->
+            showSelectKmiDialog = false
+            val method = installMethod
+            if (method != null) {
+                onInstall(method, lkmSelection, picked)
+            }
+        },
+        onDismiss = { showSelectKmiDialog = false },
+    )
 
     val onClickNext = onClickNext@{
         val method = installMethod
@@ -351,34 +413,77 @@ fun InstallScreen(
                 return@onClickNext
             }
             isResolvingKmi = true
-            loadingDialog.show()
             coroutineScope.launch {
-                val kmi = try {
-                    val ota = method is InstallMethod.DirectInstallToInactiveSlot
-                    val bootUri = (method as? InstallMethod.SelectFile)?.uri
-                    val detectedKmi = if (method is InstallMethod.DownloadFile) {
-                        method.remoteKmi.orEmpty()
-                    } else {
-                        getTargetKmi(ota, bootUri)
+                val ota = method is InstallMethod.DirectInstallToInactiveSlot
+                val customLkm = lkmSelection is LkmSelection.LkmUri
+                val resolution = try {
+                    loadingDialog.withLoading {
+                        val bootUri = (method as? InstallMethod.SelectFile)?.uri
+                        val detectedKmi = if (method is InstallMethod.DownloadFile) {
+                            method.remoteKmi.orEmpty()
+                        } else {
+                            runCatching { getTargetKmi(ota, bootUri) }.getOrDefault("")
+                        }
+                        val fetchedSupported = runCatching { getSupportedKmis() }
+                            .getOrDefault(emptyList())
+                            .ifEmpty { supportedKmis }
+                        val fallbackCurrentKmi = if (
+                            customLkm && fetchedSupported.isEmpty() && detectedKmi.isBlank()
+                        ) {
+                            runCatching { getTargetKmi(ota = false, bootUri = null) }.getOrDefault("")
+                        } else {
+                            ""
+                        }
+                        resolveInstallNextStep(
+                            detectedKmi = detectedKmi,
+                            supportedKmis = fetchedSupported,
+                            customLkm = customLkm,
+                            fallbackCurrentKmi = fallbackCurrentKmi,
+                        )
                     }
-                    resolveTargetKmi(
-                        detectedKmi = detectedKmi,
-                        supportedKmis = getSupportedKmis(),
-                        customLkm = lkmSelection is LkmSelection.LkmUri,
-                    )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
-                    null
+                    resolveInstallNextStep(
+                        detectedKmi = "",
+                        supportedKmis = supportedKmis,
+                        customLkm = customLkm,
+                    )
                 } finally {
                     isResolvingKmi = false
-                    loadingDialog.hide()
                 }
 
-                if (kmi == null) {
-                    selectKmiDialog.show()
-                } else {
-                    onInstall(method, lkmSelection, kmi)
+                when (resolution) {
+                    is NextStepResolution.Proceed -> {
+                        onInstall(method, lkmSelection, resolution.targetKmi)
+                    }
+
+                    is NextStepResolution.PromptSelectKmi -> {
+                        val hadOptions = supportedKmis.isNotEmpty()
+                        supportedKmis = resolution.options
+                        selectKmiMessage = when {
+                            !resolution.detectedKmi.isNullOrBlank() -> resources.getString(
+                                R.string.install_select_kmi_detected_unsupported,
+                                resolution.detectedKmi,
+                            )
+
+                            ota -> resources.getString(R.string.install_select_kmi_ota_fallback)
+                            else -> null
+                        }
+                        if (!hadOptions) {
+                            withFrameNanos { }
+                        }
+                        withFrameNanos { }
+                        showSelectKmiDialog = true
+                    }
+
+                    is NextStepResolution.NoSupportedKmis -> {
+                        Toast.makeText(
+                            context,
+                            R.string.install_no_supported_kmi,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 }
             }
         }
@@ -645,8 +750,11 @@ fun InstallScreen(
                         title = stringResource(id = R.string.signature_bypass_title),
                         summary = stringResource(id = R.string.signature_bypass_desc),
                         icon = CouiIcons.Filled.ShieldKey,
-                        checked = signatureBypass,
-                        onCheckedChange = { signatureBypass = it },
+                        checked = effectiveSignatureBypass,
+                        onCheckedChange = {
+                            signatureBypassTouched = true
+                            signatureBypass = it
+                        },
                         enabled = effectiveSuperKey.isNotBlank(),
                         position = YukiItemPosition.Last,
                     )
@@ -689,6 +797,23 @@ fun InstallScreen(
                 }
             }
 
+            val allowForceBackup = installMethod is InstallMethod.SelectFile && !embedLkmInBoot && !configOnly
+            val activeAdvancedCount = countActiveAdvancedOptions(
+                configOnly = configOnly,
+                blockModulesEnabled = blockModulesEnabled,
+                blockModules = blockModules,
+                noPreinit = noPreinit,
+                noCustomRc = noCustomRc,
+                forcedFeatures = forcedFeatures,
+                embedLkmInBoot = embedLkmInBoot,
+                directKernelMethod = directKernelMethod,
+                forceBackup = forceBackup,
+                allowForceBackup = allowForceBackup,
+                allowShell = allowShell,
+                enableAdb = enableAdb,
+                utsBootRepatch = utsBootRepatch,
+            )
+
             YukiExpandableContent(
                 visible = installMethod != null,
                 large = true,
@@ -697,6 +822,15 @@ fun InstallScreen(
                 YukiSection {
                     YukiListItem(
                         title = stringResource(id = R.string.advanced_options),
+                        value = if (activeAdvancedCount > 0) {
+                            pluralStringResource(
+                                R.plurals.install_advanced_options_active_count,
+                                activeAdvancedCount,
+                                activeAdvancedCount,
+                            )
+                        } else {
+                            null
+                        },
                         icon = CouiIcons.Filled.GridSliders,
                         position = if (advancedOptionsExpanded) YukiItemPosition.First else YukiItemPosition.Only,
                         showChevron = false,
@@ -719,7 +853,10 @@ fun InstallScreen(
                                 title = stringResource(R.string.install_block_modules),
                                 summary = stringResource(R.string.install_block_modules_warning),
                                 checked = blockModulesEnabled,
-                                onCheckedChange = { blockModulesEnabled = it },
+                                onCheckedChange = {
+                                    blockModulesTouched = true
+                                    blockModulesEnabled = it
+                                },
                                 position = YukiItemPosition.Middle,
                             )
                             YukiExpandableContent(visible = blockModulesEnabled) {
@@ -734,8 +871,8 @@ fun InstallScreen(
                                     YukiTextField(
                                         value = blockModules,
                                         onValueChange = {
+                                            blockModulesTouched = true
                                             blockModules = it
-                                            blockModulesInitialized = true
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         title = stringResource(R.string.install_block_modules_list),
@@ -759,14 +896,26 @@ fun InstallScreen(
                                 configOnly = configOnly,
                                 onConfigOnlyChange = {
                                     noInstall = it
-                                    if (it) embedLkmInBoot = false
+                                    if (it) {
+                                        embedLkmTouched = true
+                                        embedLkmInBoot = false
+                                    }
                                 },
                                 noPreinit = noPreinit,
-                                onNoPreinitChange = { noPreinit = it },
+                                onNoPreinitChange = {
+                                    noPreinitTouched = true
+                                    noPreinit = it
+                                },
                                 noCustomRc = noCustomRc,
-                                onNoCustomRcChange = { noCustomRc = it },
+                                onNoCustomRcChange = {
+                                    noCustomRcTouched = true
+                                    noCustomRc = it
+                                },
                                 forcedFeatures = forcedFeatures,
-                                onForcedFeaturesChange = { forcedFeatures = it },
+                                onForcedFeaturesChange = {
+                                    forcedFeaturesTouched = true
+                                    forcedFeatures = it
+                                },
                             )
                             YukiExpandableContent(visible = directKernelMethod) {
                                 YukiSectionDivider()
@@ -775,6 +924,7 @@ fun InstallScreen(
                                     summary = stringResource(R.string.install_direct_lkm_summary),
                                     checked = embedLkmInBoot,
                                     onCheckedChange = {
+                                        embedLkmTouched = true
                                         embedLkmInBoot = it
                                         if (it) noInstall = false
                                     },
@@ -782,7 +932,7 @@ fun InstallScreen(
                                 )
                             }
                             YukiExpandableContent(
-                                visible = installMethod is InstallMethod.SelectFile && !embedLkmInBoot && !configOnly,
+                                visible = allowForceBackup,
                             ) {
                                 YukiSectionDivider()
                                 YukiSwitchItem(
@@ -798,7 +948,10 @@ fun InstallScreen(
                                 title = stringResource(id = R.string.allow_shell),
                                 summary = stringResource(id = R.string.allow_shell_summary),
                                 checked = allowShell,
-                                onCheckedChange = { allowShell = it },
+                                onCheckedChange = {
+                                    allowShellTouched = true
+                                    allowShell = it
+                                },
                                 position = YukiItemPosition.Middle,
                             )
                             YukiSectionDivider()
@@ -806,7 +959,10 @@ fun InstallScreen(
                                 title = stringResource(id = R.string.enable_adb),
                                 summary = stringResource(id = R.string.enable_adb_summary),
                                 checked = enableAdb,
-                                onCheckedChange = { enableAdb = it },
+                                onCheckedChange = {
+                                    enableAdbTouched = true
+                                    enableAdb = it
+                                },
                                 position = if (utsBootRepatch) YukiItemPosition.Middle else YukiItemPosition.Last,
                             )
                             YukiExpandableContent(visible = utsBootRepatch) {
@@ -1110,27 +1266,97 @@ private fun SelectInstallMethod(
     }
 }
 
-@Composable
-fun rememberSelectKmiDialog(onSelected: (String?) -> Unit): DialogHandle {
-    return rememberCustomDialog { dismiss ->
-        val feedbackView = LocalView.current
-        val supportedKmi by produceState(initialValue = emptyList()) {
-            value = getSupportedKmis()
-        }
-        YukiSingleChoiceDialog(
-            visible = supportedKmi.isNotEmpty(),
-            title = stringResource(R.string.select_kmi),
-            options = supportedKmi.map { kmi ->
-                YukiSingleChoiceOption(value = kmi, title = kmi)
-            },
-            selectedValue = null,
-            onSelect = { picked ->
-                feedbackView.performClickHapticFeedback()
-                onSelected(picked)
-            },
-            onDismissRequest = dismiss,
-        )
+internal sealed interface NextStepResolution {
+    data class Proceed(val targetKmi: String) : NextStepResolution
+    data class PromptSelectKmi(
+        val options: List<String>,
+        val detectedKmi: String?,
+    ) : NextStepResolution
+    data class NoSupportedKmis(val detectedKmi: String?) : NextStepResolution
+}
+
+internal fun resolveInstallNextStep(
+    detectedKmi: String,
+    supportedKmis: List<String>,
+    customLkm: Boolean,
+    fallbackCurrentKmi: String = "",
+): NextStepResolution {
+    val resolved = resolveTargetKmi(
+        detectedKmi = detectedKmi,
+        supportedKmis = supportedKmis,
+        customLkm = customLkm,
+    )
+    if (resolved != null) {
+        return NextStepResolution.Proceed(resolved)
     }
+    val normalizedDetected = detectedKmi.takeIf { it.isNotBlank() }
+    val candidateKmis = when {
+        supportedKmis.isNotEmpty() -> supportedKmis
+        customLkm && fallbackCurrentKmi.isNotBlank() -> listOf(fallbackCurrentKmi)
+        else -> emptyList()
+    }
+    return if (candidateKmis.isNotEmpty()) {
+        NextStepResolution.PromptSelectKmi(
+            options = candidateKmis,
+            detectedKmi = normalizedDetected,
+        )
+    } else {
+        NextStepResolution.NoSupportedKmis(detectedKmi = normalizedDetected)
+    }
+}
+
+internal fun countActiveAdvancedOptions(
+    configOnly: Boolean,
+    blockModulesEnabled: Boolean,
+    blockModules: String,
+    noPreinit: Boolean,
+    noCustomRc: Boolean,
+    forcedFeatures: List<String>,
+    embedLkmInBoot: Boolean,
+    directKernelMethod: Boolean,
+    forceBackup: Boolean,
+    allowForceBackup: Boolean,
+    allowShell: Boolean,
+    enableAdb: Boolean,
+    utsBootRepatch: Boolean,
+): Int {
+    var count = 0
+    if (configOnly) count++
+    if (blockModulesEnabled && blockModules.isNotBlank()) count++
+    if (noPreinit) count++
+    if (noCustomRc) count++
+    if (forcedFeatures.isNotEmpty()) count++
+    if (embedLkmInBoot && directKernelMethod) count++
+    if (forceBackup && allowForceBackup) count++
+    if (allowShell) count++
+    if (enableAdb) count++
+    if (utsBootRepatch) count++
+    return count
+}
+
+@Composable
+internal fun SelectKmiDialog(
+    visible: Boolean,
+    kmis: List<String>,
+    message: String? = null,
+    onSelected: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val feedbackView = LocalView.current
+    YukiSingleChoiceDialog(
+        visible = visible && kmis.isNotEmpty(),
+        title = stringResource(R.string.select_kmi),
+        message = message,
+        options = kmis.map { kmi ->
+            YukiSingleChoiceOption(value = kmi, title = kmi)
+        },
+        selectedValue = null,
+        onSelect = { picked ->
+            feedbackView.performClickHapticFeedback()
+            onSelected(picked)
+        },
+        onDismissRequest = onDismiss,
+    )
 }
 
 private fun isKoFile(context: Context, uri: Uri): Boolean {

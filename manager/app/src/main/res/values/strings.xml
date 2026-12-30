@@ -345,6 +345,10 @@
     <string name="install_jailbreak_button">Trigger late-load</string>
     <string name="install_jailbreak_failed">Failed to trigger late-load</string>
     <string name="advanced_options">Advanced options</string>
+    <plurals name="install_advanced_options_active_count" tools:ignore="MissingTranslation">
+        <item quantity="one">%1$d active</item>
+        <item quantity="other">%1$d active</item>
+    </plurals>
     <string name="allow_shell">Always grant root to Shell</string>
     <string name="allow_shell_summary">Always allow adb shell to call su. Do not enable this unless absolutely necessary.</string>
     <string name="enable_adb">Force enable adb on boot</string>
@@ -357,6 +361,9 @@
     <string name="install_only_support_ko_file">Only .ko files are supported</string>
     <string name="select_file_tip">%1$s partition image is recommended</string>
     <string name="select_kmi">Select KMI</string>
+    <string name="install_no_supported_kmi" tools:ignore="MissingTranslation">No bundled KMI list available. Please select a local LKM file.</string>
+    <string name="install_select_kmi_detected_unsupported" tools:ignore="MissingTranslation">Detected KMI (%1$s) is not bundled. Select a KMI to continue.</string>
+    <string name="install_select_kmi_ota_fallback" tools:ignore="MissingTranslation">Could not auto-detect KMI from the inactive slot. Select a KMI to continue.</string>
     <string name="settings_uninstall">Uninstall</string>
     <string name="settings_uninstall_permanent">Uninstall permanently</string>
     <string name="settings_restore_stock_image">Restore stock image</string>
