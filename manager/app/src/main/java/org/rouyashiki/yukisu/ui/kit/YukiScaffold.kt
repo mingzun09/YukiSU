@@ -22,7 +22,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -59,7 +58,6 @@ import com.itos.coui.topappbar.rememberCouiCollapsingAppBarState
 import org.rouyashiki.yukisu.ui.theme.BackgroundLayer
 import org.rouyashiki.yukisu.ui.theme.LocalYukiSurfaceStyle
 import org.rouyashiki.yukisu.ui.theme.LocalYukiVisualEffects
-import kotlin.math.roundToInt
 
 /**
  * Bottom clearance occupied by the top-level floating COUI NavigationBar on primary tabs.
@@ -106,19 +104,15 @@ class YukiAppBarScrollBehavior internal constructor(
         get() = coui?.nestedScrollConnection
             ?: checkNotNull(couiCollapsingState).nestedScrollConnection
 
-    internal var topOverscrollCheck: (() -> Boolean)? = null
-
     val nestedScrollConnection: NestedScrollConnection = if (scrollableState != null) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // While the user is releasing a top-edge rubber-band stretch, let the overscroll
-                // effect unwind back to 0 before collapsing the large top bar.
-                if (available.y < 0f && !scrollableState.canScrollBackward && topOverscrollCheck?.invoke() == true) {
-                    return Offset.Zero
-                }
                 // When at the very top of the scroll container while the large top bar is still
                 // collapsed, expand the top bar FIRST in onPreScroll so CouiOverscrollEffect does
-                // not simultaneously start a competing top-edge bounce!
+                // not simultaneously start a competing top-edge bounce.
+                // Upward drags (available.y < 0f) must ALWAYS reach rawConnection.onPreScroll so
+                // LargeTopAppBar collapses before the scroll container moves (CouiOverscrollEffect
+                // already unwinds any active top bounce before dispatching performScroll).
                 if (available.y > 0f && !scrollableState.canScrollBackward && collapsedFraction > 0.001f) {
                     return rawConnection.onPostScroll(Offset.Zero, available, source)
                 }
@@ -189,11 +183,10 @@ fun rememberYukiCollapsingSearchScrollBehavior(
 }
 
 /**
- * Stabilized top-bar compensated [PaddingValues]:
- * Uses [derivedStateOf] on integer pixel sum (`topBarPx + contentTranslationY`) so during the
- * ~25 spring frames where `LargeTopAppBar` expands while `contentOffsetPx` is already settled,
- * `topBarPx` (+delta) and `contentTranslationY` (-delta) cancel out to the exact same integer px
- * and NEVER trigger redundant relayout/redraw of the body `LazyColumn`.
+ * Official COUI-Kit top-bar compensated [PaddingValues]:
+ * Directly delegates to [CouiCollapsingAppBarState.contentPadding] so body layout observes
+ * both `topBarHeightPx` and `contentTranslationY` directly without `derivedStateOf` swallowing
+ * layout invalidations during `settle()` when `offsetPx` and `contentOffsetPx` spring together.
  */
 @Composable
 fun rememberYukiCompensatedPadding(
@@ -203,27 +196,7 @@ fun rememberYukiCompensatedPadding(
     val density = LocalDensity.current
     val state = scrollBehavior?.collapsingState
     return remember(state, insets, density) {
-        if (state == null) {
-            insets
-        } else {
-            val stabilizedTopPx = derivedStateOf {
-                val baseTopPx = with(density) { insets.calculateTopPadding().roundToPx() }
-                (baseTopPx + state.contentTranslationY.roundToInt()).coerceAtLeast(0)
-            }
-            object : PaddingValues {
-                override fun calculateLeftPadding(layoutDirection: LayoutDirection) =
-                    insets.calculateLeftPadding(layoutDirection)
-
-                override fun calculateTopPadding(): Dp =
-                    with(density) { stabilizedTopPx.value.toDp() }
-
-                override fun calculateRightPadding(layoutDirection: LayoutDirection) =
-                    insets.calculateRightPadding(layoutDirection)
-
-                override fun calculateBottomPadding() =
-                    insets.calculateBottomPadding()
-            }
-        }
+        state?.contentPadding(insets, density) ?: insets
     }
 }
 
@@ -353,28 +326,51 @@ fun YukiPageScaffold(
         YukiScaffoldPadding(density, remainingInsets)
     }
 
-    val bodyModifier = if (blurEnabled) {
-        Modifier
-            .fillMaxSize()
-            .drawWithContent {
-                drawContent()
-                if (!hasRecordedBackdrop && size.width > 0f && size.height > 0f) {
-                    hasRecordedBackdrop = true
+    val bodyModifier = remember(blurEnabled, backdrop, scaffoldContainer) {
+        if (blurEnabled) {
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    drawContent()
+                    if (!hasRecordedBackdrop && size.width > 0f && size.height > 0f) {
+                        hasRecordedBackdrop = true
+                    }
+                }
+                .couiBackdrop(backdrop)
+                .background(scaffoldContainer)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .background(scaffoldContainer)
+        }
+    }
+
+    val bodySlot: @Composable () -> Unit = remember(
+        bodyModifier,
+        surfaceStyle.isCustomBackgroundEnabled,
+        surfaceStyle.isDark,
+        containerColor,
+        contentTransitionModifier,
+        content,
+        contentPadding,
+    ) {
+        {
+            Box(bodyModifier) {
+                if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
+                    BackgroundLayer(surfaceStyle.isDark)
+                }
+                Box(Modifier.fillMaxSize().then(contentTransitionModifier)) {
+                    content(contentPadding)
                 }
             }
-            .couiBackdrop(backdrop)
-            .background(scaffoldContainer)
-    } else {
-        Modifier
-            .fillMaxSize()
-            .background(scaffoldContainer)
+        }
     }
 
     // Reuse this single page backdrop for menus/dialogs/sheets (zero duplicate root window backdrop pass),
     // and use COUI's 2-pass top-bar blur backend which proved lower IssueDraw latency on Android 17 hardware.
     ProvideCouiMenuBackdrop(if (blurEnabled) backdrop else null) {
         ProvideCouiTopAppBarBlur(useComposeBlur = false) {
-            Layout(
+            SubcomposeLayout(
                 modifier = rootModifier
                     .fillMaxSize()
                     .onConsumedWindowInsetsChanged { remainingInsets.insets = contentWindowInsets.exclude(it) }
@@ -385,36 +381,36 @@ fun YukiPageScaffold(
                         if (right > 0f) drawRect(scaffoldContainer, topLeft = Offset(size.width - right, 0f), size = Size(right, size.height))
                     }
                     .windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Horizontal)),
-                content = {
-                    // Slot 0: Scrollable page body (measured AFTER topBar & bottomBar in the same frame)
-                    Box(bodyModifier) {
-                        if (surfaceStyle.isCustomBackgroundEnabled && containerColor == Color.Unspecified) {
-                            BackgroundLayer(surfaceStyle.isDark)
-                        }
-                        Box(Modifier.fillMaxSize().then(contentTransitionModifier)) {
-                            content(contentPadding)
+            ) { constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val topPlaceables = subcompose(YukiScaffoldSlot.TopBar) {
+                    ProvideCouiBackdrop(backdrop) {
+                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
+                            topBar()
                         }
                     }
-
-                    // Slot 1: TopBar (measured FIRST so contentPadding.topBarHeightPx is same-frame exact)
-                    Box {
-                        ProvideCouiBackdrop(backdrop) {
-                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
-                                topBar()
-                            }
+                }.map { it.measure(loose) }
+                val bottomPlaceables = subcompose(YukiScaffoldSlot.BottomBar) {
+                    ProvideCouiBackdrop(backdrop) {
+                        CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
+                            bottomBar()
                         }
                     }
-
-                    // Slot 2: BottomBar (measured FIRST so contentPadding.bottomBarHeightPx is same-frame exact)
-                    Box {
-                        ProvideCouiBackdrop(backdrop) {
-                            CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
-                                bottomBar()
-                            }
-                        }
-                    }
-
-                    // Slot 3: Floating Snackbar + FAB overlay
+                }.map { it.measure(loose) }
+                val topHeight = topPlaceables.maxOfOrNull { it.height } ?: 0
+                val bottomHeight = bottomPlaceables.maxOfOrNull { it.height } ?: 0
+                // Match COUI Scaffold: publish measured bar heights before subcomposing & measuring
+                // body/overlay in the exact same frame so LargeTopAppBar collapse/expand/settle
+                // never lags or leaves body stuck at a stale top padding.
+                if (topHeight != contentPadding.topBarHeightPx) {
+                    contentPadding.topBarHeightPx = topHeight
+                }
+                if (bottomHeight != contentPadding.bottomBarHeightPx) {
+                    contentPadding.bottomBarHeightPx = bottomHeight
+                }
+                val bodyPlaceables = subcompose(YukiScaffoldSlot.Content, bodySlot)
+                    .map { it.measure(constraints) }
+                val overlayPlaceables = subcompose(YukiScaffoldSlot.Overlay) {
                     ProvideCouiBackdrop(backdrop) {
                         CompositionLocalProvider(LocalYukiHasCouiBackdrop provides blurEnabled) {
                             Box(
@@ -440,35 +436,27 @@ fun YukiPageScaffold(
                             }
                         }
                     }
-                },
-            ) { measurables, constraints ->
-                val loose = constraints.copy(minWidth = 0, minHeight = 0)
-                val topPlaceable = measurables[1].measure(loose)
-                val bottomPlaceable = measurables[2].measure(loose)
-                // Synchronously publish measured bar heights before measuring body/overlay in the
-                // same frame so `topBarHeightPx + contentTranslationY` cancels `offsetPx` to 0px
-                // error on every LargeTopAppBar spring frame without SubcomposeLayout recomposition.
-                if (topPlaceable.height != contentPadding.topBarHeightPx) {
-                    contentPadding.topBarHeightPx = topPlaceable.height
-                }
-                if (bottomPlaceable.height != contentPadding.bottomBarHeightPx) {
-                    contentPadding.bottomBarHeightPx = bottomPlaceable.height
-                }
-                val bodyPlaceable = measurables[0].measure(constraints)
-                val overlayPlaceable = measurables[3].measure(constraints)
+                }.map { it.measure(constraints) }
+
                 layout(constraints.maxWidth, constraints.maxHeight) {
-                    bodyPlaceable.placeRelative(0, 0)
-                    topPlaceable.placeRelative((constraints.maxWidth - topPlaceable.width) / 2, 0)
-                    bottomPlaceable.placeRelative(
-                        (constraints.maxWidth - bottomPlaceable.width) / 2,
-                        constraints.maxHeight - bottomPlaceable.height,
-                    )
-                    overlayPlaceable.placeRelative(0, 0)
+                    bodyPlaceables.forEach { it.placeRelative(0, 0) }
+                    topPlaceables.forEach {
+                        it.placeRelative((constraints.maxWidth - it.width) / 2, 0)
+                    }
+                    bottomPlaceables.forEach {
+                        it.placeRelative(
+                            (constraints.maxWidth - it.width) / 2,
+                            constraints.maxHeight - it.height,
+                        )
+                    }
+                    overlayPlaceables.forEach { it.placeRelative(0, 0) }
                 }
             }
         }
     }
 }
+
+private enum class YukiScaffoldSlot { TopBar, BottomBar, Content, Overlay }
 
 /**
  * Isolated zero-UI recompose scope so flipping `hasRecordedBackdrop` after a lazily-mounted

@@ -97,30 +97,17 @@ object YukiShapes {
 /**
  * ColorOS 17 spring overscroll vertical scroll modifier (falls back to standard [verticalScroll]
  * only in headless test environments without a finite display refresh rate).
- * When [scrollBehavior] is provided, coordinates top-edge overscroll unwind with
- * [YukiAppBarScrollBehavior] so releasing a top bounce never collapses the large top bar.
  */
 @Composable
 fun Modifier.yukiVerticalScroll(
     state: ScrollState,
     enabled: Boolean = true,
-    scrollBehavior: YukiAppBarScrollBehavior? = null,
+    @Suppress("UNUSED_PARAMETER") scrollBehavior: YukiAppBarScrollBehavior? = null,
 ): Modifier {
     if (!canUseCouiDisplayEffects()) {
         return verticalScroll(state = state, enabled = enabled)
     }
     val overscroll = rememberCouiOverscrollEffect()
-    if (scrollBehavior != null) {
-        DisposableEffect(scrollBehavior, overscroll) {
-            val check: () -> Boolean = { overscroll.isInProgress }
-            scrollBehavior.topOverscrollCheck = check
-            onDispose {
-                if (scrollBehavior.topOverscrollCheck === check) {
-                    scrollBehavior.topOverscrollCheck = null
-                }
-            }
-        }
-    }
     return couiVerticalScroll(state = state, enabled = enabled, overscrollEffect = overscroll)
 }
 
@@ -216,17 +203,6 @@ fun rememberYukiLazyOverscroll(
 ): OverscrollEffect? {
     if (!canUseCouiDisplayEffects()) return null
     val base = rememberCouiOverscrollEffect()
-    if (scrollBehavior != null) {
-        DisposableEffect(scrollBehavior, base) {
-            val check: () -> Boolean = { base.isInProgress }
-            scrollBehavior.topOverscrollCheck = check
-            onDispose {
-                if (scrollBehavior.topOverscrollCheck === check) {
-                    scrollBehavior.topOverscrollCheck = null
-                }
-            }
-        }
-    }
     val pullCoordinator = LocalYukiPullRefreshCoordinator.current
     if (pullCoordinator != null) {
         DisposableEffect(pullCoordinator) {
