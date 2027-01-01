@@ -787,10 +787,9 @@ fun YukiZygiskScreen(navigator: DestinationsNavigator) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                 .padding(contentPadding)
                 .consumeWindowInsets(padding)
-                .yukiVerticalScroll(scrollState)
-                .padding(horizontal = 0.dp)
                 .padding(top = 8.dp, bottom = 24.dp),
         ) {
             YukiSection(title = stringResource(R.string.yukizygisk_injected_zygotes)) {

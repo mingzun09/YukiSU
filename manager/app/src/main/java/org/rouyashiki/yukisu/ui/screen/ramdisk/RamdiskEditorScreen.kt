@@ -15,6 +15,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiSingleChoiceDialog
 import org.rouyashiki.yukisu.ui.kit.YukiSingleChoiceOption
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
@@ -1299,11 +1300,12 @@ private fun RamdiskFragmentSelector(
             overscrollEffect = overscroll,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(contentPadding)
                 .consumeWindowInsets(paddingValues),
-            contentPadding = PaddingValues(
-                horizontal = 16.dp,
-                vertical = 16.dp,
+            contentPadding = contentPadding.plus(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = 16.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

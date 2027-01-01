@@ -241,7 +241,7 @@ fun AppProfileScreen(
         AppProfileInner(
             modifier = Modifier
                 .fillMaxSize()
-                .yukiVerticalScroll(scrollState)
+                .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                 .padding(contentPadding)
                 .consumeWindowInsets(paddingValues),
             packageName = appInfo.displayIdentifier,

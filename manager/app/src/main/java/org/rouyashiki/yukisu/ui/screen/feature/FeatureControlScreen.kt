@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -401,10 +402,10 @@ internal fun FeatureControlPage(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                     .padding(contentPadding)
                     .consumeWindowInsets(paddingValues)
-                    .yukiVerticalScroll(scrollState)
-                    .padding(horizontal = 0.dp)
+                    .navigationBarsPadding()
                     .padding(top = 8.dp)
             ) {
                 YukiSection(title = stringResource(R.string.kernelsu_features)) {

@@ -80,7 +80,7 @@ internal fun ScriptRunContent(state: ScriptRunUiState, actions: ScriptRunActions
         Column(
             Modifier
                 .fillMaxSize()
-                .yukiVerticalScroll(scrollState)
+                .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                 .padding(contentPadding)
                 .consumeWindowInsets(padding)
                 .padding(16.dp),

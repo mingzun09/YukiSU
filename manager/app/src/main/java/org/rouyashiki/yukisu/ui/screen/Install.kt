@@ -596,7 +596,7 @@ fun InstallScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .yukiVerticalScroll(scrollState)
+                .yukiVerticalScroll(scrollState, scrollBehavior = yukiScrollBehavior)
                 .padding(contentPadding)
                 .consumeWindowInsets(innerPadding)
                 .navigationBarsPadding()

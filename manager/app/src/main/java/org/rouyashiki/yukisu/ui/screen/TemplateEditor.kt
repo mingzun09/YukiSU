@@ -135,7 +135,7 @@ fun TemplateEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .yukiVerticalScroll(scrollState)
+                .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                 .padding(contentPadding)
                 .consumeWindowInsets(innerPadding)
                 .padding(horizontal = 16.dp, vertical = 8.dp)

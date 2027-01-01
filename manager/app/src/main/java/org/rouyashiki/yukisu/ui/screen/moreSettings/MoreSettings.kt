@@ -196,7 +196,7 @@ fun MoreSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .yukiVerticalScroll(scrollState)
+                .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                 .padding(listContentPadding)
                 .consumeWindowInsets(paddingValues),
         ) {

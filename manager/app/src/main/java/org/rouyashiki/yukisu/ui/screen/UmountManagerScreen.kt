@@ -73,6 +73,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiPageScaffold
 import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
@@ -180,55 +181,54 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
         ),
     ) { paddingValues ->
         val contentPadding = rememberYukiCompensatedPadding(scrollBehavior, paddingValues)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-                .consumeWindowInsets(paddingValues)
-        ) {
-            YukiCard(
+        if (isLoading) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(SPACING_LARGE),
-                variant = YukiCardVariant.Tonal,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                contentPadding = PaddingValues(SPACING_LARGE),
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .consumeWindowInsets(paddingValues),
+                contentAlignment = Alignment.Center,
             ) {
-                YukiIcon(
-                    imageVector = Icons.Filled.Info,
-                    contentDescription = null,
-                    tint = LocalContentColor.current,
-                )
-                Spacer(modifier = Modifier.height(SPACING_MEDIUM))
-                Text(
-                    text = stringResource(R.string.umount_path_restart_notice),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalContentColor.current,
-                )
+                YukiLoadingIndicator()
             }
-
-            if (isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    YukiLoadingIndicator()
+        } else {
+            LazyColumn(
+                state = listState,
+                overscrollEffect = overscroll,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .consumeWindowInsets(paddingValues),
+                contentPadding = contentPadding.plus(
+                    start = SPACING_LARGE,
+                    end = SPACING_LARGE,
+                    top = SPACING_MEDIUM,
+                    bottom = 96.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM),
+            ) {
+                item(key = "restart_notice") {
+                    YukiCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = YukiCardVariant.Tonal,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        contentPadding = PaddingValues(SPACING_LARGE),
+                    ) {
+                        YukiIcon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = LocalContentColor.current,
+                        )
+                        Spacer(modifier = Modifier.height(SPACING_MEDIUM))
+                        Text(
+                            text = stringResource(R.string.umount_path_restart_notice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LocalContentColor.current,
+                        )
+                    }
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    overscrollEffect = overscroll,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = SPACING_LARGE,
-                        end = SPACING_LARGE,
-                        top = SPACING_MEDIUM,
-                        bottom = 96.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM)
-                ) {
-                    items(pathList, key = { it.path }) { entry ->
+
+                items(pathList, key = { it.path }) { entry ->
                         UmountPathCard(
                             entry = entry,
                             onDelete = {
@@ -319,7 +319,6 @@ fun UmountManagerScreen(navigator: DestinationsNavigator) {
                             }
                         }
                     }
-                }
             }
         }
     }

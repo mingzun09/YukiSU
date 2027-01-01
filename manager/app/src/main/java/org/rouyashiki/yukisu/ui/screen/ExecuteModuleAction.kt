@@ -222,7 +222,7 @@ internal fun ActionOutputScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .yukiVerticalScroll(scrollState)
+                .yukiVerticalScroll(scrollState, scrollBehavior = scrollBehavior)
                 .padding(contentPadding)
                 .consumeWindowInsets(innerPadding),
         ) {

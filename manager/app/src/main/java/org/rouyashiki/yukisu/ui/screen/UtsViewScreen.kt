@@ -83,6 +83,7 @@ import org.rouyashiki.yukisu.ui.kit.YukiSwitchItem
 import org.rouyashiki.yukisu.ui.kit.YukiTextField
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarBackButton
 import org.rouyashiki.yukisu.ui.kit.YukiTopBarIconButton
+import org.rouyashiki.yukisu.ui.kit.plus
 import org.rouyashiki.yukisu.ui.kit.rememberYukiAppBarScrollBehavior
 import org.rouyashiki.yukisu.ui.kit.rememberYukiCompensatedPadding
 import org.rouyashiki.yukisu.ui.kit.rememberYukiLazyOverscroll
@@ -412,11 +413,8 @@ fun UtsViewScreen(navigator: DestinationsNavigator) {
             overscrollEffect = overscroll,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(contentPadding)
                 .consumeWindowInsets(padding),
-            contentPadding = PaddingValues(
-                start = 0.dp,
-                end = 0.dp,
+            contentPadding = contentPadding.plus(
                 top = 8.dp,
                 bottom = 24.dp,
             ),
