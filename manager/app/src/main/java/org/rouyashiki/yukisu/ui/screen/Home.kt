@@ -25,7 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -103,6 +102,7 @@ import org.rouyashiki.yukisu.integrity.KsudIntegrityStatus
 import org.rouyashiki.yukisu.magica.MagicaHelper
 import org.rouyashiki.yukisu.superkey.SuperKeyHelper
 import org.rouyashiki.yukisu.ui.MainActivity
+import org.rouyashiki.yukisu.ui.component.BoundedAutoScrollText
 import org.rouyashiki.yukisu.ui.component.KsuIsValid
 import org.rouyashiki.yukisu.ui.component.rememberConfirmDialog
 import org.rouyashiki.yukisu.ui.component.rememberLoadingDialog
@@ -1745,12 +1745,6 @@ private fun CouiHomeInfoRow(entry: HomeInfoEntry) {
         repeatDelayMillis = 2_000,
         velocity = 18.dp,
     )
-    val contentScrollState = rememberScrollState()
-    LaunchedEffect(entry.content, entry.contentScrollable) {
-        if (entry.contentScrollable) {
-            contentScrollState.scrollTo(0)
-        }
-    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1784,23 +1778,28 @@ private fun CouiHomeInfoRow(entry: HomeInfoEntry) {
                 overflow = TextOverflow.Clip,
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = entry.content,
-                modifier = if (entry.contentScrollable) {
-                    Modifier.horizontalScroll(contentScrollState)
-                } else {
-                    marqueeModifier
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (entry.contentColor == Color.Unspecified) {
-                    CouiTheme.colorScheme.onSurfaceVariant
-                } else {
-                    entry.contentColor
-                },
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
+            val resolvedContentColor = if (entry.contentColor == Color.Unspecified) {
+                CouiTheme.colorScheme.onSurfaceVariant
+            } else {
+                entry.contentColor
+            }
+            if (entry.contentScrollable) {
+                BoundedAutoScrollText(
+                    text = entry.content,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = resolvedContentColor,
+                )
+            } else {
+                Text(
+                    text = entry.content,
+                    modifier = marqueeModifier,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = resolvedContentColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                )
+            }
         }
         if (entry.trailing != null) {
             Spacer(modifier = Modifier.width(8.dp))

@@ -78,11 +78,11 @@ static inline void ksu_invalidate_manager_appid(void)
 }
 #else
 
-/* Static trusted signatures occupy the first slots in apk_sign_keys. */
+/* One release manager signature is trusted (plus optional custom manager). */
 #if defined(KSU_CUSTOM_MANAGER_SIZE) && defined(KSU_CUSTOM_MANAGER_HASH)
-#define KSU_MAX_MANAGER_KEYS 3
-#else
 #define KSU_MAX_MANAGER_KEYS 2
+#else
+#define KSU_MAX_MANAGER_KEYS 1
 #endif
 
 extern uid_t

@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -119,11 +118,6 @@ fun AppProfileTemplateScreen(
                     YukiTopBarBackButton(onBack = dropUnlessResumed { navigator.popBackStack() })
                 },
                 actions = {
-                    YukiTopBarIconButton(
-                        onClick = { scope.launch { viewModel.fetchTemplates(true) } },
-                        icon = Icons.Filled.Sync,
-                        contentDescription = stringResource(id = R.string.app_profile_template_sync),
-                    )
                     Box {
                         YukiTopBarIconButton(
                             onClick = { showDropdown = true },
